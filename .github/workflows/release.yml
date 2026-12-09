@@ -11,7 +11,7 @@
 #   smoke     once the packages are built, one job per OpenWrt version and suite:
 #             "packages" (dev/smoke-packages.sh --tarball) and "installer" (smoke-get.sh)
 #   release   all of them passed: dev/release.sh --artifacts, then push, tag and publish as
-#             Latest, on the dist branch and on raw.githubusercontent.com/marufagul/jiospidown/dist (dev/publish-r2.sh)
+#             Latest and on the dist branch (raw.githubusercontent.com/marufagul/jiospidown/dist)
 # Nothing is pushed, tagged or published unless all of it passes.
 name: Release
 
@@ -101,9 +101,19 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           echo "jiospidown $(sh dev/next-version.sh --commit)"
-      - name: The data map's location table from the last release
+      - name: The data map's location table (from last release, or build fresh from DB-IP + iptoasn)
         run: |
-          gh release download --pattern 'geo.bin*' --dir "$RUNNER_TEMP/geo"
+          mkdir -p "$RUNNER_TEMP/geo"
+          if ! gh release download --pattern 'geo.bin*' --dir "$RUNNER_TEMP/geo" 2>/dev/null; then
+            ym=$(date -u +%Y-%m)
+            ym_prev=$(date -u -d 'last month' +%Y-%m 2>/dev/null || echo "$ym")
+            curl -fsSL "https://download.db-ip.com/free/dbip-country-lite-${ym}.csv.gz" -o "$RUNNER_TEMP/geo/dbip.csv.gz" \
+              || curl -fsSL "https://download.db-ip.com/free/dbip-country-lite-${ym_prev}.csv.gz" -o "$RUNNER_TEMP/geo/dbip.csv.gz"
+            curl -fsSL "https://iptoasn.com/data/ip2asn-v4.tsv.gz" -o "$RUNNER_TEMP/geo/a4.tsv.gz"
+            curl -fsSL "https://iptoasn.com/data/ip2asn-v6.tsv.gz" -o "$RUNNER_TEMP/geo/a6.tsv.gz"
+            python3 dev/build-geodb.py "$RUNNER_TEMP/geo/dbip.csv.gz" "$RUNNER_TEMP/geo/a4.tsv.gz" "$RUNNER_TEMP/geo/a6.tsv.gz" "$RUNNER_TEMP/geo/geo.bin"
+            (cd "$RUNNER_TEMP/geo" && sha256sum geo.bin > geo.bin.sha256)
+          fi
           (cd "$RUNNER_TEMP/geo" && sha256sum -c geo.bin.sha256)
           cp "$RUNNER_TEMP/geo/geo.bin" router/geo.bin
       - uses: actions/download-artifact@v4
@@ -155,10 +165,20 @@ jobs:
           echo "version=$V" >> "$GITHUB_OUTPUT"
           echo "jiospidown $V"
 
-      - name: The data map's location table from the last release
+      - name: The data map's location table (from last release, or build fresh from DB-IP + iptoasn)
         run: |
           # outside router/: packaging_test rejects files there that packaging/manifest does not list
-          gh release download --pattern 'geo.bin*' --dir "$RUNNER_TEMP/geo"
+          mkdir -p "$RUNNER_TEMP/geo"
+          if ! gh release download --pattern 'geo.bin*' --dir "$RUNNER_TEMP/geo" 2>/dev/null; then
+            ym=$(date -u +%Y-%m)
+            ym_prev=$(date -u -d 'last month' +%Y-%m 2>/dev/null || echo "$ym")
+            curl -fsSL "https://download.db-ip.com/free/dbip-country-lite-${ym}.csv.gz" -o "$RUNNER_TEMP/geo/dbip.csv.gz" \
+              || curl -fsSL "https://download.db-ip.com/free/dbip-country-lite-${ym_prev}.csv.gz" -o "$RUNNER_TEMP/geo/dbip.csv.gz"
+            curl -fsSL "https://iptoasn.com/data/ip2asn-v4.tsv.gz" -o "$RUNNER_TEMP/geo/a4.tsv.gz"
+            curl -fsSL "https://iptoasn.com/data/ip2asn-v6.tsv.gz" -o "$RUNNER_TEMP/geo/a6.tsv.gz"
+            python3 dev/build-geodb.py "$RUNNER_TEMP/geo/dbip.csv.gz" "$RUNNER_TEMP/geo/a4.tsv.gz" "$RUNNER_TEMP/geo/a6.tsv.gz" "$RUNNER_TEMP/geo/geo.bin"
+            (cd "$RUNNER_TEMP/geo" && sha256sum geo.bin > geo.bin.sha256)
+          fi
           (cd "$RUNNER_TEMP/geo" && sha256sum -c geo.bin.sha256)
           cp "$RUNNER_TEMP/geo/geo.bin" router/geo.bin
 
@@ -196,15 +216,16 @@ jobs:
           git commit -qm "jiospidown $V"
           git push --force origin HEAD:dist
 
-      # The same files on https://raw.githubusercontent.com/marufagul/jiospidown/dist (a Cloudflare R2 bucket), which keeps every
-      # release (/vX.Y.Z/<file>): install.sh downloads from there first, and from the dist branch
-      # when it cannot be reached. /latest/VERSION is written last and switches installs over.
-      # Secrets: CLOUDFLARE_API_TOKEN (R2 write on the jiospidown-dist bucket), CLOUDFLARE_ACCOUNT_ID.
+      # Optional Cloudflare R2 mirror (only when vars.JIOSPIDOWN_R2_SITE is configured)
       - uses: actions/setup-node@v4
+        if: ${{ vars.JIOSPIDOWN_R2_SITE != '' }}
         with:
           node-version: 22
-      - name: Publish the files on raw.githubusercontent.com/marufagul/jiospidown/dist
+      - name: Publish to optional Cloudflare R2 mirror
+        if: ${{ vars.JIOSPIDOWN_R2_SITE != '' }}
         env:
+          JIOSPIDOWN_R2_SITE: ${{ vars.JIOSPIDOWN_R2_SITE }}
+          JIOSPIDOWN_R2_BUCKET: ${{ vars.JIOSPIDOWN_R2_BUCKET || 'jiospidown-dist' }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |

@@ -20,14 +20,12 @@
 # JIOSPIDOWN_FROM=/some/dir takes the release files from that folder instead of downloading them;
 # JIOSPIDOWN_KIND=generic installs the standalone bundle even where packages would work.
 #
-# Downloads: from https://raw.githubusercontent.com/marufagul/jiospidown/dist (the project's own file store; the release workflow
-# puts every release there: /latest/VERSION, /vX.Y.Z/<file>), else the latest release's files from
-# the repository's "dist" branch on raw.githubusercontent.com, which has this script as well
-# (.../marufagul/jiospidown/dist/install.sh), for when the first address cannot be reached.
-# Never github.com/.../releases/download/...: that redirect has a header line over 4 KB, and
-# uclient-fetch (OpenWrt's wget) hangs on it. Never GitHub's API: it allows 60 requests an hour per
-# address, which homes behind one shared address (CGNAT) use up.
-# JIOSPIDOWN_SITE and JIOSPIDOWN_RAW name other copies of those two (a mirror, a test).
+# Downloads: from the repository's "dist" branch on raw.githubusercontent.com
+# (https://raw.githubusercontent.com/marufagul/jiospidown/dist/install.sh, VERSION, SHA256SUMS,
+# geo.bin, and the release packages). Never github.com/.../releases/download/... in uclient-fetch:
+# that redirect has a header line over 4 KB, and uclient-fetch hangs on it. Never GitHub's API: it
+# allows 60 requests an hour per address, which homes behind one shared address (CGNAT) use up.
+# JIOSPIDOWN_SITE and JIOSPIDOWN_RAW override the mirror or raw branch (for mirrors or tests).
 #
 # Safe by design: nothing on the router changes until every file is downloaded and checked and
 # every check below passes. The packages change nothing outside jiospidown (no network, firewall or
@@ -42,8 +40,8 @@ set -eu
 
 V=
 REPO=https://github.com/marufagul/jiospidown
-SITE=${JIOSPIDOWN_SITE:-https://raw.githubusercontent.com/marufagul/jiospidown/dist}                              # every release
-RAW=${JIOSPIDOWN_RAW:-https://raw.githubusercontent.com/marufagul/jiospidown/dist}   # the latest one
+SITE=${JIOSPIDOWN_SITE:-}                                                             # optional versioned mirror
+RAW=${JIOSPIDOWN_RAW:-https://raw.githubusercontent.com/marufagul/jiospidown/dist}    # latest release branch
 RESERVE=1024   # KB of flash that must stay free after installing
 LUCI=1
 UNINSTALL=0
@@ -254,14 +252,14 @@ which_release() {
     return 0
   fi
   src=; rawv=
-  if latest_of "$SITE/latest/VERSION"; then
+  if [ -n "$SITE" ] && latest_of "$SITE/latest/VERSION"; then
     src=site; [ -n "$V" ] || V=$latest
   elif latest_of "$RAW/VERSION"; then
     rawv=$latest
-    [ -z "$V" ] || [ "$V" = "$latest" ] || die "release $V is on $SITE only, and that did not answer (GitHub has the latest, $latest); nothing was changed. Try again later"
+    [ -z "$V" ] || [ "$V" = "$latest" ] || die "release $V is on ${SITE:-GitHub Releases ($REPO/releases)} only, and that did not answer (GitHub has the latest, $latest); nothing was changed. Try again later"
     src=raw; V=$latest
   else
-    die "could not reach $SITE or GitHub; nothing was changed.
+    die "could not reach ${SITE:+$SITE or }GitHub; nothing was changed.
   The router needs internet access over HTTPS (on OpenWrt: the ca-bundle package).
   Or run this on a computer and name the router (--to): $REPO#install"
   fi
@@ -328,7 +326,8 @@ push() {
           ${JIOSPIDOWN_SSH_OPTS--o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa} "$TO" "$@"; }
   # this script, to run on the router (when piped in, $0 is the shell: download it again)
   if [ -f "$0" ] && grep -q '^# jiospidown: install or upgrade' "$0" 2>/dev/null; then cp "$0" "$tmp/install.sh"
-  else dl "$SITE/install.sh" "$tmp/install.sh" 2 || dl "$RAW/install.sh" "$tmp/install.sh" || die "could not download install.sh from $SITE or GitHub"; fi
+  elif [ -n "$SITE" ] && dl "$SITE/install.sh" "$tmp/install.sh" 2; then :
+  else dl "$RAW/install.sh" "$tmp/install.sh" || die "could not download install.sh from ${SITE:+$SITE or }GitHub"; fi
   nl=; [ $LUCI = 1 ] || nl=--no-luci
   if [ $UNINSTALL = 1 ]; then r "sh -s -- --uninstall" < "$tmp/install.sh"; return 0; fi
   which_release

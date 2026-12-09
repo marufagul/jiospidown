@@ -44,7 +44,7 @@ body:
     attributes:
       label: jiospidown version
       description: "`jiospidown version`"
-      placeholder: 0.9.4-r1
+      placeholder: 1.0.1-r1
     validations:
       required: true
   - type: dropdown

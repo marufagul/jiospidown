@@ -103,9 +103,9 @@ For firmware that generic mode cannot read, a profile can also:
   as crash wording or extra Settings cards.
 
 Strings that are true of one vendor's firmware (interface names, paths, product names) may only
-appear in that profile and its `vendor/<name>/` folder: `dev/check-names.sh` enforces it for
-Airtel. `router/lib/jiospidown/profiles/airtel_aot5222zy.lua` is the complete example, and
-[docs/airtel.md](airtel.md) is its install walk-through.
+appear in that profile and its `vendor/<name>/` folder: `dev/check-names.sh` guards legacy and
+vendor-specific strings. `router/lib/jiospidown/profiles/jiorouter_ax6000.lua` is the complete
+device profile example; see [docs/hardware.md](hardware.md) for the generated compatibility matrix.
 
 ## Testing a profile without the router
 

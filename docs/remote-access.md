@@ -184,7 +184,7 @@ then delete the tunnel and the Access application in the Zero Trust dashboard.
 
 ## Vendor firmware without packages
 
-Routers that run jiospidown as a standalone install (no package manager, such as the Airtel AOT5222ZY) cannot
-install either package, and Settings → Remote access only shows what is already there, read only.
-A static cloudflared binary can work there; [docs/airtel.md](airtel.md) describes the setup used on
-that router.
+Routers that run jiospidown as a standalone install (without `apk` or `opkg`) cannot install
+those packages, and Settings → Remote access only shows what is already there, read only.
+A static cloudflared binary can work there; see [Standalone install](../README.md#standalone-install)
+for how the bundle runs from its directory.

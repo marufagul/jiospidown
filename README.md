@@ -12,7 +12,14 @@ Live per-device bandwidth, Wi-Fi 6 MIMO/airtime health, on-demand channel scanni
 Runs directly on your router at port <code>9080</code> — zero extra hardware, zero telemetry.</p>
 
 <p align="center">
-  <a href="docs/screens/hero.png"><img src="docs/screens/hero.png" alt="JioSpidown live router dashboard in redacted mode"></a>
+  <a href="https://marufagul.github.io/jiospidown/"><strong>🚀 Try Live Interactive Demo</strong></a> &nbsp;·&nbsp;
+  <a href="#installation"><strong>📦 Install</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/marufagul/jiospidown/releases/latest"><strong>⬇️ Latest Release</strong></a> &nbsp;·&nbsp;
+  <a href="docs/features.md"><strong>📸 Screenshots</strong></a>
+</p>
+
+<p align="center">
+  <a href="https://marufagul.github.io/jiospidown/"><img src="docs/screens/hero.png" alt="JioSpidown live router dashboard in redacted mode"></a>
 </p>
 
 > [!NOTE]
@@ -46,6 +53,8 @@ See every page (Insights, Topology, Radios, Live Channel Scanner, Live Connectio
 
 ---
 
+<a id="install"></a>
+
 ## Installation
 
 ### One-Line Installer (Recommended)
@@ -69,9 +78,9 @@ Grab release artifacts from **[GitHub Releases](https://github.com/marufagul/jio
 
 | Target Firmware | Install Command | Port |
 |---|---|---|
-| OpenWrt `25.12+` (`apk`) | `apk add --allow-untrusted ./jiospidown-1.0.1-r5.apk` | `9080` |
-| OpenWrt `24.10` (`opkg`) | `opkg update && opkg install ./jiospidown_1.0.1-r5_all.ipk` | `9080` |
-| Standalone / Legacy OpenWrt | `mkdir -p /opt/jiospidown && tar xzf jiospidown-1.0.1-generic.tgz -C /opt/jiospidown && /opt/jiospidown/install.sh` | `9080` |
+| OpenWrt `25.12+` (`apk`) | `apk add --allow-untrusted ./jiospidown-1.0.1-r1.apk` | `9080` |
+| OpenWrt `24.10` (`opkg`) | `opkg update && opkg install ./jiospidown_1.0.1-r1_all.ipk` | `9080` |
+| <a id="standalone-install"></a>Standalone / Legacy OpenWrt | `mkdir -p /opt/jiospidown && tar xzf jiospidown-1.0.1-generic.tgz -C /opt/jiospidown && /opt/jiospidown/install.sh` | `9080` |
 
 Recommended companion packages on OpenWrt:
 - `luci-app-jiospidown` (adds **Status -> JioSpidown** with one-click LuCI handoff login)
@@ -97,6 +106,8 @@ jiospidown logs       # View recent collector logs
 For secure remote viewing over **Tailscale** or **Cloudflare Tunnel**, see **[docs/remote-access.md](docs/remote-access.md)**. For optional long-term worker sync, see **[docs/cloud-sync.md](docs/cloud-sync.md)**.
 
 ---
+
+<a id="privacy"></a>
 
 ## Privacy & Security
 

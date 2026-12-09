@@ -2,6 +2,7 @@
 src/mock*.py
 src/fixture_data.py
 public/
+site/
 .venv/
 .venv-workers/
 python_modules/

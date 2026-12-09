@@ -1,30 +1,43 @@
-# Optional public demo (demo/): run by hand via Actions -> Demo -> Run workflow
-# after configuring DEMO_CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, and your domain in demo/wrangler.jsonc.
+# Deploy interactive static demo to GitHub Pages (https://marufagul.github.io/jiospidown/)
+# Runs on push to main (when UI/demo files change) or manually via Actions -> Demo -> Run workflow.
 name: Demo
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'router/www/**'
+      - 'demo/**'
+      - '.github/workflows/demo.yml'
 
 concurrency:
-  group: demo
+  group: pages
   cancel-in-progress: true
 
 permissions:
   contents: read
+  pages: write
+  id-token: write
 
 jobs:
-  deploy:
-    if: github.ref == 'refs/heads/main'
+  build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Build GitHub Pages demo
+        run: sh demo/build-pages.sh
+      - uses: actions/upload-pages-artifact@v3
         with:
-          node-version: 22
-      - uses: astral-sh/setup-uv@v6
-      - name: Deploy demo Worker
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.DEMO_CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: sh demo/build.sh
+          path: demo/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -14,7 +14,7 @@ if git rev-parse -q --verify "refs/tags/v$V" >/dev/null; then
   old=$V
   V=$(echo "$old" | awk -F. '{printf "%d.%d.%d", $1, $2, $3 + 1}')
   echo "$V" > packaging/VERSION
-  sed -i "s/jiospidown\([-_]\)$old\([-_]\)/jiospidown\1$V\2/g" README.md docs/airtel.md
+  sed -i "s/jiospidown\([-_]\)$old\([-_]\)/jiospidown\1$V\2/g" README.md
   sed -i "s/placeholder: $old-r1/placeholder: $V-r1/" .github/ISSUE_TEMPLATE/router-report.yml
 fi
 if ! grep -q "^## $V" CHANGELOG.md; then

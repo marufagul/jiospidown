@@ -1,19 +1,18 @@
 #!/bin/sh
-# Put one release's files on https://raw.githubusercontent.com/marufagul/jiospidown/dist (a Cloudflare R2 bucket), where install.sh
-# downloads them from first; the GitHub release and the "dist" branch stay as the second source.
+# Optional: mirror one release's files to a Cloudflare R2 static site (set JIOSPIDOWN_R2_SITE):
 #   dev/publish-r2.sh <release dir> <version>            v<version>/<file> for every release file
 #   dev/publish-r2.sh <release dir> <version> --latest   the same, then /install.sh and, last,
 #                                                        /latest/VERSION: the switch to this release
 # A version's files never change once they are there, so an install of a pinned version, or one
 # that started before the switch, always finds what its SHA256SUMS lists.
 # Needs the cf CLI (npm install --global cf), signed in, or CLOUDFLARE_API_TOKEN (R2 write on the
-# bucket) and CLOUDFLARE_ACCOUNT_ID in the environment, as .github/workflows/release.yml has them.
+# bucket) and CLOUDFLARE_ACCOUNT_ID in the environment.
 set -eu
 DIR=${1:?usage: publish-r2.sh <release dir> <version> [--latest]}
 V=${2:?usage: publish-r2.sh <release dir> <version> [--latest]}
 LATEST=0; [ "${3:-}" = --latest ] && LATEST=1
 BUCKET=${JIOSPIDOWN_R2_BUCKET:-jiospidown-dist}
-SITE=${JIOSPIDOWN_R2_SITE:-https://raw.githubusercontent.com/marufagul/jiospidown/dist}
+SITE=${JIOSPIDOWN_R2_SITE:?set JIOSPIDOWN_R2_SITE to your R2 custom domain (https://...)}
 echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "publish-r2: version must be X.Y.Z, not $V" >&2; exit 1; }
 [ -s "$DIR/SHA256SUMS" ] || { echo "publish-r2: no SHA256SUMS in $DIR" >&2; exit 1; }
 

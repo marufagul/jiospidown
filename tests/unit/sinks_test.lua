@@ -16,6 +16,7 @@ local SK = require "jiospidown.sync.sinks"
 local LIB = require "jiospidown.sync.sink_libsql"
 local HOOK = require "jiospidown.sync.sink_webhook"
 local MET = require "jiospidown.sync.metrics"
+local G = require "golden"
 local function q(s) return "'" .. tostring(s):gsub("'", "'\\''") .. "'" end
 
 local MACP = "%x%x:%x%x:%x%x:%x%x:%x%x:%x%x"

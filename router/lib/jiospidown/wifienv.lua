@@ -258,6 +258,7 @@ function M.KINDS.band(v)
 end
 M.COMMANDS = {
   chan_set = { args = { band = "band", ch = "num?", width = "num?", restore = "bool?" } },
+  chan_scan = { args = { band = "band?" } },
 }
 function M.handlers(ctx)
   local H = {}
@@ -275,6 +276,20 @@ function M.handlers(ctx)
     p.at, p.cs = now, nil
     sys.writef(RUN .. "/chan.last", sys.json.stringify(p))
     return { ok = true, ch = p.ch, width = p.width, restore = p.restore, eta_s = p.eta_s }
+  end
+  function H.chan_scan(a)
+    local S = M.source(ctx.cfg)
+    if not S or type(S.scan) ~= "function" then return nil, "unsupported" end
+    local now = sys.time()
+    local RUN = run_dir(ctx)
+    local last = sys.loadjson(RUN .. "/scan.last", nil)
+    if type(last) == "table" and tonumber(last.at) and now - last.at < 15 then return nil, "busy" end
+    local ok, err = S.scan({ cfg = ctx.cfg, run = RUN, now = now }, a and a.band or nil)
+    if not ok then return nil, err or "failed" end
+    sys.writef(RUN .. "/scan.last", sys.json.stringify({ at = now, band = a and a.band or "all" }))
+    sys.remove(RUN .. "/channels.json")
+    sys.touch(RUN .. "/channels.want")
+    return { ok = true, scanned_at = now }
   end
   return H
 end

@@ -195,6 +195,19 @@ function M.radios(ctx)
   return out
 end
 
+function M.scan(ctx, band)
+  local n = 0
+  for _, i in ipairs(aps(ctx)) do
+    local _, b = W.freq_ch(i.freq)
+    if not band or b == band then
+      sys.sh("iw dev " .. i.id .. " scan ap-force >/dev/null 2>&1")
+      n = n + 1
+    end
+  end
+  if n == 0 then return nil, band and "band" or "unsupported" end
+  return true
+end
+
 function M.radar(ctx)
   local a = aps(ctx)
   local by, out = {}, {}

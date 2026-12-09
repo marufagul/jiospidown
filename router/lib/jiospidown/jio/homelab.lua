@@ -20,7 +20,7 @@ function M.from(exists_map, tcp4, tcp6, ip_links, ubus_dump, ps_out)
   if has_voice then
     local listening = has_port(tcp, 5060) or has_port(tcp, 5061) or has_port(tcp, 5068) or has_port(tcp, 8080)
     local running = listening or ps:find("hgw-voice", 1, true) ~= nil or ps:find("jio-sip-bridge", 1, true) ~= nil
-    out.voice = { installed = true, running = running, sip_port = has_port(tcp, 5061) and 5061 or (has_port(tcp, 5068) and 5068 or (has_port(tcp, 5060) and 5060 or nil)) }
+    out.voice = { installed = true, running = running, sip_port = has_port(tcp, 5061) and 5061 or (has_port(tcp, 5060) and 5060 or nil) }
   end
 
   -- Raw USB Printer Server (usb9100 / p910nd)

@@ -195,8 +195,10 @@ function M.new(ctx)
     end
     local r = W.rooms[i]; if type(r.r) ~= "table" then r.r = {} end
     if not a.only then
+      local prev = type(r.r[a.band]) == "table" and r.r[a.band] or nil
       r.r[a.band] = { sig = math.floor(a.sig + .5), link = a.link and math.floor(a.link) or nil,
-                      rt = a.rt and math.floor(a.rt * 10 + .5) / 10 or nil, dev = a.dev, t = sys.time() }
+                      rt = a.rt and math.floor(a.rt * 10 + .5) / 10 or nil, dev = a.dev, t = sys.time(),
+                      prev_sig = prev and prev.sig or nil, prev_t = prev and prev.t or nil }
     end
     sys.writef(DATA .. "/wifi.json", json.stringify(W))
     return W

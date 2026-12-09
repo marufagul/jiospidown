@@ -273,6 +273,7 @@ local OPS = {
   adblock_allow = { method = "POST", action = "adblock_allow" },
   wifi_save = { method = "POST", action = "wifi_save" }, wifi_rename = { method = "POST", action = "wifi_rename" }, wifi_del = { method = "POST", action = "wifi_del" },
   chan_set = { method = "POST", action = "chan_set" },
+  chan_scan = { method = "POST", action = "chan_scan" },
   dot_preset = { method = "POST", action = "dot_preset" },
   auth_set = { method = "POST", action = "auth_set" },
 }

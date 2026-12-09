@@ -1,75 +1,91 @@
 # Features
 
-A page-by-page tour of the dashboard, and what each feature needs from the router.
+A page-by-page tour of the JioSpidown dashboard and what each capability reads from the router.
 
-Screenshots are taken with **redact mode** on: one button in the header blurs every address, name
-and domain, for sharing screenshots. Results for each router are in [hardware.md](hardware.md).
+All screenshots are captured directly from a live JioRouter AX6000 with **Hide sensitive** mode enabled: one button in the header blurs every IP address, MAC address, SSID, device name, and domain name for safe sharing. Hardware matrix: [hardware.md](hardware.md).
 
 ## Tour
 
 ### Dashboard
-Router status, throughput history (1H / 1D / 1W / 1M), top devices and apps, retries per device, Wi-Fi health, a signal strip with every device on it, router health (CPU, memory, storage, connection table, kernel crashes with their cause, jiospidown's own footprint), the ad blocker and DNS stats (lookups, cache hit rate, top apps, resolver latency).
 
-![Dashboard](screens/dashboard.png)
+Live router summary, WAN link state (`VLAN 1015`, IPv6-PD, `464XLAT` dual-stack status), throughput chart (`1H` / `1D` / `1W` / `1M` across Internet, Wi-Fi, and open connections), active devices, top apps (`144` built-in signatures), per-device retry grid, Wi-Fi health score, signal strip, router CPU/memory/flash/RAM/conntrack health, kernel crash diagnostics, and DNS + Ad Blocker metrics.
+
+![Dashboard](screens/hero.png)
 
 ### Insights
-30 days at a glance: how many days were clean, slow evenings, outages and power cuts with their length, when devices are online across a typical week, evening ping, active time and time in apps.
 
-![Insights](screens/insights.png)
+Thirty-day reliability timeline tracking clean days vs slow evenings, WAN outages and reboots, busiest household hours by day of week, evening ISP latency comparisons, estimated screen/active time, and daily data usage.
+
+![Insights](images/insights.png)
 
 ### Where your data goes
-A globe with arcs from home to every country your traffic reaches, how much stays in the country, which networks carry it, who runs the servers, and how each server was placed.
+
+Interactive globe tracing live traffic arcs from home to destination countries, showing the share staying inside India vs abroad, carrier ASN breakdown, top cloud/service owners, and RTT-verified server placement.
 
 ![Data map](screens/map.png)
 
 ### Wi-Fi coverage by room
-Walk around with your phone and measure each room. jiospidown keeps the median of 10 readings per band, compares rooms against the "good" line and says what to do, like using the 2.4 GHz network in a room where 5 GHz is weak.
+
+Walk room to room with your phone while the router logs 10 one-second RSSI samples per band (`5 GHz` and `2.4 GHz`). Saves median dBm, link rate, and retry percentage, tracks **before-vs-after deltas** (`+dB` / `-dB`) across re-measurements, gives per-room band guidance, and exports a plain-text **Home Wi-Fi Coverage Report**.
 
 ![Coverage by room](screens/coverage.png)
 
 ### Topology
-Internet → router → radios and switch ports → devices, with moving dots for live traffic. Click a device to open it.
 
-![Topology](screens/topology.png)
+Real-time tree view from ISP -> Router -> Wi-Fi bands & Ethernet ports -> Devices, with animated traffic flow indicators and one-click device inspection.
+
+![Topology](images/topology.png)
 
 ### Wi-Fi radios
-Both bands with channel, width, transmit power, client count, average signal and traffic right now, a channel map, every device placed by signal strength, retries per device, the room coverage summary, and a table of every Wi-Fi device.
 
-![Wi-Fi radios](screens/radios.png)
+Dual-band radio cards (`2.4 GHz` & `5 GHz`) with active channel map, transmit power, signal strip, retry histogram, room coverage card, and connected Wi-Fi stations displaying **Wi-Fi generation** (`Wi-Fi 4 / 5 / 6 / 7`), **MIMO spatial streams** (`1×1`, `2×2`), live **airtime share**, link rate, and per-band filtering.
+
+![Wi-Fi radios](images/radios.png)
+
+### Wi-Fi channels
+
+Spectrum occupancy view for `2.4 GHz` and `5 GHz`, neighbor BSSID deduplication, DFS radar non-occupancy tracking, congestion percentages (`Busy %`), an on-demand **Scan nearby Wi-Fi** trigger for fresh active channel surveys, and one-click UCI channel/width switching.
+
+![Wi-Fi channels](images/channels.png)
 
 ### Devices
-Filter by status, band and device type, and search by name, IP, MAC or app. The list is sorted by bandwidth. Each device page shows the path to the internet, **Using now** (the apps and sites it is talking to, about 100 known apps, plus a plain line like *"Downloading from Steam, probably."*), a 24-hour signal and activity chart, connectivity logs, connections and who it talks to. You can rename it, capture 30 seconds of traffic as `.pcap`, or block its internet. Devices that advertise themselves over mDNS (AirPlay, Google Cast, HomeKit…) show up by name instead of MAC address. Devices with a private (random) MAC are listed too, and the device you are viewing from gets a **You** badge.
+
+Searchable and filterable device directory sorted by smoothed live traffic. Each device view displays the path to the internet, **Using now** active apps & sites, 24-hour signal & activity sparklines, Wi-Fi standard/MIMO/airtime specs, connectivity logs, active flows, DNS lookup table, **Rename + Custom Device Type/Icon picker** (`Phone`, `Set-top box`, `Smart TV`, `Camera`, `Printer`, `Console`, etc.), 30-second `.pcap` packet capture, and `nftables` internet blocking.
 
 ![Devices](screens/devices.png)
 
 ### Live connections
-New internet connections as they open: device, destination, protocol, port and data.
 
-![Live connections](screens/live.png)
+Real-time stream of newly opened internet flows (`conntrack`), automatically filtering out router-self health probes and local multicast/broadcast chatter (`224.x`, `239.x`, `fe80::`, `ffxx::`).
+
+![Live connections](images/live.png)
 
 ### Logs
-Per-device daily usage for the last 30 days (data, apps, top sites), plus the event feed: joins, leaves, weak signal and heavy downloads.
 
-![Logs](screens/logs.png)
+Two-pane daily device usage log (`30` days kept on USB or flash) alongside a searchable household event stream (joins, leaves, IP leases, weak-signal warnings, and kernel panic locations).
+
+![Logs](images/logs.png)
 
 ### Settings
-Router details and resources, what jiospidown records and its own footprint, cloud log status, the ad blocker (toggle, [StevenBlack](https://github.com/StevenBlack/hosts) list updates, allowlist), blocked devices, theme and sign-out.
 
-![Settings](screens/settings.png)
+Jio router services card (WAN VLAN / `464XLAT` / WED offload telemetry, one-click `stubby` DoT upstream switcher, USB mounts, Samba/MiniDLNA, SIP voice, USB printer, tunnels), router resources, Ad Blocker toggle/allowlist, recording & privacy toggles, cloud sync, Tailscale / Cloudflare Tunnel setup, setup wizard deep links, and OpenWrt / custom dashboard authentication switcher.
 
-## What depends on your router
+![Settings](images/settings.png)
 
-| Feature | Needs | If missing |
+## Router Requirements Matrix
+
+| Feature | Needs on Router | Behavior When Absent |
 |---|---|---|
-| Wi-Fi devices and signal | `iw` and a Wi-Fi driver that reports stations | wired view only |
-| Wired devices per port | a bridge with port information (DSA switches) | listed without a port |
-| Per-app and per-device data | connection tracking that sees bytes | estimated from connection counts when hardware offload hides them (`nlbwmon` helps) |
-| Apps, sites, "Using now" | dnsmasq query logging (setup asks; it restarts DNS for about a second) | devices and traffic only |
-| Ad blocker | dnsmasq, or a running AdGuard Home (shown read-only) | off |
-| Blocking a device | nftables (fw4) or iptables | the button is hidden |
-| Crash causes | pstore/ramoops in the kernel | restarts listed without a cause |
-| Packet capture | `tcpdump-mini` | the button is hidden |
+| Wi-Fi radios, MIMO & airtime | `hostapd` ubus / `iw` | Wired & neighbour view only |
+| On-demand channel scan | `iw dev <if> scan ap-force` | Cached scan data only |
+| Wired port mapping | Bridge FDB (`bridge` or `brctl showmacs`) | Listed without switch port |
+| Byte counts with offload | `conntrack` accounting or `nlbwmon` | Estimated via flow counts |
+| Apps, sites & Using now | `dnsmasq` query logging or AdGuard Home | Traffic & raw sockets only |
+| Ad blocker | `dnsmasq` `addnhosts` (or read-only AdGuard) | Disabled |
+| Device internet block | `nftables` (`fw4`) or `iptables` | Button disabled |
+| Crash diagnostics | Kernel `pstore` / `ramoops` | Restarts logged without cause |
+| Packet capture | `tcpdump-mini` | Button disabled |
 
-`jiospidown doctor` prints each check with what it found and the command that fixes it.
+Run `jiospidown doctor` over SSH to inspect every check and copy-paste commands for missing capabilities.
 
-Back to the [README](../README.md); how it works inside: [architecture.md](architecture.md).
+Back to [README](../README.md) · Internals: [architecture.md](architecture.md).

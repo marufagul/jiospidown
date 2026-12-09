@@ -11,7 +11,7 @@ All notable changes to jiospidown. Versions follow `packaging/VERSION`; the pack
 
 ## 1.0.0
 
-- Rebranded from `TheRohit/lookout` as `jiospidown` for JioRouter AX6000 (`JIDU6101` / `JIDU6J01` / `JIDU6401`) and OpenWrt routers, defaulting to port `9080`.
+- Initial release of `jiospidown` for JioRouter AX6000 (`JIDU6101` / `JIDU6J01` / `JIDU6401`) and OpenWrt routers, defaulting to port `9080`.
 - Added modular Jio probes (`jio.wan` VLAN/`464xlat`/IPv6-PD/WED, `jio.dot` generic Stubby/DoT presets, `jio.storage` USB NAS/SMB/MiniDLNA, `jio.homelab` voice/printer/tunnel detection).
 - Stripped vendor/Airtel-specific profiles, legacy v1 collector paths, and proprietary DNS presets.
 

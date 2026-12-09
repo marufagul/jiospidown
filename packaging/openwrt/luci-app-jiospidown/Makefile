@@ -9,7 +9,7 @@ PKG_NAME:=luci-app-jiospidown
 PKG_VERSION:=$(strip $(shell cat $(CURDIR)/../../VERSION 2>/dev/null || echo 0.0.0))
 PKG_RELEASE:=1
 
-PKG_MAINTAINER:=marufagul <marufagul@gmail.com>
+PKG_MAINTAINER:=marufagul
 PKG_LICENSE:=MIT
 
 include $(INCLUDE_DIR)/package.mk

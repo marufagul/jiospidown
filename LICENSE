@@ -1,30 +1,41 @@
-MIT License
+Personal, Non-Commercial License
 
-Copyright (c) 2026 Rohit Meshram
-Copyright (c) 2026 Maruf Agul (marufagul) - JioSpidown fork & Jio OpenWrt extensions
+Copyright (c) 2026 marufagul
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+All rights reserved, subject to the limited permissions below:
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. Personal Use Only
+   Permission is granted to view, install, run, and modify this software and its
+   documentation solely for private, personal, non-commercial use on your own
+   hardware and home networks.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+2. Prohibited Commercial & Media Use
+   Without prior written permission from the copyright holder, you may NOT:
+   - Use, redistribute, bundle, or sell this software (in whole or in part) for
+     any commercial purpose, paid service, or commercial hardware product.
+   - Create, publish, distribute, or monetize videos, tutorials, livestreams,
+     or sponsored media content based on this repository, its user interface,
+     or its documentation on any platform (including YouTube or social media).
+
+3. Attribution
+   If prior written permission is granted, full credit must be retained as
+   specified in README.md and CREDITS.md.
+
+4. No Warranty
+   THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.
 
 ---
 
-The location data that `jiospidown geo update` downloads (geo.bin) is built from
-third-party databases with their own terms, and is not covered by this licence:
+Third-Party Data Notice:
+The location table that `jiospidown geo update` downloads (`geo.bin`) is built
+from third-party datasets under their own licenses and is not covered by the
+terms above:
 
 - IP to Country Lite by DB-IP (https://db-ip.com), CC BY 4.0: "IP Geolocation by DB-IP".
 - iptoasn (https://iptoasn.com), public domain (PDDL).

@@ -7,80 +7,123 @@
                /_/
 </pre>
 
-<p align="center"><b>A network &amp; router telemetry dashboard built for Jio OpenWrt routers.</b><br>
-Every device, live bandwidth, Wi-Fi health, encrypted DNS, USB storage, offload status, and 30 days of history.<br>
-Served locally by the router itself on port <code>9080</code>. No extra hardware, no telemetry.</p>
+<p align="center"><b>Real-time router telemetry &amp; Wi-Fi diagnostic dashboard built natively for OpenWrt &amp; Jio Fiber routers.</b><br>
+Live per-device bandwidth, Wi-Fi 6 MIMO/airtime health, on-demand channel scanning, encrypted DoT switching, USB NAS/service visibility, and 30 days of local history.<br>
+Runs directly on your router at port <code>9080</code> — zero extra hardware, zero telemetry.</p>
 
-> Built on top of [TheRohit/lookout](https://github.com/TheRohit/lookout) under the MIT License, tailored
-> for JioRouter AX6000 (`JIDU6101` / `JIDU6J01` / `JIDU6401`, MediaTek Filogic MT7986A) and stock
-> OpenWrt 24.10 / 25.12 routers.
+<p align="center">
+  <a href="docs/screens/hero.png"><img src="docs/screens/hero.png" alt="JioSpidown live router dashboard in redacted mode"></a>
+</p>
 
-## What it shows
+> [!NOTE]
+> Engineered for **JioRouter AX6000** (`JIDU6101` / `JIDU6J01` / `JIDU6401`, MediaTek Filogic `MT7986A`) on **OpenWrt 25.12**, and compatible with standard **OpenWrt 24.10 / 25.12** routers. All screenshots in this repository are captured live with **Hide sensitive** mode active.
 
-- **Jio WAN & Offload**: PPPoE / VLAN (`wan.1015`), IPv6 PD (`wan6`), `464xlat` (`clat`), and MediaTek WED / `fw4` flow offload status (`flow_offloading_hw`).
-- **Devices & Using Now**: sorted by live bandwidth, Wi-Fi and wired switch ports, mDNS names, and per-device app usage.
-- **Encrypted DNS & Ad Blocking**: auto-detects `stubby` DNS-over-TLS upstreams (Cloudflare, Quad9, AdGuard Public, or custom) alongside `dnsmasq` or AdGuard Home.
-- **USB NAS & Media**: auto-detects mounted `/mnt/sd*` drives, `ksmbd`/`samba4`, `minidlna` (`:8200`), and lets you store the 30-day history database on USB instead of router flash.
-- **Jio Homelab Services**: automatically surfaces running `hgw-voice` SIP voice bridges, `usb9100`/`p910nd` USB print servers, and WireGuard/SSH (`wg*`/`tun*`) tunnels when active.
-- **Wi-Fi Health & Room Coverage**: signal strip, retry histograms, channel congestion map, and interactive room walk tests.
-- **History & Actions**: 1h to 30d graphs, daily insights, global traffic map, device rename, device block (`nftables`), and 30-second `.pcap` capture.
+---
 
-Full feature tour: [docs/features.md](docs/features.md). Supported boards: [docs/hardware.md](docs/hardware.md).
+## Highlights
 
-## Install
+- **Jio WAN & Hardware Offload Telemetry**: Tracks dual-stack IPv6 PD, `464XLAT` (`clat`), PPPoE/VLAN links (`wan.1015`), and `fw4` / MediaTek WED hardware flow offloading alongside `nlbwmon` counters.
+- **Device Intelligence & App Signatures**: Identifies connected Wi-Fi/wired hosts via `hostapd`, bridge FDB, DHCP/ARP, and mDNS (`AirPlay`, `Cast`, `HomeKit`, `ESPHome`, `Matter`, `SMB`, `SSH`), recognizes **144 apps & services** (streaming, AI assistants, UPI/banking, gaming, VPNs), and includes a **Rename + Custom Device Type/Icon Picker** (`Phone`, `Set-top box`, `Smart TV`, `Camera`, `Printer`, `Console`, etc.).
+- **Wi-Fi 4/5/6/7 Health, Airtime & Live Channel Scanner**: Displays per-client **MIMO streams** (`1×1` / `2×2`), **Wi-Fi generation**, live **airtime share %**, retry histograms, on-demand **Scan nearby Wi-Fi** channel surveys, DFS radar history, and a room-by-room coverage walkthrough with **Before/After dBm comparison** & **Report Export**.
+- **Privacy-First DNS & Ad Blocker**: Switch `stubby` DNS-over-TLS presets (`Cloudflare`, `Quad9`, `AdGuard Public`, or custom DoT) directly from Settings, toggle built-in `dnsmasq` ad blocking (`StevenBlack Unified` with atomic inode-safe host updates), and manage allowed domains.
+- **USB Storage & Local Homelab Visibility**: Surfaces mounted `/mnt/sd*` storage, flash-saving USB history database mode, `samba4`/`ksmbd`, `minidlna` (`:8200`), SIP voice (`hgw-voice`), USB print servers (`:9100`), and WireGuard/tun interfaces.
+- **History, Global Data Map & Actions**: `1H` to `30D` traffic charts, 30-day behavioral Insights, offline DB-IP/iptoasn country & latency globe, instant `nftables` device blocking, and 30-second `.pcap` captures.
 
-On the router, as root (over SSH), one command:
+<table>
+  <tr>
+    <td width="33%"><a href="docs/screens/devices.png"><img src="docs/screens/devices.png" alt="Devices page showing live apps, Wi-Fi 6 MIMO telemetry, and redacted host details"></a></td>
+    <td width="33%"><a href="docs/screens/map.png"><img src="docs/screens/map.png" alt="Global data map showing destination countries and latency placement"></a></td>
+    <td width="33%"><a href="docs/screens/coverage.png"><img src="docs/screens/coverage.png" alt="Room-by-room Wi-Fi coverage measurement and report export"></a></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Devices &amp; Using Now</b> — live apps, MIMO streams &amp; custom types</sub></td>
+    <td align="center"><sub><b>Where Your Data Goes</b> — India vs abroad traffic globe</sub></td>
+    <td align="center"><sub><b>Room Coverage</b> — 10-second walk tests &amp; deltas</sub></td>
+  </tr>
+</table>
+
+See every page (Insights, Topology, Radios, Live Channel Scanner, Live Connections, Logs, Settings) in **[docs/features.md](docs/features.md)** with screenshots stored in **[docs/images/](docs/images/)** and supported hardware in **[docs/hardware.md](docs/hardware.md)**.
+
+---
+
+## Installation
+
+### One-Line Installer (Recommended)
+
+Run as `root` on your OpenWrt router over SSH:
 
 ```sh
 wget -qO- https://raw.githubusercontent.com/marufagul/jiospidown/dist/install.sh | sh
 ```
 
-It picks the right build for your router (`.apk` on OpenWrt 25.12, `.ipk` on 24.10, or standalone bundle elsewhere), checks every file against `SHA256SUMS`, and prints the setup link (`http://192.168.1.1:9080/#setup=...`).
+The installer detects your OpenWrt package manager (`.apk` on 25.12, `.ipk` on 24.10, or generic tarball elsewhere), verifies `SHA256SUMS`, preserves at least `1 MB` free flash before unpacking, leaves firewall/DNS untouched until you apply setup, and prints your setup URL (`http://192.168.1.1:9080/`).
 
-Run it again to upgrade; `sh -s -- --uninstall` removes `jiospidown`, `--version X.Y.Z` pins a release, and `--no-luci` skips `luci-app-jiospidown`.
+- Upgrade anytime: re-run the same command
+- Pin version: `sh -s -- --version 1.0.1`
+- Remove cleanly: `sh -s -- --uninstall`
+- Push from your computer if the router lacks HTTPS: `curl -fsSL https://raw.githubusercontent.com/marufagul/jiospidown/dist/install.sh | sh -s -- --to root@192.168.1.1`
 
-### Manual install
+### Manual Package Install
 
-Download the packages from the [releases page](https://github.com/marufagul/jiospidown/releases/latest):
+Grab release artifacts from **[GitHub Releases](https://github.com/marufagul/jiospidown/releases/latest)**:
 
-| Firmware | Install | Default Port |
+| Target Firmware | Install Command | Port |
 |---|---|---|
-| OpenWrt 25.12 (`apk`) | `apk add --allow-untrusted ./jiospidown-1.0.1-r1.apk` | `9080` |
-| OpenWrt 24.10 (`opkg`) | `opkg update && opkg install ./jiospidown_1.0.1-r1_all.ipk` | `9080` |
-| Standalone tarball | `mkdir -p /opt/jiospidown && tar xzf jiospidown-1.0.1-generic.tgz -C /opt/jiospidown && /opt/jiospidown/install.sh` | `9080` |
+| OpenWrt `25.12+` (`apk`) | `apk add --allow-untrusted ./jiospidown-1.0.1-r5.apk` | `9080` |
+| OpenWrt `24.10` (`opkg`) | `opkg update && opkg install ./jiospidown_1.0.1-r5_all.ipk` | `9080` |
+| Standalone / Legacy OpenWrt | `mkdir -p /opt/jiospidown && tar xzf jiospidown-1.0.1-generic.tgz -C /opt/jiospidown && /opt/jiospidown/install.sh` | `9080` |
 
-Optional companion packages on OpenWrt:
-- `luci-app-jiospidown` (**Status -> JioSpidown** in LuCI with shared login)
-- `tcpdump-mini` (packet capture), `nlbwmon` (per-host byte accounting with WED hardware offload), `stubby` (encrypted DNS-over-TLS)
+Recommended companion packages on OpenWrt:
+- `luci-app-jiospidown` (adds **Status -> JioSpidown** with one-click LuCI handoff login)
+- `tcpdump-mini` (per-device 30 s `.pcap` packet capture)
+- `nlbwmon` (accurate per-device byte totals alongside MediaTek hardware offload)
+- `stubby` (encrypted DNS-over-TLS upstream management)
 
-## CLI
+---
+
+## First Run & CLI
+
+On first visit, JioSpidown lets you sign in directly with your **OpenWrt router login** (`rpcd`/`ubus`) or configure a dedicated **dashboard username & password** (switchable anytime in **Settings -> This browser**).
 
 ```sh
-jiospidown key        # dashboard access key (--new makes a new one)
-jiospidown doctor     # what works on this router, and how to fix what doesn't
-jiospidown status     # service, setup state, address
-jiospidown setup      # show the setup code, or finish setup from the shell
-jiospidown url        # the dashboard address
-jiospidown logs       # recent log lines
+jiospidown status     # Service state, PID, setup completion & LAN URL
+jiospidown url        # Print dashboard address
+jiospidown key        # Print or regenerate (--new) dashboard access key
+jiospidown doctor     # Check router capabilities & show missing package fixes
+jiospidown geo update # Download/refresh offline geo.bin database for Data Map
+jiospidown logs       # View recent collector logs
 ```
 
-The dashboard listens on the LAN on port `9080` by default (never overlapping with `hgw-voice` on `8080`). For remote access (Tailscale, Cloudflare Tunnel) see [docs/remote-access.md](docs/remote-access.md).
+For secure remote viewing over **Tailscale** or **Cloudflare Tunnel**, see **[docs/remote-access.md](docs/remote-access.md)**. For optional long-term worker sync, see **[docs/cloud-sync.md](docs/cloud-sync.md)**.
 
-## Privacy
+---
 
-- Nothing is recorded until setup is finished.
-- Per-device site lists are off until you enable them in Settings.
-- Strictly generic DNS presets (`1.1.1.1`, `9.9.9.9`, public DoT) with zero bundled custom hostnames or telemetry.
-- A router diagnostic (`jiospidown doctor --report`) is redacted locally before sharing.
+## Privacy & Security
 
-## Develop & Build
+- Zero telemetry or external beacons; all UI assets (including vector icons and world map geometry) are bundled offline on the router.
+- Nothing is written or tracked until the setup wizard is completed.
+- Per-device visited domain lists are toggleable in Settings; **Hide sensitive** blurs all personal IPs, MACs, hostnames, SSIDs, and domains on screen for safe sharing.
+- Sensitive DNS/TLS details and tokens are redacted locally before exporting diagnostics (`jiospidown doctor --report`).
 
-- Mock dashboard UI locally: `python3 dev/mock.py` (key `devkey`)
-- UI & schema checks: `node dev/test-ui.mjs && python3 dev/check-schema.py && python3 dev/contract_test.py`
-- Tarball bundle: `./build.sh`
-- OpenWrt `.apk` / `.ipk`: `dev/build-packages.sh`
+---
 
-## Licence & Attribution
+## Development & Verification
 
-MIT, see [LICENSE](LICENSE). Built upon [TheRohit/lookout](https://github.com/TheRohit/lookout) (Copyright (c) 2026 Rohit Meshram).
-Location data from DB-IP Lite (CC BY 4.0) and iptoasn (public domain), fetched via `jiospidown geo update`. App logos are trademarks of their owners, used only for identification.
+```sh
+python3 dev/mock.py              # Run local UI preview server (port 8080, key: devkey)
+node dev/test-ui.mjs             # Frontend model, routing, and formatting checks
+python3 dev/check-schema.py      # Validate state.v2 & channels.v1 JSON schemas
+python3 dev/contract_test.py     # API / schema contract suite
+lua tests/run.lua                # Full Lua unit & replay fixture suite (OpenWrt chroot)
+```
+
+---
+
+## Credits & License
+
+**Author & Maintainer:** [marufagul](https://github.com/marufagul)
+
+**Contributors & Acknowledgments:** Full credits to **SahilB69** (Qualcomm `jidu6j11-openwrt` `sysupgrade.bin` firmware), **marufagul**, and **Google Gemini** in [CREDITS.md](CREDITS.md).
+
+> [!WARNING]
+> **Copyright &copy; 2026 marufagul.** Strictly for **personal, non-commercial use**. Creating, publishing, or monetizing video content based on this repository is prohibited without prior written permission — see **[LICENSE](LICENSE)** for full terms.

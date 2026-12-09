@@ -47,8 +47,28 @@ local function devices_step(t, dt, st)
       down = math.max(0, (s.tx_bytes or 0) - (p.tx_bytes or 0)) * 8 / dt
       up = math.max(0, (s.rx_bytes or 0) - (p.rx_bytes or 0)) * 8 / dt
       local dp, dr = math.max(0, (s.tx_packets or 0) - (p.tx_packets or 0)), math.max(0, (s.tx_retries or 0) - (p.tx_retries or 0))
-      local r = live.retry[mac] or { p = 0, r = 0 }
+      local at_pct
+    if s.airtime_rx_us or s.airtime_tx_us then
+      live.airtime = live.airtime or {}
+      local cur_a = (s.airtime_rx_us or 0) + (s.airtime_tx_us or 0)
+      local pa = live.airtime[mac]
+      if pa and dt > 0 and cur_a >= pa then
+        at_pct = math.min(100, r1((cur_a - pa) / (dt * 1e6) * 100))
+      end
+      live.airtime[mac] = cur_a
+    end
+    local r = live.retry[mac] or { p = 0, r = 0 }
       r.p = r.p * 0.97 + dp; r.r = r.r * 0.97 + dr; live.retry[mac] = r
+    end
+    local at_pct
+    if s.airtime_rx_us or s.airtime_tx_us then
+      live.airtime = live.airtime or {}
+      local cur_a = (s.airtime_rx_us or 0) + (s.airtime_tx_us or 0)
+      local pa = live.airtime[mac]
+      if pa and dt > 0 and cur_a >= pa then
+        at_pct = math.min(100, r1((cur_a - pa) / (dt * 1e6) * 100))
+      end
+      live.airtime[mac] = cur_a
     end
     local r = live.retry[mac]
     local pct = (r and r.p > 20) and (r.r / (r.p + r.r) * 100) or 0
@@ -112,7 +132,8 @@ local function devices_step(t, dt, st)
       doms = doms, apps = apps, flows = ip and ct.byip[ip] or {}, blk = dd.blk or 0,
       using = { apps = ua, sites = cu.sites or {}, ips = cu.ips or 0, p2p = cu.p2p },
       md = MD.info(ip),
-      ifname = s.ifname, radio = s.radio, standard = s.standard, ltx_bps = s.tx_rate, lrx_bps = s.rx_rate,
+      ifname = s.ifname, radio = s.radio, standard = s.standard, nss = s.nss, airtime_pct = at_pct,
+      ltx_bps = s.tx_rate, lrx_bps = s.rx_rate,
     }
   end
   for mac in pairs(live.present) do

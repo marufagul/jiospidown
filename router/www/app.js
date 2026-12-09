@@ -53,6 +53,8 @@ const BANDS = ['5', '2.4', '6'];
 const widths = b => b === '2.4' ? [20, 40] : b === '6' ? [20, 40, 80, 160, 320] : [20, 40, 80, 160];
 const CONN = { '5': '5 GHz', '2.4': '2.4 GHz', '6': '6 GHz', wired: 'Wired', unknown: 'Other' };
 const connOf = d => d.link === 'wifi' ? d.band || 'unknown' : d.link;
+const WIFI_GEN = { be: 'Wi-Fi 7', ax: 'Wi-Fi 6', ac: 'Wi-Fi 5', n: 'Wi-Fi 4', g: 'Wi-Fi 3', a: 'Wi-Fi 3' };
+const wifiMode = d => [d.standard && (WIFI_GEN[d.standard] || d.standard.toUpperCase()), d.nss ? `${d.nss}×${d.nss}` : ''].filter(Boolean).join(' · ');
 const linkTxt = d => d.link === 'wifi' ? `${d.band} GHz${d.sig ? `, ${d.sig} dBm` : ''}` : d.link === 'wired' ? `Wired${d.port ? `, port ${d.port}` : ''}` : 'Connection type not known';
 const wifiDevs = () => D.devices.filter(d => d.link === 'wifi');
 /* the ISP: wan.isp (config, else the owner of the WAN address); its logo when icons.js has one, else initials */
@@ -748,7 +750,8 @@ function drawDetail() {
   const hop = (ic, t, ...sub) => `<div class="hop"><div class="hi">${ic}</div><div class="hx"><b>${t}</b>${sub.filter(Boolean).map(x => `<span>${x}</span>`).join('')}</div></div>`;
   const sx = box.querySelector('.tblwrap')?.scrollLeft || 0;
   const rate = v => d.offline || v == null ? '—' : mbps(v) + ' Mbps';
-  const stats = wifi ? `<span>Signal<b class="${d.sig <= -70 ? 'yellow' : ''}">${d.sig ? d.sig + ' dBm' : '—'}</b></span><span>Link<b>${d.tx_bps ? Math.round(d.tx_bps / 1e6) + ' Mbps' : '—'}</b></span>`
+  const wm = wifi ? wifiMode(d) : '';
+  const stats = wifi ? `<span>Signal<b class="${d.sig <= -70 ? 'yellow' : ''}">${d.sig ? d.sig + ' dBm' : '—'}</b></span><span>Link<b>${d.tx_bps ? Math.round(d.tx_bps / 1e6) + ' Mbps' : '—'}</b></span>${wm ? `<span>Wi-Fi<b>${esc(wm)}</b></span>` : ''}${d.airtime_pct != null ? `<span>Airtime<b>${d.airtime_pct.toFixed(1)}%</b></span>` : ''}`
     : wired ? `<span>Port<b>${esc(d.port || '—')}</b></span><span>Link<b>${d.speed_mbps ? d.speed_mbps + ' Mbps' : '—'}</b></span>`
     : `<span>Connection<b>${d.offline ? '—' : 'Not known'}</b></span><span>Link<b>—</b></span>`;
   const via = d.offline ? hop(svgI('radio'), 'Network', 'Not connected')
@@ -975,16 +978,17 @@ function drawRadioDevs() {
   put('rChips', [['all', 'All', all.length], ...bands.map(b => [b, b + ' GHz', all.filter(d => d.band === b).length])].map(([k, l, n]) => `<button class="chip${S.rband === k ? ' on' : ''}" data-rb="${k}" aria-pressed="${S.rband === k}">${l} <span style="opacity:.6; font-weight:400">${n}</span></button>`).join(''));
   const list = all.filter(d => S.rband === 'all' || d.band === S.rband).sort((a, b) => (a.band === b.band ? 0 : a.band === '5' ? -1 : 1) || b._t - a._t || (b.sig || -99) - (a.sig || -99) || a.mac.localeCompare(b.mac));
   const rate = v => v == null ? '<span class="idle">—</span>' : v < 8e4 ? `<span class="idle">${v > 0 ? '<0.1' : '0'}</span>` : mbps(v);
-  put('rDevs', `<div class="hd"><span>Device</span><span>Band</span><span>Signal</span><span>Link speed</span><span>Retries</span><span class="rt">Traffic now, Mbps</span></div>` + (list.map(d => { const [k, w] = d.sig ? sigSt(d.sig) : ['off', 'No reading'], rt = d.retry || 0, rk = rt >= 25 ? 'drop' : rt >= 10 ? 'slow' : 'ok', lb = esc(d._c.label);
+  put('rDevs', `<div class="hd"><span>Device</span><span>Band</span><span>Signal</span><span>Link speed</span><span>Retries</span><span class="rt">Traffic now, Mbps</span></div>` + (list.map(d => { const [k, w] = d.sig ? sigSt(d.sig) : ['off', 'No reading'], rt = d.retry || 0, rk = rt >= 25 ? 'drop' : rt >= 10 ? 'slow' : 'ok', lb = esc(d._c.label), wm = wifiMode(d), at = d.airtime_pct != null ? `${d.airtime_pct.toFixed(1)}% airtime` : '';
     const tag = `<span class="btag${d.band === '5' ? '' : ' b24'}"><i></i>${d.band} GHz</span>`;
+    const lkSub = [wm, at].filter(Boolean).join(' · ');
     return `<button class="dr" data-dev="${esc(d.mac)}" aria-label="${lb}, ${d.band} GHz, ${d.sig ? d.sig + ' dBm, ' : ''}${w}. Open in Devices.">
       <span class="nm"><span class="ic">${devIcon(d, 16)}</span><span class="nmt"><b>${lb}</b>${d.me ? '<i class="you">You</i>' : ''}${tag}</span></span>
       ${tag}
       <span class="sg"><span class="bar"><b style="width:${d.sig ? sigPos(d.sig) * 100 : 0}%;background:var(--${k});${d.sig ? '' : 'min-width:0'}"></b></span><span class="n">${d.sig ? `${dbm(d.sig)} <span class="u">dBm</span>` : '—'}</span><span class="w">${d.sig ? SI(k).replace('class="si"', 'class="si" style="width:12px;height:12px"') : ''}${w}</span></span>
-      <span class="lk" data-tip="The rate the router is sending to this device at">${d.tx_bps ? `${Math.round(d.tx_bps / 1e6)} <span class="u">Mbps</span>` : '—'}</span>
+      <span class="lk" data-tip="The rate the router is sending to this device at${lkSub ? ' · ' + esc(lkSub) : ''}">${d.tx_bps ? `${Math.round(d.tx_bps / 1e6)} <span class="u">Mbps</span>` : '—'}${lkSub ? `<small class="u" style="display:block">${esc(lkSub)}</small>` : ''}</span>
       <span class="rtc"><span class="bar"><b style="width:${Math.min(100, rt / 35 * 100)}%;background:var(--${rk});${rt ? '' : 'min-width:0'}"></b></span><span class="n${rt ? '' : ' idle'}">${rt ? rt.toFixed(1) + '%' : '0%'}</span></span>
       <span class="rt"><span class="dn">${DN}${rate(d.down_bps)}</span><span class="up">${UP}${rate(d.up_bps)}</span></span>
-      <span class="ex">${d.tx_bps ? `${Math.round(d.tx_bps / 1e6)} Mbps link · ` : ''}${rt ? rt.toFixed(1) + '% resent' : 'no retries'}</span></button>`; }).join('') || `<span class="note" style="padding:var(--s3) 0">Nothing is connected on ${S.rband === 'all' ? 'Wi-Fi' : S.rband + ' GHz'}.</span>`));
+      <span class="ex">${d.tx_bps ? `${Math.round(d.tx_bps / 1e6)} Mbps link · ` : ''}${wm ? `${esc(wm)} · ` : ''}${at ? `${esc(at)} · ` : ''}${rt ? rt.toFixed(1) + '% resent' : 'no retries'}</span></button>`; }).join('') || `<span class="note" style="padding:var(--s3) 0">Nothing is connected on ${S.rband === 'all' ? 'Wi-Fi' : S.rband + ' GHz'}.</span>`));
 }
 function drawRadios() { drawRadioBands(); drawRadioCov(); drawRadioDevs(); }
 let seenFlows = null;
@@ -1126,7 +1130,7 @@ function drawJio() {
         .filter(([v]) => v !== 'custom' || dt.preset === 'custom')
         .map(([v, lbl]) => `<option value="${v}"${dt.preset === v ? ' selected' : ''}>${lbl}</option>`).join('')
     }</select>`;
-    rows += sRow('Encrypted DNS (DoT)', `${sSt(dt.running ? 'ok' : 'drop', dt.running ? 'Stubby running' : 'Stopped')} ${sel}`, dt.auth_host ? `TLS: ${dt.auth_host}` : '', 'jdot');
+    rows += sRow('Encrypted DNS (DoT)', `${sSt(dt.running ? 'ok' : 'drop', dt.running ? 'Stubby running' : 'Stopped')} ${sel}`, dt.auth_host ? `TLS: ${esc(dt.auth_host)}` : '', 'jdot');
   }
   const st = j.storage;
   if (st) {

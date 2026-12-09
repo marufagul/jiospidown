@@ -216,11 +216,13 @@ T.test("wifi_hostapd: get_clients (rates kbit/s -> bit/s, MLO links)", function(
   local m = c["02:00:5e:20:00:02"]
   T.eq(m.standard, "be"); T.eq(#m.links, 2); T.eq(m.links[1].band, "6"); T.eq(m.links[1].tx_rate, 5764700000); T.eq(m.links[2].band, "2.4")
   T.eq(c.bad, nil)
-  -- OpenWrt 25.12 MT7986/hostapd reports 10-bit/s units (> 1e7 for >= 100 Mbps)
+  -- OpenWrt 25.12 MT7986/hostapd reports 10-bit/s units (> 1e7 for >= 100 Mbps) + VHT mcs_map NSS
   local c25 = WH.parse_clients({ freq = 5180, clients = {
-    ["02:00:5e:20:00:09"] = { he = true, rate = { rx = 65000000, tx = 58500000 }, signal = -68 } } })
+    ["02:00:5e:20:00:09"] = { he = true, rate = { rx = 65000000, tx = 58500000 }, signal = -68,
+                              capabilities = { vht = { mcs_map = { tx = { ["1ss"] = 9, ["2ss"] = 9, ["3ss"] = -1 } } } } } } })
   T.eq(c25["02:00:5e:20:00:09"].rx_rate, 650000000)
   T.eq(c25["02:00:5e:20:00:09"].tx_rate, 585000000)
+  T.eq(c25["02:00:5e:20:00:09"].nss, 2)
   T.same(WH.bss_objects("dhcp\nhostapd\nhostapd.phy1-ap0\nhostapd.phy0-ap0\nhostapd.wlan1\nnetwork\n"), { "phy0-ap0", "phy1-ap0", "wlan1" })
 end)
 

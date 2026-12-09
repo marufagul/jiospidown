@@ -348,6 +348,8 @@ T.test("actions: names, blocks and kicks through the chosen probes, ad block, Wi
   T.eq(select(2, H3.capture({ mac = "02:00:5e:00:00:0b", ip = "110.0.0.5" })), "ip", "an unanchored lan4 is a literal prefix")
   local W = H.wifi_save({ room = "Kitchen", band = "5", sig = -61.4, link = 866.7, rt = 2.44 })
   T.eq(W.rooms[1].n, "Kitchen"); T.eq(W.rooms[1].r["5"].sig, -61); T.eq(W.rooms[1].r["5"].link, 866); T.eq(W.rooms[1].r["5"].rt, 2.4)
+  local Wnext = H.wifi_save({ room = "Kitchen", band = "5", sig = -55 })
+  T.eq(Wnext.rooms[1].r["5"].sig, -55); T.eq(Wnext.rooms[1].r["5"].prev_sig, -61)
   T.eq(select(2, H.wifi_save({ room = "Hall", band = "5" })), "reading")
   T.eq(#H.wifi_save({ room = "Hall", only = true }).rooms, 2)
   local W2 = H.wifi_rename({ room = "Hall", name = "Living Room" })

@@ -6,7 +6,7 @@
 (() => {
 const L = window.LK; if (!L) return;
 const { $, esc, arr, obj, si, plural, toast } = window.JIOSPIDOWN_KIT, { call, say } = window.JIOSPIDOWN_CALL;
-const C = { data: null, at: 0, busy: false, err: '', band: '5', more: false, hi: null, sig: '', sending: false, told: 0 };   // told: the change already announced
+const C = { data: null, at: 0, busy: false, err: '', band: '5', more: false, hi: null, sig: '', sending: false, scanning: false, told: 0 };   // told: the change already announced
 const dbm = d => `−${Math.abs(Math.round(d))}`;
 const put = (id, h) => { const el = $(id); if (el && el.__h !== h) { el.innerHTML = h; el.__h = h; } };
 const ago = t => { const m = Math.max(0, Math.round((Date.now() / 1000 - t) / 60)); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
@@ -131,10 +131,12 @@ function drawSpec(R) {
   const bz = (c, i) => c == null || busyOf(R, c) == null || (narrowAx && c !== ch && !keep.includes(c)) ? '' : `<span style="left:${(i + .5) / n * 100}%">${busyOf(R, c)}%</span>`;
   const loud = N.length ? N[N.length - 1] : null, hasBusy = ax.some(c => c != null && busyOf(R, c) != null);
   const when = R.scanned_at ? `scanned ${ago(R.scanned_at)}` : '';
+  const chgNow = change() && change().band === b && settling(change()) && !landed(change(), R);
   put('chSpec', `<div class="th" style="--bc:${bc}"><h2>${b} GHz channels nearby</h2>
       <span class="note">${N.length ? `${plural(N.length, 'router')} nearby${when ? `, ${when}` : ''}` : when ? when[0].toUpperCase() + when.slice(1) : ''}</span>
       <div class="r"><span class="legend">${set > width ? `<span class="lg"><i class="sw2" style="outline:1.5px dashed var(--bc); outline-offset:-1.5px"></i>Set to ${set} MHz</span>` : ''}
-        ${N.length ? `<span class="lg"><i class="sw2" style="background:color-mix(in srgb, var(--t3) 20%, transparent); box-shadow:inset 0 0 0 1px var(--t3)"></i>Neighbours</span>` : ''}</span></div></div>
+        ${N.length ? `<span class="lg"><i class="sw2" style="background:color-mix(in srgb, var(--t3) 20%, transparent); box-shadow:inset 0 0 0 1px var(--t3)"></i>Neighbours</span>` : ''}</span>
+        <button class="btn2 ghost sm" id="chScan"${C.scanning || C.sending || chgNow || R.gone ? ' disabled' : ''} data-tip="Runs a quick 2-second scan so congested channels and neighbor routers update live.">${C.scanning ? 'Scanning…' : 'Scan nearby Wi-Fi'}</button></div></div>
     <div class="spx" style="--bc:${bc}" role="img" aria-label="${esc(`${plural(N.length, 'neighbour router')} on ${b} GHz${loud ? `, loudest ${dbm(loud.signal_dbm)} dBm on channel ${loud.ch}` : ''}. Your Wi-Fi uses channel ${ch} at ${width} MHz.`)}">
       <div class="cap">Signal at your router, dBm. Higher is louder.</div>
       ${tops}
@@ -236,6 +238,20 @@ async function change1(body) {
   C.sending = false; paint();
 }
 
+async function scanNow() {
+  if (C.scanning || C.sending) return;
+  C.scanning = true; paint();
+  try {
+    await call('x', 'chan_scan', { band: C.band });
+    C.at = 0;
+    await poll();
+    toast(`${C.band} GHz scan complete`);
+  } catch (f) {
+    if (f.kind !== 'auth') toast(f.code === 'busy' ? 'Scanned just a moment ago — wait a few seconds.' : `Could not scan nearby Wi-Fi. ${say(f)}`, 'bad');
+  }
+  C.scanning = false; paint();
+}
+
 /* ---------- networks ---------- */
 function drawNets(R) {
   const b = R.band, mine = range(b, +R.channel, +R.width_mhz), N = routers(R).sort((x, y) => y.signal_dbm - x.signal_dbm);
@@ -293,6 +309,7 @@ document.addEventListener('click', e => {
   const t = e.target; if (!t.closest || !t.closest('#v-channels')) return;
   const c = t.closest('[data-chband]'); if (c) { C.band = c.dataset.chband; C.more = false; C.hi = null; return paint(); }
   if (t.closest('#chMore')) { C.more = !C.more; return paint(); }
+  if (t.closest('#chScan')) return scanNow();
   const u = t.closest('[data-chuse]:not([disabled]):not([aria-disabled])'); if (u) { const [ch, w] = u.dataset.chuse.split('|'); return change1(w ? { ch: +ch, width: +w } : { ch: +ch }); }
   if (t.closest('[data-chrestore]:not([disabled]):not([aria-disabled])')) return change1({ restore: true });
   const w = t.closest('[data-chwait]'); if (w) return toast(`${w.dataset.tip}.`);

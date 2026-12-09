@@ -60,7 +60,7 @@ button{-webkit-tap-highlight-color:transparent; touch-action:manipulation}
 .redact #redact{color:var(--blue); background:var(--hover)}
 nd-r{transition:filter .15s}
 .redact nd-r{filter:blur(5px); user-select:none}
-.redact .sen{filter:url(#ndblur); user-select:none}
+.redact .sen,.redact [data-k="jdot"]::after{filter:url(#ndblur); user-select:none}
 .pill{display:inline-flex; align-items:center; gap:6px; height:26px; padding:0 10px; border-radius:999px; background:var(--soft); color:var(--t2); font-size:12px; white-space:nowrap}
 .pill .d{width:7px; height:7px; border-radius:50%; background:var(--green); box-shadow:0 0 0 3px rgba(56,196,106,.18)}
 .pill#live:not(.bad){display:none} /* only shown when the router stops answering */

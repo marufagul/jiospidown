@@ -4,7 +4,7 @@
    rooms compare fairly only when measured with the same phone. */
 (() => {
 const L = window.LK; if (!L) return;
-const { $, esc, arr, obj, si, pcols, toast } = window.JIOSPIDOWN_KIT, { call, say } = window.JIOSPIDOWN_CALL;
+const { $, esc, arr, obj, si, pcols, toast, copyText } = window.JIOSPIDOWN_KIT, { call, say } = window.JIOSPIDOWN_CALL;
 const W = { data: null, at: 0, busy: false, err: '', cur: null, meas: null, adding: false, sig: '' };
 const N = 10;                         // readings per measurement, one a second
 const GOOD = -67;                     // a common "good for video calls" line for Wi-Fi signal
@@ -127,7 +127,12 @@ function paint(force) {
   const s24 = ssidOf('2.4'), joinTip = `Each band is measured on whichever one the phone is joined to. To measure 2.4 GHz, join ${s24 ? `"${esc(s24)}"` : 'the 2.4 GHz network'} and measure again.`;
   const howTip = `How strongly the router hears this device. A saved reading is the median of ${N} one-second readings. It moves by about ±5 dB with how you hold the phone, so compare rooms measured with the same phone.`;
   const bar = (x, c) => `<div class="bar"><b style="width:${x ? pos(x.sig) * 100 : 0}%;background:${c}"></b><i style="left:${pos(GOOD) * 100}%"></i></div>`;
-  const cell = (x, b5) => x ? `<div class="bd"><div class="l1">${si(st(x.sig)[0], 12)}<b>${dbm(x.sig)} dBm</b><span>${st(x.sig)[1]}</span></div>${bar(x, b5 ? 'var(--cat-1)' : 'var(--cat-2)')}<small>${[x.link ? `${x.link} Mbps` : '', x.rt != null ? `${x.rt}% resent` : ''].filter(Boolean).join(' · ') || '&nbsp;'}</small></div>`
+  const delta = x => {
+    if (!x || x.prev_sig == null) return '';
+    const d = x.sig - x.prev_sig; if (!d) return '';
+    return `<span class="wdelta" style="color:var(--${d > 0 ? 'ok' : 'slow'});font-weight:500" title="Compared to previous reading (${dbm(x.prev_sig)} dBm)">${d > 0 ? '+' : '−'}${Math.abs(d)} dB</span>`;
+  };
+  const cell = (x, b5) => x ? `<div class="bd"><div class="l1">${si(st(x.sig)[0], 12)}<b>${dbm(x.sig)} dBm</b><span>${st(x.sig)[1]}</span>${delta(x)}</div>${bar(x, b5 ? 'var(--cat-1)' : 'var(--cat-2)')}<small>${[x.link ? `${x.link} Mbps` : '', x.rt != null ? `${x.rt}% resent` : ''].filter(Boolean).join(' · ') || '&nbsp;'}</small></div>`
     : `<div class="bd na" tabindex="0" data-tip="${esc(b5 ? 'Join the 5 GHz network and measure this room to fill it in.' : joinTip)}"><div class="l1"><span>Not measured</span></div>${bar(null, '')}<small>&nbsp;</small></div>`;
   body.innerHTML = `
   <div class="card2 a-live">
@@ -148,7 +153,7 @@ function paint(force) {
     : `<div class="wait"><div class="xbig">${R0.length ? 'Nothing measured yet' : 'No rooms yet'}</div><div class="sub">Add the rooms you use, then walk to each one with your phone and tap Measure. Start next to the router so you have a baseline. Advice shows up after the first room is measured.</div></div>`}
   </div>
   ${R0.length ? `<div class="card2 a-read">
-    <div class="th"><h2>Saved readings</h2>${devs.size > 1 ? `<span class="note warn" tabindex="0" data-tip="These readings come from ${devs.size} different devices. Rooms compare fairly only when measured with the same phone.">${si('slow', 12)}measured with ${devs.size} devices</span>` : `<span class="note" tabindex="0" data-tip="${esc(howTip)}">median of ${N} readings each</span>`}</div>
+    <div class="th"><h2>Saved readings</h2>${devs.size > 1 ? `<span class="note warn" tabindex="0" data-tip="These readings come from ${devs.size} different devices. Rooms compare fairly only when measured with the same phone.">${si('slow', 12)}measured with ${devs.size} devices</span>` : `<span class="note" tabindex="0" data-tip="${esc(howTip)}">median of ${N} readings each</span>`}<button class="btn2 ghost sm r" id="wExport"${done.length ? '' : ' disabled'} style="margin-left:auto">Copy report</button></div>
     <div class="rl2"><div class="rh"><span>Room</span><span><i style="background:var(--cat-1)"></i>5 GHz</span><span><i style="background:var(--cat-2)"></i>2.4 GHz</span><span></span></div>
     ${R.map(r => `<div class="rr${r.n === W.cur ? ' cur' : ''}"><span class="rn">${esc(r.n)}</span>${cell(r.a, true)}${cell(r.b, false)}<span class="rbtns"><button class="icbtn" data-wedit="${esc(r.n)}" aria-label="Rename ${esc(r.n)}" data-tip="Rename ${esc(r.n)}"><svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button><button class="icbtn" data-wdel="${esc(r.n)}" aria-label="Remove ${esc(r.n)}" data-tip="Remove ${esc(r.n)}"><svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg></button></span></div>`).join('')}</div>
   </div>` : ''}
@@ -161,11 +166,33 @@ function paint(force) {
       tip: `<b>${esc(r.n)}</b><br>5 GHz ${r.a ? `${dbm(r.a.sig)} dBm, ${st(r.a.sig)[1]}${r.a.link ? `, ${r.a.link} Mbps` : ''}${r.a.rt != null ? `, ${r.a.rt}% resent` : ''}` : 'not measured'}<br>2.4 GHz ${r.b ? `${dbm(r.b.sig)} dBm, ${st(r.b.sig)[1]}` : 'not measured'}` }; }), { thr: pos(GOOD), thrLb: dbm(GOOD) });
 }
 
+function exportReport() {
+  const R = rooms().map(r => ({ n: r.n, a: obj(r.r)['5'] && obj(r.r)['5'].sig ? r.r['5'] : null, b: obj(r.r)['2.4'] && obj(r.r)['2.4'].sig ? r.r['2.4'] : null }));
+  const done = R.filter(r => r.a || r.b); if (!done.length) return;
+  const good5 = R.filter(r => r.a && r.a.sig >= GOOD).length, n5 = R.filter(r => r.a).length;
+  const fmt = (lbl, x) => {
+    if (!x) return `${lbl}: not measured`;
+    const d = x.prev_sig != null && x.sig !== x.prev_sig ? ` (${x.sig - x.prev_sig > 0 ? '+' : ''}${x.sig - x.prev_sig} dB vs previous)` : '';
+    const extra = [x.link ? `${x.link} Mbps` : '', x.rt != null ? `${x.rt}% resent` : ''].filter(Boolean).join(', ');
+    return `${lbl}: ${x.sig} dBm (${st(x.sig)[1]})${d}${extra ? ` · ${extra}` : ''}`;
+  };
+  const lines = [
+    `Home Wi-Fi Coverage Report (${new Date().toLocaleDateString()})`,
+    n5 ? `5 GHz coverage: ${good5} of ${n5} rooms good (>= ${GOOD} dBm)` : '5 GHz coverage: no 5 GHz readings yet',
+    '',
+    ...R.map(r => `- ${r.n}: ${fmt('5 GHz', r.a)} | ${fmt('2.4 GHz', r.b)}`),
+  ];
+  const td = advice(R);
+  if (td.length) { lines.push('', 'Recommendations:', ...td.map(t => `* ${t[1]}: ${t[2]}`)); }
+  copyText(lines.join('\n'), 'Wi-Fi report copied');
+}
+
 document.addEventListener('click', e => {
   const t = e.target; if (!t.closest || !t.closest('#v-wifi')) return;
   const c = t.closest('[data-room]'); if (c && !W.meas) { W.cur = c.dataset.room; return paint(true); }
   if (t.closest('#wAdd')) { W.adding = true; return paint(true); }
   if (t.closest('#wMeas')) return measure();
+  if (t.closest('#wExport')) return exportReport();
   const eBtn = t.closest('[data-wedit]'); if (eBtn && !W.meas) return renameRoom(eBtn.dataset.wedit);
   const d = t.closest('[data-wdel]'); if (d && !W.meas) return delRoom(d.dataset.wdel);
 });

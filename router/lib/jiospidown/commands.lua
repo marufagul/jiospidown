@@ -51,8 +51,9 @@ M.LIST = {
   setup_detect = SU, setup_apply = SU, setup_retry = SU, setup_skip = SU,
   -- remote access (remote/handlers.lua)
   remote_apply = R, remote_job = R, remote_authkey = R, remote_logs = R,
-  -- the Channels page (wifienv.lua): switch a radio's channel and width, or restore its set width
+  -- the Channels page (wifienv.lua): switch a radio's channel and width, restore its set width, or trigger a scan
   chan_set = WE,
+  chan_scan = WE,
   -- Encrypted DoT preset switcher (jio/dot.lua)
   dot_preset = JD,
   -- Sign-in mode and dashboard credentials (auth.lua)

@@ -100,11 +100,17 @@ function M.parse_clients(j)
       local p = type(c.packets) == "table" and c.packets or {}
       local r = type(c.rate) == "table" and c.rate or {}
       local a = type(c.airtime) == "table" and c.airtime or {}
+      local nss
+      local vht = type(c.capabilities) == "table" and type(c.capabilities.vht) == "table"
+        and type(c.capabilities.vht.mcs_map) == "table" and c.capabilities.vht.mcs_map.tx
+      if type(vht) == "table" then
+        for i = 1, 8 do local v = tonumber(vht[i .. "ss"]); if v and v >= 0 then nss = i end end
+      end
       local e = {
         rx_bytes = tonumber(b.rx), tx_bytes = tonumber(b.tx), rx_packets = tonumber(p.rx), tx_packets = tonumber(p.tx),
         rx_rate = rate_to_bps(r.rx), tx_rate = rate_to_bps(r.tx),
         signal = tonumber(c.signal), airtime_rx_us = tonumber(a.rx), airtime_tx_us = tonumber(a.tx),
-        standard = c.eht and "be" or c.he and "ax" or c.vht and "ac" or c.ht and "n" or nil,
+        standard = c.eht and "be" or c.he and "ax" or c.vht and "ac" or c.ht and "n" or nil, nss = nss,
         authorized = c.authorized,
       }
       -- multi-link: accept a "links" list/table of { freq, signal, rate = { rx, tx } } when hostapd sends one

@@ -64,7 +64,7 @@ end)
 T.test("caps registers wifi_wl candidate and hosts_leases covers non-OpenWrt lease paths", function()
   local found = false
   for _, name in ipairs(CAPS.CANDIDATES.wifi or {}) do
-    if name == "jiospidown.probes.wifi_wl" then found = true end
+    if name == "wifi_wl" then found = true end
   end
   T.ok(found, "wifi_wl listed in CAPS.CANDIDATES.wifi")
 

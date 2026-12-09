@@ -25,7 +25,7 @@ J='Content-Type: application/json'
 login() { curl -s -o /dev/null -w '%{http_code}' -X POST -H "$J" -H 'X-Jiospidown: 1' -d "$1" 'http://127.0.0.1:9080/api/x?op=login'; }
 hcode() { sed -n 's/.*"code": *"\([0-9A-Za-z]*\)".*/\1/p'; }
 proc() { ps ww | grep -v grep | grep "$1"; }   # ww: busybox ps w cuts lines at 132 columns
-owner() { ls -ldn "$1" | awk '{gsub(/^383$/,"jiospidown",$3); gsub(/^383$/,"jiospidown",$4); print $1 " " $3 ":" $4}'; }
+owner() { ls -ldn "$1" | awk '{gsub(/^0$/,"root",$3); gsub(/^0$/,"root",$4); gsub(/^383$/,"jiospidown",$3); gsub(/^383$/,"jiospidown",$4); print $1 " " $3 ":" $4}'; }
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 
 mkdir -p /var/run /var/lock /tmp/run

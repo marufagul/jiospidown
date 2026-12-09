@@ -35,7 +35,11 @@ local function lsl(p) local m, u, g = sh("ls -ln " .. p .. " 2>/dev/null"):match
 local WEB = tonumber(sh("id -u jiospidown"):match("%d+") or "")
 local WEBG = tonumber(sh("id -g jiospidown"):match("%d+") or "")
 
-check("the web server is uhttpd running as jiospidown (uid " .. tostring(WEB) .. ")", sh("ps ww | grep -v grep | grep 'uhttpd -f -S'"):match("^%s*%d+ jiospidown ") ~= nil)
+local uline = sh("ps ww | grep -v grep | grep 'uhttpd -f -S'")
+local upid = uline:match("^%s*(%d+)%s+")
+local ustatus = upid and readf("/proc/" .. upid .. "/status") or ""
+local uruid = tonumber(ustatus:match("Uid:%s*(%d+)") or "")
+check("the web server is uhttpd running as jiospidown (uid " .. tostring(WEB) .. ")", WEB ~= nil and uruid == WEB)
 -- the web user cannot write what the actions change
 local probe = sh("lua -e 'local n = require \"nixio\"; n.setgid(" .. WEBG .. "); n.setuid(" .. WEB .. "); " ..
                  "local ok = {}; for _, p in ipairs({ \"" .. DATA .. "/x\", \"/etc/jiospidown/x\", \"" .. RUN .. "/x\", \"/etc/config/x\" }) do " ..

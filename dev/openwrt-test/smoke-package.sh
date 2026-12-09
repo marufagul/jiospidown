@@ -25,7 +25,7 @@ J='Content-Type: application/json'
 login() { curl -s -o /dev/null -w '%{http_code}' -X POST -H "$J" -H 'X-Jiospidown: 1' -d "$1" 'http://127.0.0.1:9080/api/x?op=login'; }
 hcode() { sed -n 's/.*"code": *"\([0-9A-Za-z]*\)".*/\1/p'; }
 proc() { ps ww | grep -v grep | grep "$1"; }   # ww: busybox ps w cuts lines at 132 columns
-owner() { ls -ld "$1" | awk '{print $1 " " $3 ":" $4}'; }
+owner() { ls -ldn "$1" | awk '{gsub(/^383$/,"jiospidown",$3); gsub(/^383$/,"jiospidown",$4); print $1 " " $3 ":" $4}'; }
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 
 mkdir -p /var/run /var/lock /tmp/run
@@ -59,7 +59,7 @@ step "listen on 127.0.0.1, reload"
 uci -q delete jiospidown.server.listen; uci add_list jiospidown.server.listen=127.0.0.1; uci commit jiospidown
 /etc/init.d/jiospidown reload; sleep 2
 proc uhttpd | sed 's/^/    /'
-check "uhttpd runs as jiospidown, bound to 127.0.0.1:9080" eval 'proc "uhttpd -f" | grep -q "^ *[0-9]* jiospidown .*-p 127.0.0.1:9080"'
+check "uhttpd runs as jiospidown, bound to 127.0.0.1:9080" eval 'proc "uhttpd -f" | grep -Eq "^ *[0-9]* (jiospidown|jiospido) .*-p 127\\.0\\.0\\.1:9080"'
 check "GET / serves the UI (200)" [ "$(code http://127.0.0.1:9080/)" = 200 ]
 check "index.html asks for versioned scripts (app.js?v=...)" eval 'curl -s http://127.0.0.1:9080/ | grep -q "src=\"app.js?v=[0-9a-f]\{8\}\""'
 check "no directory listing (-D)" [ "$(code http://127.0.0.1:9080/api/)" = 403 ]
@@ -118,7 +118,7 @@ sleep 3
 proc jiospidownd.lua | sed 's/^/    /'
 check "collector restarted itself in place (same pid), runs as root, niced" eval '[ "$(cat /tmp/jiospidown/collector.pid)" = "$CPID" ] && proc jiospidownd.lua | grep -q "^ *[0-9]* root .* SN "'
 check "api.lua serves state.json (200, JSON with you=127.0.0.1)" eval "curl -s -b jiospidown_key=$K 'http://127.0.0.1:9080/api/x?op=state' | grep -Eq '^\\{\"you\":(\\{\"ip\":)?\"127\\.0\\.0\\.1\"'"
-check "uhttpd kept running across the reload" eval 'proc "uhttpd -f" | grep -q "jiospidown .*-p 127.0.0.1:9080"'
+check "uhttpd kept running across the reload" eval 'proc "uhttpd -f" | grep -Eq "(jiospidown|jiospido) .*-p 127\\.0\\.0\\.1:9080"'
 jiospidown status | mask
 
 step "LuCI hand-off (jiospidown _handoff, then op=login {handoff})"

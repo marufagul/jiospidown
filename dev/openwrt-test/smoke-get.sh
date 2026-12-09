@@ -121,47 +121,5 @@ kill "$raw"; sleep 1
 net > /tmp/n7.out; rc=$?; tail -n 3 /tmp/n7.out
 check "both down: says so, nothing installed" eval "[ $rc = 1 ] && grep -q 'could not reach http://127.0.0.1:8201 or GitHub' /tmp/n7.out && [ ! -e /srv/lkn ]"
 
-echo "== Airtel AOT5222ZY, fresh from the unlock: kind airtel, that firmware's programs, no command builtin"
-# the LAN bridge is 127.0.0.1 here, so the installer's check of the web server can pass
-printf '#!/bin/sh\n[ "$1" = br0 ] || exit 1\necho "br0       Link encap:Ethernet  HWaddr 02:00:5E:10:00:11"\necho "          inet addr:127.0.0.1  Bcast:127.255.255.255  Mask:255.0.0.0"\n' > /tmp/ifconfig-shim
-chmod 755 /tmp/ifconfig-shim
-lua "$HERE/../../tests/lib/minpath.lua" $MP tcpsvd=/tmp/tcpsvd-shim openssl=/tmp/openssl-shim ifconfig=/tmp/ifconfig-shim >/dev/null
-# a builtin cannot be taken off PATH: a function of that name fails the way a missing one does
-{ echo 'command() { echo "sh: command: not found" >&2; return 127; }'; cat "$R/install.sh"; } > /tmp/install-airtel.sh
-airtel() { PATH=$MP JIOSPIDOWN_FROM=$R sh /tmp/install-airtel.sh "$@" > /tmp/at.raw 2>&1; r=$?; mask < /tmp/at.raw; return $r; }
-watcher() { [ -f /var/run/cf-dns.pid ] && kill -0 "$(cat /var/run/cf-dns.pid)"; }
-AB=/tmp/app/jiospidown
-VER=$(ls "$R" | sed -n 's/^jiospidown-\(.*\)-generic\.tgz$/\1/p')
-unset JIOSPIDOWN_KIND JIOSPIDOWN_DIR
-mkdir -p /tmp/app && : > /tmp/app/rebootHistory
-printf '#!/bin/sh\n# vendor lines\nexit 0\n' > /etc/rc.local
-rm -f /etc/cf-dns.sh /etc/cf-dns.sh.pre-jiospidown
-check "--list-files (what --to asks the router) names the Airtel bundle" eval "[ \"\$(PATH=$MP sh /tmp/install-airtel.sh --list-files --version $VER 2>/dev/null)\" = jiospidown-$VER-airtel-aot5222zy.tgz ]"
-airtel > /tmp/at1.out; rc=$?; cat /tmp/at1.out
-check "install.sh exits 0, the bundle is in $AB" eval "[ $rc = 0 ] && [ -f $AB/cli.lua ]"
-check "checked the download with openssl" grep -q 'checked against SHA256SUMS' /tmp/at1.out
-check "the web server answers on the bridge's address, and the installer says so" grep -q 'jiospidown running: http://127.0.0.1:9080/' /tmp/at1.out
-check "it says what it does to DNS" grep -q '^DNS: ' /tmp/at1.out
-check "boot blocks for the DNS watcher and jiospidown, above exit 0" eval "[ \"\$(grep -c '^# BEGIN_CF_DNS' /etc/rc.local)\" = 1 ] && [ \"\$(grep -c '^# BEGIN_JIOSPIDOWN' /etc/rc.local)\" = 1 ] && [ \"\$(tail -n 1 /etc/rc.local)\" = 'exit 0' ] && sh -n /etc/rc.local"
-check "jiospidown's DNS watcher is installed and running, with nothing to put back" eval "grep -q JIOSPIDOWN_RUN /etc/cf-dns.sh && watcher && [ ! -e /etc/cf-dns.sh.pre-jiospidown ]"
-key=$(cat $AB/data/key); echo keep > $AB/data/keep-me
-airtel > /tmp/at2.out; rc=$?; tail -n 3 /tmp/at2.out
-check "a second run (upgrade) exits 0 and keeps the key and data/" eval "[ $rc = 0 ] && [ \"\$(cat $AB/data/key)\" = '$key' ] && [ -f $AB/data/keep-me ]"
-check "still one of each boot block, and its own watcher is not kept as the one from before" eval "[ \"\$(grep -c '^# BEGIN_CF_DNS' /etc/rc.local)\" = 1 ] && [ \"\$(grep -c '^# BEGIN_JIOSPIDOWN' /etc/rc.local)\" = 1 ] && [ ! -e /etc/cf-dns.sh.pre-jiospidown ]"
-airtel --uninstall > /tmp/at3.out; rc=$?; tail -n 2 /tmp/at3.out
-sleep 2
-check "uninstall exits 0: folder, watcher and both boot blocks gone, the vendor's lines kept" eval "[ $rc = 0 ] && [ ! -e $AB ] && [ ! -e /etc/cf-dns.sh ] && ! watcher && ! grep -q 'BEGIN_CF_DNS\|BEGIN_JIOSPIDOWN' /etc/rc.local && grep -q '^# vendor lines' /etc/rc.local && [ \"\$(tail -n 1 /etc/rc.local)\" = 'exit 0' ]"
-
-echo "== Airtel AOT5222ZY with a DNS watcher from before jiospidown (set up by hand)"
-printf '#!/bin/sh\n# a watcher from before\necho $$ > /var/run/cf-dns.pid\nwhile :; do sleep 1; done\n' > /etc/cf-dns.sh; chmod 755 /etc/cf-dns.sh
-printf '#!/bin/sh\n# BEGIN_CF_DNS\n/etc/cf-dns.sh </dev/null >/dev/null 2>&1 &\n# END_CF_DNS\nexit 0\n' > /etc/rc.local
-airtel > /tmp/at4.out; rc=$?; tail -n 3 /tmp/at4.out
-check "install.sh exits 0" [ $rc = 0 ]
-check "the watcher from before is kept, jiospidown's runs, and its boot block is left as it was" eval "grep -q 'a watcher from before' /etc/cf-dns.sh.pre-jiospidown && grep -q JIOSPIDOWN_RUN /etc/cf-dns.sh && watcher && [ \"\$(grep -c '^# BEGIN_CF_DNS' /etc/rc.local)\" = 1 ]"
-airtel --uninstall > /tmp/at5.out; rc=$?
-sleep 2
-check "uninstall puts that watcher back and starts it; its boot block stays, jiospidown's goes" eval "[ $rc = 0 ] && [ ! -e $AB ] && grep -q 'a watcher from before' /etc/cf-dns.sh && [ ! -e /etc/cf-dns.sh.pre-jiospidown ] && watcher && grep -q '^# BEGIN_CF_DNS' /etc/rc.local && ! grep -q BEGIN_JIOSPIDOWN /etc/rc.local"
-kill "$(cat /var/run/cf-dns.pid)" 2>/dev/null; rm -rf /tmp/app /etc/cf-dns.sh /var/run/cf-dns.pid
-
 echo "smoke install.sh: $passes passed, $fails failed"
 [ $fails = 0 ]

@@ -5,12 +5,12 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-import { fingerprintRouter } from './adapters/vendors.mjs';
+import { fingerprintRouter, parseAsusAppGet } from './adapters/vendors.mjs';
 import { LocalDnsServer, buildNxdomainOrZeroReply, extractQueryName } from './probes/dns.mjs';
 import { parseArpTable } from './probes/lan.mjs';
 import { decodeSnmpResponse, encodeSnmpPacket } from './probes/snmp.mjs';
 import { parseUpnpDeviceDescription } from './probes/upnp.mjs';
-import { parseWindowsWlanInterfaces, parseWindowsWlanNetworks } from './probes/wifi.mjs';
+import { parseAirportScan, parseIwScan, parseWindowsWlanInterfaces, parseWindowsWlanNetworks } from './probes/wifi.mjs';
 import { startWebServer } from './server.mjs';
 import { buildChannelsDocument, buildStateDocument } from './state.mjs';
 import { Store } from './store.mjs';
@@ -18,6 +18,7 @@ import { appForDomain, cidrFromIp, guessDeviceProfile, isPrivateIp, isRandomMac,
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
+const PY_BIN = process.platform === 'win32' ? 'python' : 'python3';
 let passed = 0;
 
 async function test(name, fn) {
@@ -105,6 +106,59 @@ SSID 1 : Neighbor5G
   assert.equal(nets[0].gen, 6);
 });
 
+await test('wifi: parses Linux iw scan and macOS airport scan outputs', () => {
+  const iwOut = [
+    'BSS 94:94:26:11:22:33(on wlan0)',
+    '\tfreq: 5180',
+    '\tsignal: -54.00 dBm',
+    '\tSSID: JioRouter_5G',
+    '\tHE capabilities:',
+    '\t\t* channel width: 80 MHz',
+  ].join('\n');
+  const iwNets = parseIwScan(iwOut);
+  assert.equal(iwNets.length, 1);
+  assert.equal(iwNets[0].ssid, 'JioRouter_5G');
+  assert.equal(iwNets[0].ch, 36);
+  assert.equal(iwNets[0].signal_dbm, -54);
+  assert.equal(iwNets[0].gen, 6);
+  assert.equal(iwNets[0].width_mhz, 80);
+
+  const macOut = [
+    '                            SSID BSSID             RSSI CHANNEL HT CC SECURITY',
+    '                       HomeWiFi 94:94:26:aa:bb:cc -61  149     Y  IN WPA2(PSK/AES/AES)',
+  ].join('\n');
+  const macNets = parseAirportScan(macOut);
+  assert.equal(macNets.length, 1);
+  assert.equal(macNets[0].ssid, 'HomeWiFi');
+  assert.equal(macNets[0].ch, 149);
+  assert.equal(macNets[0].signal_dbm, -61);
+});
+
+await test('vendors: parses ASUS appGet.cgi JSON telemetry cleanly', () => {
+  const raw = JSON.stringify({
+    productid: 'RT-AX86U',
+    firmver: '3.0.0.4.388',
+    buildno: '24243',
+    uptime: '86400',
+    wan0_ipaddr: '203.0.113.45',
+    wan_state_t: '2',
+    cpu_usage: { cpu_total: 14 },
+    memory_usage: { mem_total: 1048576, mem_free: 524288 },
+    get_clientlist: {
+      'AA:BB:CC:11:22:33': { mac: 'AA:BB:CC:11:22:33', ip: '192.168.50.10', name: 'Pixel-8', isOnline: '1' },
+      'AA:BB:CC:11:22:44': { mac: 'AA:BB:CC:11:22:44', ip: '192.168.50.11', name: 'Old-Phone', isOnline: '0' },
+    },
+  });
+  const parsed = parseAsusAppGet(raw);
+  assert.equal(parsed.authOk, true);
+  assert.equal(parsed.model, 'RT-AX86U');
+  assert.equal(parsed.firmware, '3.0.0.4.388.24243');
+  assert.equal(parsed.cpu_pct, 14);
+  assert.equal(parsed.wanUp, true);
+  assert.equal(parsed.clients.length, 1);
+  assert.equal(parsed.clients[0].host, 'Pixel-8');
+});
+
 await test('upnp: parses IGD device XML and resolves SOAP control URLs', () => {
   const xml = `
   <root xmlns="urn:schemas-upnp-org:device-1-0">
@@ -170,6 +224,8 @@ await test('schema + server: produces valid v2 state/channels & serves UI + API 
   try {
     const store = new Store(tmpDir);
     const dnsSrv = new LocalDnsServer({ port: 0, geoDb: null });
+    dnsSrv.running = true;
+    dnsSrv.port = 53;
     const hostRes = {
       cpu_pct: 12.4, load1: 0.45, mem_total_bytes: 8_000_000_000, mem_avail_bytes: 4_000_000_000,
       uptime_s: 3600, hostname: 'companion-host', arch: 'win32/x64', kernel: '10.0.22631',
@@ -206,9 +262,10 @@ await test('schema + server: produces valid v2 state/channels & serves UI + API 
     fs.writeFileSync(stFile, JSON.stringify(stateDoc));
     fs.writeFileSync(chFile, JSON.stringify(chanDoc));
 
-    const pyOut = execFileSync('python', [path.join(ROOT, 'dev', 'check-schema.py'), stFile], { encoding: 'utf8' });
+    const pyOut = execFileSync(PY_BIN, [path.join(ROOT, 'dev', 'check-schema.py'), stFile], { encoding: 'utf8' });
     assert.match(pyOut, /check-schema: ok/);
-    const chCheck = execFileSync('python', [
+    assert.equal(stateDoc.jio?.dot?.preset, 'cloudflare');
+    const chCheck = execFileSync(PY_BIN, [
       '-c',
       `import importlib.util, json, sys; spec = importlib.util.spec_from_file_location('cs', sys.argv[1]); cs = importlib.util.module_from_spec(spec); spec.loader.exec_module(cs); errs = cs.validate(json.load(open(sys.argv[2])), cs.CHANNELS_SCHEMA); assert not errs, errs; print('channels ok')`,
       path.join(ROOT, 'dev', 'check-schema.py'),

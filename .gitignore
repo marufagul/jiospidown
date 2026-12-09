@@ -9,6 +9,7 @@ router/data/
 
 # build + local junk
 dist/
+agent/data/
 shots/
 dev/shots-phase4/
 dev/shots-phase9/

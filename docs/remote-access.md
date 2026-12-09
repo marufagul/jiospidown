@@ -182,9 +182,15 @@ same hostname, so Insights and Map offer 3 and 12 months: [worker/README.md](../
 To undo: `/etc/init.d/cloudflared disable && /etc/init.d/cloudflared stop`, remove the package,
 then delete the tunnel and the Access application in the Zero Trust dashboard.
 
-## Vendor firmware without packages
+## Vendor firmware & Universal LAN Companion
 
-Routers that run jiospidown as a standalone install (without `apk` or `opkg`) cannot install
-those packages, and Settings → Remote access only shows what is already there, read only.
-A static cloudflared binary can work there; see [Standalone install](../README.md#standalone-install)
-for how the bundle runs from its directory.
+Routers that run jiospidown as a standalone bundle (without `apk` or `opkg`) or use the **Universal LAN Companion (`agent/`)** from a Windows/Linux/Raspberry Pi/Docker host cannot install router-side remote-access packages from the UI, so **Settings → Remote access** stays read-only.
+
+Instead, run **Tailscale** or **Cloudflare Tunnel + Cloudflare Access** directly on the companion machine (or another always-on LAN host) pointing at `http://127.0.0.1:9080`:
+
+```sh
+# Cloudflare Tunnel example on the companion host (with Cloudflare Access policy in front)
+cloudflared tunnel run --url http://127.0.0.1:9080 --token <TOKEN>
+```
+
+Keep dashboard password mode turned on (**Settings → Sign-in**) whenever publishing over any tunnel. For standalone router bundles, see [Standalone install](../README.md#standalone-install).

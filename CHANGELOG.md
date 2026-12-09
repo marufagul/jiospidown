@@ -3,6 +3,14 @@
 All notable changes to jiospidown. Versions follow `packaging/VERSION`; the packages are
 `<version>-r<release>`.
 
+## universal (Multi-Router & Zero-Root Branch)
+
+- **Zero-Root Universal LAN Companion (`agent/`):** Pure Node.js 20+ companion (Windows, Linux, macOS, Raspberry Pi, Android Termux, Docker) with zero npm dependencies serving the full `router/www/` dashboard on port `9080`.
+- **Auto-Discovery Probes:** Automatic gateway detection & latency probes, UPnP IGD WAN throughput/IP polling + SSDP LAN device enrichment, pure-JS SNMP v1/v2c BER interface & ARP polling, `/24` LAN sweep + mDNS (`224.0.0.251:5353`) + NetBIOS (`UDP 137`) + reverse DNS + OUI vendor & OS/icon classification, and host Wi-Fi + nearby BSSID channel scanners (`netsh` on Windows, `iw scan dump`/`iw scan` on Linux, `airport` on macOS).
+- **Vendor Fingerprinting & Web Adapters:** Auto-detects Reliance Jio, OpenWrt LuCI, ASUS, TP-Link, Nokia/Airtel, Huawei, ZTE, MikroTik, Ubiquiti, NETGEAR, D-Link, Tenda, GL.iNet, and AVM FRITZ!Box, with live HTTP/RPC polling for **OpenWrt LuCI (`ubus`)**, **MikroTik REST**, **ASUS (`login.cgi` + `appGet.cgi`)**, and read-only Jio HTTP status.
+- **Optional `--dns` Mode (`:53`):** UDP/TCP DNS proxy with DoT (`Cloudflare`, `Quad9`, `AdGuard`) selectable right in Settings (`jio.dot`), StevenBlack Unified Hosts Ad Blocker, `144+` app signatures, per-device domain feed, and offline Data Map country/ASN resolution via `node agent/index.mjs geo-update`.
+- **Non-OpenWrt Linux Router Support (`router/`):** Added `probes/wifi_wl.lua` for Broadcom `wl` routers (Asuswrt-Merlin, FreshTomato, DD-WRT), non-OpenWrt `nvram`/`/etc/os-release` board detection in `system_proc.lua`, `ip -4 addr` WAN detection fallback in `net_proc.lua`, and multi-distro `dnsmasq` lease fallbacks in `hosts_leases.lua`, pinned by `tests/unit/universal_test.lua`.
+
 ## 1.0.1
 
 - Replaced the mandatory 26-character setup token screen with OpenWrt router login (`rpcd`/`ubus` username & password) on supported OpenWrt routers, while keeping the SSH setup code as a collapsed fallback.

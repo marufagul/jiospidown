@@ -23,7 +23,9 @@ jobs:
           node-version: 22
       - name: Run Universal companion tests & live auto-detect check
         run: |
+          sh dev/check-names.sh
           node agent/test.mjs
+          node agent/index.mjs --version
           node dev/test-ui.mjs
           python3 dev/check-schema.py
           python3 dev/contract_test.py

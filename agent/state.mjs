@@ -1,3 +1,4 @@
+import { DOT_PRESETS } from './probes/dns.mjs';
 import { nowSec } from './util.mjs';
 
 export function buildStateDocument({
@@ -205,6 +206,16 @@ export function buildStateDocument({
       action: null,
     });
   }
+  if (!geoDb?.loaded) {
+    health.push({
+      id: 'geo_db_missing',
+      level: 'info',
+      since: ts,
+      text: 'Offline location table (geo.bin) is missing; Data Map country & ASN lookup needs geo.bin.',
+      fix: 'Run: node agent/index.mjs geo-update',
+      action: null,
+    });
+  }
 
   const dnsToday = dnsOn
     ? { ...dnsSrv.today }
@@ -336,6 +347,16 @@ export function buildStateDocument({
         dns_port: dnsOn ? dnsSrv.port : null,
       },
     },
+    ...(dnsOn ? {
+      jio: {
+        dot: {
+          installed: true,
+          running: true,
+          preset: dnsSrv.dotPreset || 'cloudflare',
+          auth_host: DOT_PRESETS[dnsSrv.dotPreset || 'cloudflare']?.servername || null,
+        },
+      },
+    } : {}),
     features: { per_device_domains: Boolean(s.settings.per_device_domains) },
   };
 }

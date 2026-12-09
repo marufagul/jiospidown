@@ -82,6 +82,9 @@ export function parseUpnpDeviceDescription(xml, baseUrl) {
 export class UpnpPoller {
   constructor() {
     this.igds = new Map(); // location -> { info, services, ip }
+    this.ssdpDevices = new Map(); // ip -> { name, model, maker }
+    this.seenLocations = new Set();
+    this.lastDiscoverAt = 0;
     this.lastCounters = null;
     this.lastStats = {
       available: false,
@@ -100,7 +103,12 @@ export class UpnpPoller {
     };
   }
 
+  getSsdpHints() {
+    return this.ssdpDevices;
+  }
+
   async discover(timeoutMs = 1500) {
+    this.lastDiscoverAt = Date.now();
     const locations = new Map();
     await new Promise((resolve) => {
       const sock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
@@ -116,14 +124,17 @@ export class UpnpPoller {
         const text = msg.toString('utf8');
         const loc = (text.match(/^LOCATION:\s*(.+)$/mi) || [])[1]?.trim();
         const st = (text.match(/^(?:ST|NT):\s*(.+)$/mi) || [])[1]?.trim() || '';
-        if (loc && /InternetGatewayDevice|WANIPConnection|WANPPPConnection|WANCommonInterfaceConfig/i.test(st + text)) {
-          locations.set(loc, rinfo.address);
+        if (loc) {
+          const isIgd = /InternetGatewayDevice|WANIPConnection|WANPPPConnection|WANCommonInterfaceConfig/i.test(st + text);
+          const prev = locations.get(loc);
+          locations.set(loc, { ip: rinfo.address, isIgd: Boolean(prev?.isIgd || isIgd) });
         }
       });
       sock.bind(() => {
         for (const st of [
           'urn:schemas-upnp-org:device:InternetGatewayDevice:1',
           'urn:schemas-upnp-org:device:InternetGatewayDevice:2',
+          'upnp:rootdevice',
         ]) {
           const pkt = Buffer.from(
             `M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 1\r\nST: ${st}\r\n\r\n`
@@ -134,18 +145,29 @@ export class UpnpPoller {
       });
     });
 
-    for (const [loc, ip] of locations.entries()) {
-      const xml = await httpGetText(loc);
+    const entries = [...locations.entries()].slice(0, 20);
+    await Promise.all(entries.map(async ([loc, meta]) => {
+      if (this.seenLocations.has(loc) && (!meta.isIgd || this.igds.has(loc))) return;
+      this.seenLocations.add(loc);
+      const xml = await httpGetText(loc, 2000);
       const parsed = parseUpnpDeviceDescription(xml, loc);
-      if (parsed) {
-        this.igds.set(loc, { ...parsed, ip, loc });
+      if (!parsed) return;
+      if (parsed.friendlyName || parsed.modelName || parsed.manufacturer) {
+        this.ssdpDevices.set(meta.ip, {
+          name: parsed.friendlyName || parsed.modelName || null,
+          model: parsed.modelName || parsed.modelNumber || null,
+          maker: parsed.manufacturer || null,
+        });
       }
-    }
+      if (meta.isIgd || parsed.services.some(s => /WAN(?:IP|PPP)Connection|WANCommonInterfaceConfig/i.test(s.serviceType))) {
+        this.igds.set(loc, { ...parsed, ip: meta.ip, loc });
+      }
+    }));
     return [...this.igds.values()];
   }
 
   async poll(gatewayIp) {
-    if (this.igds.size === 0) await this.discover(1200);
+    if (this.igds.size === 0 || Date.now() - this.lastDiscoverAt > 120000) await this.discover(1200);
     // Pick IGD matching gatewayIp if present, else first discovered IGD
     const list = [...this.igds.values()];
     const igd = list.find(x => x.ip === gatewayIp) || list[0];

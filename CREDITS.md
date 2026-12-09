@@ -10,7 +10,8 @@ JioSpidown is maintained by **[marufagul](https://github.com/marufagul)**.
 
 ## Open-Source Ecosystems & Data Sources
 
-- **[OpenWrt](https://openwrt.org/)**, **`iw`**, **`hostapd`**, **`uhttpd`**, **`nftables` / `fw4`**, **`dnsmasq`**, **`nlbwmon`**, and **`stubby`** — core router telemetry, networking, and encrypted DNS building blocks.
+- **[OpenWrt](https://openwrt.org/)**, **`iw`**, **`wl`**, **`hostapd`**, **`uhttpd`**, **`nftables` / `fw4`**, **`dnsmasq`**, **`nlbwmon`**, and **`stubby`** — core router telemetry, networking, and encrypted DNS building blocks.
+- **Universal LAN Companion (`agent/`)** — Built natively on **Node.js 20+** standard APIs (`node:dgram`, `node:tls`, `node:http`, `node:crypto`, `node:net`, `node:os`) supporting UPnP IGD SOAP, SSDP, mDNS, NetBIOS NBNS, SNMP v1/v2c ASN.1 BER, and DNS-over-TLS (`RFC 7858`) with zero external npm dependencies.
 - **Location Database (`geo.bin`)** — Built offline from [DB-IP Lite](https://db-ip.com) (*IP Geolocation by DB-IP*, CC BY 4.0) and [iptoasn](https://iptoasn.com) (PDDL / Public Domain).
 - **Ad Blocker Hosts** — [StevenBlack Unified Hosts](https://github.com/StevenBlack/hosts) (MIT).
 - **Brand & App Icons** — Vector glyphs derived from [Simple Icons](https://simpleicons.org/) (CC0), used solely to identify network destinations locally in the browser.

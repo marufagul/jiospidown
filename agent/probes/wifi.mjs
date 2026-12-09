@@ -88,6 +88,65 @@ export function parseWindowsWlanNetworks(text) {
   return nets;
 }
 
+export function parseIwScan(text) {
+  const nets = [];
+  let cur = null;
+  const flush = () => {
+    if (cur && cur.bssid && cur.ch) nets.push(cur);
+    cur = null;
+  };
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const bss = raw.match(/^BSS\s+([0-9a-fA-F:]{17})\b/);
+    if (bss) {
+      flush();
+      cur = { bssid: normMac(bss[1]), ch: 0, width_mhz: 20 };
+      continue;
+    }
+    if (!cur) continue;
+    const line = raw.trim();
+    let m = line.match(/^freq:\s*(\d+)/);
+    if (m) {
+      const f = Number(m[1]);
+      cur.ch = f >= 5000 ? Math.round((f - 5000) / 5) : (f === 2484 ? 14 : Math.round((f - 2407) / 5));
+      cur.width_mhz = cur.ch > 14 ? 40 : 20;
+      continue;
+    }
+    m = line.match(/^signal:\s*(-\d+(?:\.\d+)?)\s*dBm/i);
+    if (m) { cur.signal_dbm = Math.min(0, Math.round(Number(m[1]))); continue; }
+    m = line.match(/^SSID:\s*(.+)$/);
+    if (m) { cur.ssid = m[1].trim(); continue; }
+    if (/^\*\s*channel width:\s*80\s*MHz/i.test(line)) cur.width_mhz = 80;
+    else if (/^\*\s*channel width:\s*160\s*MHz/i.test(line)) cur.width_mhz = 160;
+    else if (/^EHT capabilities:/i.test(line)) cur.gen = 7;
+    else if (/^HE capabilities:/i.test(line)) cur.gen = Math.max(cur.gen || 0, 6);
+    else if (/^VHT capabilities:/i.test(line)) cur.gen = Math.max(cur.gen || 0, 5);
+    else if (/^HT capabilities:/i.test(line)) cur.gen = Math.max(cur.gen || 0, 4);
+  }
+  flush();
+  return nets;
+}
+
+export function parseAirportScan(text) {
+  const nets = [];
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const m = raw.match(/^\s*(.+?)\s+([0-9a-fA-F:]{17})\s+(-\d+)\s+(\d+)(?:,\S+)?\s+/);
+    if (!m) continue;
+    const ssid = m[1].trim();
+    const bssid = normMac(m[2]);
+    const sig = Number(m[3]);
+    const ch = Number(m[4]);
+    if (!bssid || !ch) continue;
+    nets.push({
+      bssid,
+      ...(ssid ? { ssid } : {}),
+      ch,
+      width_mhz: ch > 14 ? 80 : 20,
+      signal_dbm: Math.min(0, sig),
+    });
+  }
+  return nets;
+}
+
 export async function probeHostWifi() {
   const plat = os.platform();
   let sta = null;
@@ -114,10 +173,17 @@ export async function probeHostWifi() {
         const ch = freq ? (freq >= 5000 ? Math.round((freq - 5000) / 5) : Math.round((freq - 2407) / 5)) : null;
         sta = { ssid, bssid, channel: ch, band: freq && freq > 4000 ? '5' : '2.4', freq_mhz: freq, sig, link_mbps: tx ? Math.round(tx) : null, standard: null };
       }
+      // `scan dump` reads cached kernel scan results without root; fall back to active scan if permitted
+      let scanRes = await execCmd('iw', ['dev', wlanIf, 'scan', 'dump'], 3000);
+      nets = parseIwScan(scanRes.stdout);
+      if (nets.length === 0) {
+        scanRes = await execCmd('iw', ['dev', wlanIf, 'scan'], 5000);
+        nets = parseIwScan(scanRes.stdout);
+      }
     }
   } else if (plat === 'darwin') {
     const airport = '/System/Library/PrivateFrameworks/Apple80211.framework/Versions/Current/Resources/airport';
-    const r = await execCmd(airport, ['-I']);
+    const [r, scanRes] = await Promise.all([execCmd(airport, ['-I']), execCmd(airport, ['-s'], 5000)]);
     if (r.ok && r.stdout) {
       const ssid = (r.stdout.match(/^\s*SSID:\s*(.+)$/m) || [])[1]?.trim() || null;
       const bssid = normMac((r.stdout.match(/^\s*BSSID:\s*(.+)$/m) || [])[1]);
@@ -128,6 +194,7 @@ export async function probeHostWifi() {
         sta = { ssid, bssid, channel: ch, band: ch && ch > 14 ? '5' : '2.4', freq_mhz: ch ? channelToBandFreq(ch).freq : null, sig, link_mbps: tx, standard: null };
       }
     }
+    nets = parseAirportScan(scanRes.stdout);
   }
 
   return { sta, nets, scanned_at: nowSec() };

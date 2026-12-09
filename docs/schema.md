@@ -7,12 +7,8 @@ it on stdout). `api.lua` serves it on `GET /api?op=state`, with `you` added. For
 `op=state&v=1` serves the old schema 1 document, built from this one (`lib/jiospidown/v1.lua`).
 
 - JSON Schema: [`docs/schema/state.v2.schema.json`](schema/state.v2.schema.json) (draft 2020-12).
-- Produced by `lib/jiospidown/normalize.lua`; `caps` comes from the doctor report through
-  `caps.reduce` (`lib/jiospidown/caps.lua`), nothing else decides it.
-- Validated in the tests (`tests/unit/schema_test.lua`, validator `tests/lib/jsonschema.lua`)
-  against the golden v2 documents (`tests/golden/airtel-v2/`) and jiospidownd runs on every generic
-  fixture; `dev/check-schema.py` (run by `dev/test.sh`) checks the same plus `dev/fixture.json`
-  and `dev/mock.py`'s output.
+- Produced by `lib/jiospidown/normalize.lua` on router-native installs and `agent/state.mjs` in Universal Companion mode (`caps.profile: "universal:<brand-id>"`).
+- Validated by `tests/unit/schema_test.lua` (validator `tests/lib/jsonschema.lua`), `agent/test.mjs` (`universal` schema + live `--once`), `dev/check-schema.py` against `dev/fixture.json`, `dev/mock.py`, and replay fixtures in `tests/fixtures/`.
 
 ## Deviations from the plan
 

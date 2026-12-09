@@ -7,9 +7,9 @@ and the rest on the router itself. A profile exists for two reasons:
 1. **Registry entry.** The router works in generic mode and someone has run jiospidown on it. The
    profile is data only: name, how to recognise it, what was tested and what works. `jiospidown
    doctor` then names the router, and [docs/hardware.md](hardware.md) lists it.
-2. **Vendor profile.** Locked vendor firmware where generic mode cannot work as is: fixed
-   interface names, a different firewall tool, vendor-only crash logs. The Airtel AOT5222ZY
-   profile and `router/lib/jiospidown/vendor/airtel/` are the worked example.
+2. **Vendor / Brand integrations.** Model-specific extensions or stock-router web adapters:
+   - On OpenWrt routers, `router/lib/jiospidown/profiles/jiorouter_ax6000.lua` and `router/lib/jiospidown/jio/` (VLAN/464XLAT/WED, Stubby DoT, USB SMB/DLNA, SIP/printer/tunnel probes) provide the worked example.
+   - On non-rooted stock routers (`universal` branch), `agent/adapters/vendors.mjs` fingerprints routers via HTTP headers, `<title>` tags, UPnP XML, SNMP `sysDescr`, and gateway MAC OUI (`Reliance Jio`, `TP-Link`, `ASUS`, `Nokia/Airtel`, `Huawei`, `ZTE`, `MikroTik`, `Ubiquiti`, `NETGEAR`, `D-Link`, `Tenda`, `GL.iNet`, `OpenWrt LuCI`) and polls optional HTTP/REST APIs without SSH or firmware mods.
 
 ## Registry entry (data only)
 

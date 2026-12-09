@@ -1,8 +1,8 @@
 # Features
 
-A page-by-page tour of the JioSpidown dashboard and what each capability reads from the router.
+A page-by-page tour of the JioSpidown dashboard across both **Universal Zero-Root Companion (`agent/`)** and **Router-Native (`router/`)** modes.
 
-All screenshots are captured directly from a live JioRouter AX6000 with **Hide sensitive** mode enabled: one button in the header blurs every IP address, MAC address, SSID, device name, and domain name for safe sharing. Hardware matrix: [hardware.md](hardware.md).
+All screenshots are captured directly from a live JioRouter AX6000 with **Hide sensitive** mode enabled: one button in the header blurs every IP address, MAC address, SSID, device name, and domain name for safe sharing. Hardware & compatibility matrix: [hardware.md](hardware.md).
 
 ## Tour
 
@@ -82,10 +82,10 @@ Jio router services card (WAN VLAN / `464XLAT` / WED offload telemetry, one-clic
 | Byte counts with offload | `conntrack` accounting or `nlbwmon` | Estimated via flow counts |
 | Apps, sites & Using now | `dnsmasq` query logging or AdGuard Home | Traffic & raw sockets only |
 | Ad blocker | `dnsmasq` `addnhosts` (or read-only AdGuard) | Disabled |
-| Device internet block | `nftables` (`fw4`) or `iptables` | Button disabled |
+| Device internet block | `nftables` (`fw4`) or `iptables` | Button disabled (read-only in Universal Companion mode) |
 | Crash diagnostics | Kernel `pstore` / `ramoops` | Restarts logged without cause |
 | Packet capture | `tcpdump-mini` | Button disabled |
 
-Run `jiospidown doctor` over SSH to inspect every check and copy-paste commands for missing capabilities.
+On **OpenWrt / Linux routers**, run `jiospidown doctor` over SSH to inspect every check. In **Universal Companion mode**, run `node agent/index.mjs --once` to inspect detected UPnP IGD, SNMP, router HTTP brand adapter, DNS `:53`, and offline `geo.bin` status.
 
 Back to [README](../README.md) · Internals: [architecture.md](architecture.md).

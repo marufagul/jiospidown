@@ -215,3 +215,74 @@ export async function pollJioStockHttp(baseUrl) {
   }
   return null;
 }
+
+export function parseAsusAppGet(body) {
+  let j;
+  try { j = typeof body === 'string' ? JSON.parse(body) : body; } catch { return null; }
+  if (!j || typeof j !== 'object') return null;
+
+  const cpu = j.cpu_usage || j.cpuUsage || null;
+  const cpuPct = cpu && typeof cpu.cpu_total === 'number' ? Number(cpu.cpu_total) : null;
+  const mem = j.memory_usage || j.memoryUsage || null;
+  const memTotalKb = mem && Number(mem.mem_total);
+  const memUsedKb = mem && Number(mem.mem_used);
+  const memFreeKb = mem && Number(mem.mem_free);
+  const memTotalBytes = Number.isFinite(memTotalKb) ? memTotalKb * 1024 : null;
+  const memAvailBytes = Number.isFinite(memFreeKb)
+    ? memFreeKb * 1024
+    : (Number.isFinite(memTotalKb) && Number.isFinite(memUsedKb) ? Math.max(0, memTotalKb - memUsedKb) * 1024 : null);
+
+  const clients = [];
+  const cl = j.get_clientlist || j.clientlist || {};
+  for (const [key, v] of Object.entries(cl)) {
+    const mac = normMac(v?.mac || key);
+    if (!mac || !v || typeof v !== 'object') continue;
+    if (v.isOnline === '0' || v.isOnline === 0) continue;
+    clients.push({
+      mac,
+      ip4: v.ip || null,
+      host: v.nickName || v.name || null,
+    });
+  }
+
+  return {
+    authOk: true,
+    model: j.productid || null,
+    firmware: j.firmver ? `${j.firmver}${j.buildno ? '.' + j.buildno : ''}` : null,
+    uptime_s: Number(j.uptime) || null,
+    cpu_pct: cpuPct,
+    mem_total_bytes: memTotalBytes,
+    mem_avail_bytes: memAvailBytes,
+    wanIp: j.wan_ipaddr || j.wan0_ipaddr || null,
+    wanUp: j.wan_state_t != null ? Number(j.wan_state_t) === 2 : null,
+    clients,
+  };
+}
+
+// Adapter 4: ASUS / Asuswrt-Merlin HTTP adapter (login.cgi + appGet.cgi without SSH)
+export async function pollAsusAdapter(baseUrl, creds) {
+  if (!creds?.username || !creds?.password) return null;
+  const loginAuth = Buffer.from(`${creds.username}:${creds.password}`).toString('base64');
+  const form = `login_authorization=${encodeURIComponent(loginAuth)}&group_id=&action_mode=&action_script=&action_wait=5&current_page=Main_Login.asp&next_page=index.asp`;
+  const loginRes = await httpRequest(`${baseUrl}/login.cgi`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: `${baseUrl}/Main_Login.asp` },
+    body: form,
+    timeoutMs: 2500,
+  });
+  if (!loginRes) return null;
+  const cookies = []
+    .concat(loginRes.headers['set-cookie'] || [])
+    .map(c => String(c).split(';')[0])
+    .filter(Boolean);
+  const asusToken = cookies.find(c => /^asus_token=/i.test(c));
+  if (!asusToken) return { authOk: false };
+
+  const hook = 'cpu_usage(appobj);memory_usage(appobj);get_clientlist();nvram_get(productid);nvram_get(firmver);nvram_get(buildno);nvram_get(wan0_ipaddr);nvram_get(wan_state_t)';
+  const res = await httpRequest(`${baseUrl}/appGet.cgi?hook=${encodeURIComponent(hook)}`, {
+    headers: { Cookie: asusToken, Referer: `${baseUrl}/index.asp` },
+    timeoutMs: 2500,
+  });
+  if (!res || res.status !== 200) return null;
+  return parseAsusAppGet(res.body);
+}

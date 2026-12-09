@@ -222,10 +222,11 @@ config sink 'turso'
 
 The token stays where it was. The destination keeps level `full`, the old outbox `<run>/q`, the
 old file names, the old layout file and the old `turso-send.sh` command line, so the database
-receives **exactly the same batches**: `tests/unit/sinks_test.lua` runs the Airtel golden
-recording with the moved config and compares every queued batch byte for byte. Until the move
-happens (or when it can't write the config) `turso.env` is read as that same destination.
-`jiospidown sync migrate --dry-run` shows what it would write.
+receives **exactly the same batches**: `tests/unit/sinks_test.lua` checks legacy migration batches
+byte for byte against fixtures. Until the move happens (or when it can't write the config)
+`turso.env` is read as that same destination. `jiospidown sync migrate --dry-run` shows what it would write.
+
+> **Universal Companion Note:** Cloud sync (`libsql`, webhook, Prometheus) targets router-native OpenWrt / Linux installs. When running `agent/` in Universal Companion mode, telemetry history is persisted locally in `--data-dir/universal-state.json` (default `~/.jiospidown/`).
 
 ## `jiospidown sync`
 

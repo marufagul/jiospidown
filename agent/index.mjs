@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // JioSpidown Universal LAN Companion — runs without root on stock/OEM routers of any brand.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,14 +17,73 @@ import { probeHostWifi } from './probes/wifi.mjs';
 import { startWebServer } from './server.mjs';
 import { buildStateDocument } from './state.mjs';
 import { Store } from './store.mjs';
-import { normMac } from './util.mjs';
+import { normMac, vendorFromMac } from './util.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 const WWW = path.join(ROOT, 'router', 'www');
+const DEFAULT_RAW = 'https://raw.githubusercontent.com/marufagul/jiospidown/dist';
+
+function readVersion() {
+  try {
+    return fs.readFileSync(path.join(ROOT, 'packaging', 'VERSION'), 'utf8').trim();
+  } catch {
+    return '1.0.1';
+  }
+}
+
+function httpsGetBuffer(url, maxBytes = 12 * 1024 * 1024, redirects = 4) {
+  return new Promise((resolve, reject) => {
+    https.get(url, { timeout: 25000 }, (res) => {
+      if ([301, 302, 307, 308].includes(res.statusCode) && res.headers.location && redirects > 0) {
+        res.resume();
+        return httpsGetBuffer(new URL(res.headers.location, url).toString(), maxBytes, redirects - 1).then(resolve, reject);
+      }
+      if (res.statusCode >= 400) {
+        res.resume();
+        return reject(new Error(`HTTP ${res.statusCode} fetching ${url}`));
+      }
+      const chunks = [];
+      let total = 0;
+      res.on('data', (c) => {
+        total += c.length;
+        if (total > maxBytes) { res.destroy(); return reject(new Error('download exceeded size limit')); }
+        chunks.push(c);
+      });
+      res.on('end', () => resolve(Buffer.concat(chunks)));
+    }).on('error', reject).on('timeout', () => reject(new Error(`timeout fetching ${url}`)));
+  });
+}
+
+export async function updateGeoDb(dataDir, rawBase = process.env.JIOSPIDOWN_RAW || DEFAULT_RAW) {
+  fs.mkdirSync(dataDir, { recursive: true });
+  const base = rawBase.replace(/\/+$/, '');
+  const [shaBuf, geoBuf] = await Promise.all([
+    httpsGetBuffer(`${base}/geo.bin.sha256`, 4096),
+    httpsGetBuffer(`${base}/geo.bin`),
+  ]);
+  const expected = shaBuf.toString('utf8').trim().split(/\s+/)[0]?.toLowerCase();
+  if (!expected || !/^[0-9a-f]{64}$/.test(expected)) {
+    throw new Error('Invalid geo.bin.sha256 manifest');
+  }
+  const actual = crypto.createHash('sha256').update(geoBuf).digest('hex');
+  if (actual !== expected) {
+    throw new Error(`SHA-256 mismatch for geo.bin (expected ${expected}, got ${actual})`);
+  }
+  const magic = geoBuf.subarray(0, 7).toString('ascii');
+  if (magic !== 'LKGEO1\n' && magic !== 'NDGEO1\n') {
+    throw new Error('Downloaded geo.bin has invalid magic header');
+  }
+  const dest = path.join(dataDir, 'geo.bin');
+  const tmp = `${dest}.tmp.${process.pid}`;
+  fs.writeFileSync(tmp, geoBuf);
+  fs.renameSync(tmp, dest);
+  return { path: dest, bytes: geoBuf.length, sha256: actual };
+}
 
 function parseArgs(argv) {
   const opts = {
+    cmd: null,
     port: 9080,
     dataDir: path.join(os.homedir(), '.jiospidown'),
     dns: false,
@@ -36,7 +97,11 @@ function parseArgs(argv) {
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--port' && argv[i + 1]) opts.port = Number(argv[++i]);
+    if (a === 'geo-update' || a === '--geo-update') opts.cmd = 'geo-update';
+    else if (a === '-v' || a === '--version') {
+      console.log(`jiospidown-universal v${readVersion()}`);
+      process.exit(0);
+    } else if (a === '--port' && argv[i + 1]) opts.port = Number(argv[++i]);
     else if (a === '--data-dir' && argv[i + 1]) opts.dataDir = path.resolve(argv[++i]);
     else if (a === '--dns') opts.dns = true;
     else if (a === '--dns-port' && argv[i + 1]) { opts.dns = true; opts.dnsPort = Number(argv[++i]); }
@@ -47,8 +112,12 @@ function parseArgs(argv) {
     else if (a === '--router-pass' && argv[i + 1]) opts.routerPass = argv[++i];
     else if (a === '--once') opts.once = true;
     else if (a === '-h' || a === '--help') {
-      console.log(`JioSpidown Universal (zero-root multi-router companion)
-Usage: node agent/index.mjs [options]
+      console.log(`JioSpidown Universal v${readVersion()} (zero-root multi-router companion)
+Usage: node agent/index.mjs [command] [options]
+Commands:
+  geo-update            Download & SHA-256 verify offline geo.bin database for Data Map
+
+Options:
   --port <n>            Web dashboard port (default 9080)
   --data-dir <path>     Data & history folder (default ~/.jiospidown)
   --dns                 Start built-in DNS/AdBlock/DoT resolver for app & domain telemetry
@@ -56,9 +125,10 @@ Usage: node agent/index.mjs [options]
   --upstream <ip>       Fallback DNS upstream IP (default auto gateway/1.1.1.1)
   --snmp-community <s>  SNMP v1/v2c read community (default "public")
   --gateway <ip>        Override auto-detected gateway IP
-  --router-user <u>     Optional router Web UI username (OpenWrt LuCI / MikroTik REST)
+  --router-user <u>     Optional router Web UI username (OpenWrt LuCI / MikroTik REST / ASUS)
   --router-pass <p>     Optional router Web UI password
-  --once                Run one full discovery cycle, print JSON state, and exit`);
+  --once                Run one full discovery cycle, print JSON state, and exit
+  --version             Show version and exit`);
       process.exit(0);
     }
   }
@@ -169,8 +239,10 @@ export async function runUniversal(opts) {
 
       // Detect gateway MAC & brand
       const extraArp = [...(s.arpDevices || [])];
-      const gwMacHint = extraArp.find(x => x.ip4 === gatewayIp)?.mac;
-      await detector.detect({ gatewayIp, upnp: u, snmp: s, gatewayVendor: gwMacHint ? null : null });
+      const gwMacHint = extraArp.find(x => x.ip4 === gatewayIp)?.mac
+        || lastLanDevices.find(x => x.ip4 === gatewayIp)?.mac
+        || null;
+      await detector.detect({ gatewayIp, upnp: u, snmp: s, gatewayVendor: gwMacHint ? vendorFromMac(gwMacHint) : null });
       lastAdapter = await detector.pollTelemetry(creds);
 
       const adapterClients = (lastAdapter?.clients || []).map(c => ({
@@ -183,6 +255,7 @@ export async function runUniversal(opts) {
         gatewayIp,
         extraArp,
         adapterClients,
+        ssdpHints: upnp.getSsdpHints(),
       });
     }
 
@@ -261,13 +334,23 @@ export async function runUniversal(opts) {
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
 if (isMain) {
   const opts = parseArgs(process.argv.slice(2));
-  runUniversal(opts).then((res) => {
-    if (opts.once) {
-      console.log(JSON.stringify(res, null, 2));
+  if (opts.cmd === 'geo-update') {
+    updateGeoDb(opts.dataDir).then((r) => {
+      console.log(`Updated ${r.path} (${r.bytes} bytes, sha256=${r.sha256})`);
       process.exit(0);
-    }
-  }).catch((err) => {
-    console.error('jiospidown-universal:', err.message || err);
-    process.exit(1);
-  });
+    }).catch((err) => {
+      console.error('geo-update failed:', err.message || err);
+      process.exit(1);
+    });
+  } else {
+    runUniversal(opts).then((res) => {
+      if (opts.once) {
+        console.log(JSON.stringify(res, null, 2));
+        process.exit(0);
+      }
+    }).catch((err) => {
+      console.error('jiospidown-universal:', err.message || err);
+      process.exit(1);
+    });
+  }
 }

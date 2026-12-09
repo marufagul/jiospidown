@@ -272,7 +272,7 @@ export class LanScanner {
     }));
   }
 
-  async scan({ primaryIface, gatewayIp, extraArp = [], adapterClients = [] }) {
+  async scan({ primaryIface, gatewayIp, extraArp = [], adapterClients = [], ssdpHints = null }) {
     this.startListeners();
     await this.sweepSubnet(primaryIface.cidr4);
 
@@ -316,13 +316,14 @@ export class LanScanner {
     for (const dev of byMac.values()) {
       const isSelf = primaryIface.mac && dev.mac === primaryIface.mac;
       const isGateway = gatewayIp && dev.ip4 === gatewayIp;
-      const host = dev.host || (dev.ip4 ? this.hostCache.get(dev.ip4) : null) || null;
+      const ssdp = dev.ip4 && ssdpHints?.get ? ssdpHints.get(dev.ip4) : null;
+      const host = dev.host || (dev.ip4 ? this.hostCache.get(dev.ip4) : null) || ssdp?.name || null;
       const mdRaw = dev.ip4 ? this.mdnsInfo.get(dev.ip4) : null;
-      const mdns = mdRaw ? {
-        name: mdRaw.name || null,
-        model: mdRaw.model || null,
-        maker: mdRaw.maker || null,
-        services: [...mdRaw.services],
+      const mdns = mdRaw || ssdp ? {
+        name: mdRaw?.name || ssdp?.name || null,
+        model: mdRaw?.model || ssdp?.model || null,
+        maker: mdRaw?.maker || ssdp?.maker || null,
+        services: mdRaw ? [...mdRaw.services] : (ssdp ? ['_upnp._tcp'] : []),
       } : null;
       const vendor = vendorFromMac(dev.mac);
       const prof = guessDeviceProfile({ mac: dev.mac, hostname: host, mdns, vendor, isSelf, isGateway });

@@ -1,4 +1,4 @@
-import { fingerprintRouter, httpRequest, pollJioStockHttp, pollLuciAdapter, pollMikrotikRest } from './vendors.mjs';
+import { fingerprintRouter, httpRequest, pollAsusAdapter, pollJioStockHttp, pollLuciAdapter, pollMikrotikRest } from './vendors.mjs';
 
 export class RouterDetector {
   constructor() {
@@ -57,6 +57,7 @@ export class RouterDetector {
     if (!this.baseUrl) return null;
     if (this.info.adapter === 'luci') return await pollLuciAdapter(this.baseUrl, creds);
     if (this.info.adapter === 'mikrotik-rest') return await pollMikrotikRest(this.baseUrl, creds);
+    if (this.info.adapter === 'asus') return await pollAsusAdapter(this.baseUrl, creds);
     if (this.info.adapter === 'jio-http') return await pollJioStockHttp(this.baseUrl);
     return null;
   }

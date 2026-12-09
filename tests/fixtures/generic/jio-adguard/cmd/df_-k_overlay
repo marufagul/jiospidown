@@ -1,0 +1,2 @@
+Filesystem           1K-blocks      Used Available Use% Mounted on
+/dev/ubi0_5              104448     12344     92104  11% /overlay

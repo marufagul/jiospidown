@@ -1,0 +1,3 @@
+#!/bin/sh
+# sandbox: the fakes' log lines
+cat "$FAKE_ROOT/var/fake/syslog" 2>/dev/null

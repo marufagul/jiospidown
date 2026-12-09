@@ -1,0 +1,31 @@
+Package: tailscale
+Version: 1.80.3-r1
+Depends: libc, ca-bundle, kmod-tun
+Provides: tailscaled
+Status: unknown ok not-installed
+Section: net
+Architecture: aarch64_generic
+Size: 8929132
+Filename: tailscale_1.80.3-r1_aarch64_generic.ipk
+Description: It creates a secure network between your servers, computers, and cloud instances. Even when separated by firewalls or subnets.
+
+Package: kmod-tun
+Version: 6.6.110-r1
+Depends: kernel (= 6.6.110~b388b781da4bc000e0f3f3a5a1a34eac-r1)
+Status: unknown ok not-installed
+Section: kernel
+Architecture: aarch64_generic
+Size: 26858
+Filename: kmod-tun_6.6.110-r1_aarch64_generic.ipk
+Description: Kernel support for the TUN/TAP tunneling device
+
+Package: cloudflared
+Version: 2025.5.0-r1
+Depends: libc, ca-bundle
+Status: unknown ok not-installed
+Section: net
+Architecture: aarch64_generic
+Size: 8602899
+Filename: cloudflared_2025.5.0-r1_aarch64_generic.ipk
+Description: Contains the command-line client for Cloudflare Tunnel, a tunneling daemon that proxies traffic from the Cloudflare network to your origins.  This daemon sits between Cloudflare network and your origin (e.g. a webserver). Cloudflare attracts client requests and sends them to you via this daemon, without requiring you to poke holes on your firewall --- your origin can remain as closed as possible.
+

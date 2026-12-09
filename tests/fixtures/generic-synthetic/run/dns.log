@@ -1,0 +1,7 @@
+Dec  7 10:00:01 dnsmasq[2201]: 1 192.168.1.21/53001 query[A] www.youtube.com from 192.168.1.21
+Dec  7 10:00:01 dnsmasq[2201]: 1 192.168.1.21/53001 forwarded www.youtube.com to 1.1.1.1
+Dec  7 10:00:01 dnsmasq[2201]: 1 192.168.1.21/53001 reply www.youtube.com is <CNAME>
+Dec  7 10:00:01 dnsmasq[2201]: 1 192.168.1.21/53001 reply youtube-ui.l.google.com is 203.0.113.11
+Dec  7 10:00:02 dnsmasq[2201]: 2 192.168.1.22/41000 query[A] www.netflix.com from 192.168.1.22
+Dec  7 10:00:02 dnsmasq[2201]: 2 192.168.1.22/41000 cached www.netflix.com is 203.0.113.20
+Dec  7 10:00:03 dnsmasq[2201]: 3 192.168.1.21/53002 query[AAAA] www.youtube.com from 192.168.1.21

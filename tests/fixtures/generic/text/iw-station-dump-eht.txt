@@ -1,0 +1,13 @@
+Station 02:00:5e:20:00:41 (on phy2-ap0)
+	inactive time:	20 ms
+	rx bytes:	5000
+	rx packets:	40
+	tx bytes:	90000
+	tx packets:	70
+	tx retries:	1
+	tx failed:	0
+	signal:  	-40 [-42, -41] dBm
+	signal avg:	-41 [-43, -42] dBm
+	tx bitrate:	5764.7 MBit/s 320MHz EHT-MCS 13 EHT-NSS 2 EHT-GI 0
+	rx bitrate:	2882.4 MBit/s 160MHz EHT-MCS 13 EHT-NSS 2 EHT-GI 0
+	connected time:	60 seconds

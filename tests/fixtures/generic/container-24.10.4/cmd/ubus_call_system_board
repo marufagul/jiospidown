@@ -1,0 +1,13 @@
+{
+	"kernel": "7.0.11-orbstack-00360-gc9bc4d96ac70",
+	"hostname": "12753bf38715",
+	"system": "ARMv8 Processor rev 0",
+	"release": {
+		"distribution": "OpenWrt",
+		"version": "24.10.4",
+		"revision": "r28959-29397011cc",
+		"target": "armsr/armv8",
+		"description": "OpenWrt 24.10.4 r28959-29397011cc",
+		"builddate": "1760891865"
+	}
+}

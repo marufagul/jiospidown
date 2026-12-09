@@ -1,0 +1,31 @@
+Station 02:00:5e:20:00:05 (on phy1-ap1)
+	inactive time:	250 ms
+	rx bytes:	450000
+	rx packets:	321
+	tx bytes:	3300000
+	tx packets:	2357
+	tx retries:	21
+	tx failed:	2
+	rx drop misc:	0
+	signal:  	-58 [-60, -59] dBm
+	signal avg:	-57 [-60, -59] dBm
+	tx duration:	123456 us
+	rx duration:	654321 us
+	airtime weight: 256
+	tx bitrate:	866.7 MBit/s VHT-MCS 9 80MHz short GI VHT-NSS 2
+	rx bitrate:	650.0 MBit/s VHT-MCS 7 80MHz short GI VHT-NSS 2
+	expected throughput:	600.000Mbps
+	authorized:	yes
+	authenticated:	yes
+	associated:	yes
+	preamble:	long
+	WMM/WME:	yes
+	MFP:		yes
+	TDLS peer:	no
+	DTIM period:	2
+	beacon interval:100
+	short slot time:yes
+	connected time:	600 seconds
+	associated at [boottime]:	12.345s
+	associated at:	1796488250000 ms
+	current time:	1796488850000 ms

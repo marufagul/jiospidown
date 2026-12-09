@@ -1,0 +1,6 @@
+dhcp.cfg01411c=dnsmasq
+dhcp.lan=dhcp
+dhcp.guest=dhcp
+dhcp.wan=dhcp
+dhcp.cfg02cdb7=host
+dhcp.odhcpd=odhcpd

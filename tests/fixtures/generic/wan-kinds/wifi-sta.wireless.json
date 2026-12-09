@@ -1,0 +1,19 @@
+{
+	"radio0": {
+		"up": true,
+		"config": {
+			"band": "2g"
+		},
+		"interfaces": [
+			{
+				"ifname": "phy0-sta0",
+				"config": {
+					"mode": "sta",
+					"network": [
+						"wwan"
+					]
+				}
+			}
+		]
+	}
+}

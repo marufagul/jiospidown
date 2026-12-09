@@ -1,0 +1,4 @@
+Panic#1 Part1
+<1>[ 9.1] BUG: kernel NULL pointer dereference, address: 0000000000000008
+<4>[ 9.2] RIP: 0010:igc_poll+0x1a2/0x1530 [igc]
+<0>[ 9.9] Kernel panic - not syncing: Fatal exception in interrupt

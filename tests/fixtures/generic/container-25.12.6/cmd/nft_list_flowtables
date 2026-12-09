@@ -1,0 +1,9 @@
+table inet fw4 {
+	flowtable ft {
+		hook ingress priority filter
+		devices = { "br-guest", "br-lan", "eth1.100", "wan" }
+		counter
+	}
+}
+table inet jiospidown {
+}

@@ -1,0 +1,3 @@
+#!/bin/sh
+# /usr/bin/jiospidown: the jiospidown command line (router/cli.lua). `jiospidown help` lists the commands.
+JIOSPIDOWN_BASE=${JIOSPIDOWN_BASE:-/usr/lib/jiospidown} exec lua "${JIOSPIDOWN_BASE:-/usr/lib/jiospidown}/cli.lua" "$@"

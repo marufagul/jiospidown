@@ -1,0 +1,32 @@
+# secrets: never commit
+*.env
+!*.env.example
+# test fixtures carry fake sync settings (fixture.invalid / fixture-not-a-token);
+# dev/check-names.sh fails if one holds anything else
+!tests/**/turso.env
+secrets/
+router/data/
+
+# build + local junk
+dist/
+shots/
+dev/shots-phase4/
+dev/shots-phase9/
+__pycache__/
+.DS_Store
+._*
+router/geo.bin
+node_modules/
+.cf/
+
+# test scratch
+.lktmp-*
+.lkcap-*
+tests/fixtures/*.raw/
+dev/shots-phase7/
+dev/shots-phase11/
+dev/shots-phase10/
+dev/shots-real-setup/
+dev/shots-smells/
+dev/shots-refactor/
+.cloudflare/

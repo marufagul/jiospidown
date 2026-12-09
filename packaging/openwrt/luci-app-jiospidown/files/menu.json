@@ -1,0 +1,13 @@
+{
+	"admin/status/jiospidown": {
+		"title": "jiospidown",
+		"order": 90,
+		"action": {
+			"type": "view",
+			"path": "jiospidown/dashboard"
+		},
+		"depends": {
+			"acl": [ "luci-app-jiospidown" ]
+		}
+	}
+}

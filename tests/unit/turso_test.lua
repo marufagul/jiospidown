@@ -1,0 +1,314 @@
+-- Cloud table layout 2 (plan 17.5, phase 8): sync/libsql.lua, the queue's layout 2 rows, the
+-- `jiospidown sync` commands. The pure parts always run; the migration runs against a local
+-- libSQL stand-in (dev/libsql-standin.py: SQLite behind the Hrana-over-HTTP API) that
+-- dev/test.sh starts and passes as JIOSPIDOWN_LIBSQL_URL. No real database is ever contacted.
+local T = ...
+local REPO = T.ROOT
+package.path = REPO .. "/router/lib/?.lua;" .. package.path
+local sys = require "jiospidown.sys"
+sys.setup({})   -- live: real files and commands in temporary directories
+local json = sys.json
+local LS = require "jiospidown.sync.libsql"
+local function q(s) return "'" .. tostring(s):gsub("'", "'\\''") .. "'" end
+
+------------------------------------------------------------------ pure
+T.test("plan: three tables rebuilt with (router, key), four gain a defaulted router column, meta last", function()
+  local info = { tables = {}, columns = {} }
+  for _, t in ipairs(LS.ORDER) do info.tables[t] = true; info.columns[t] = { ts = true } end
+  local p = LS.plan(info, "airtel")
+  local sqls = {}
+  for _, s in ipairs(p.steps) do sqls[#sqls + 1] = type(s) == "table" and s.sql or s end
+  local all = table.concat(sqls, "\n")
+  for _, t in ipairs({ "devices", "router", "days" }) do
+    T.match(all, "CREATE TABLE " .. t .. "_v2 %(", t .. " rebuilt")
+    T.match(all, "ALTER TABLE " .. t .. "_v2 RENAME TO " .. t)
+  end
+  for _, t in ipairs({ "dns", "flows", "traffic", "events" }) do
+    T.match(all, "ALTER TABLE " .. t .. " ADD COLUMN router TEXT NOT NULL DEFAULT 'airtel'")
+  end
+  T.match(sqls[#sqls - 2], "VALUES %('layout', '2'%)")
+  T.eq(#p.summary, 7)
+  T.ok(not pcall(LS.plan, info, "x'; DROP TABLE dns; --"), "an id that is not [%w._-] is refused")
+end)
+
+T.test("batch: BEGIN, each step conditioned on the one before, COMMIT, ROLLBACK unless COMMIT ran", function()
+  local b = LS.batch({ "A", { sql = "B", args = { "x", 3 } } })
+  local s = b.batch.steps
+  T.eq(#s, 5)
+  T.eq(s[1].stmt.sql, "BEGIN IMMEDIATE"); T.eq(s[1].condition, nil)
+  T.same(s[2].condition, { type = "ok", step = 0 })
+  T.same(s[3].condition, { type = "ok", step = 1 })
+  T.same(s[3].stmt.args, { { type = "text", value = "x" }, { type = "integer", value = "3" } })
+  T.eq(s[4].stmt.sql, "COMMIT"); T.same(s[4].condition, { type = "ok", step = 2 })
+  T.eq(s[5].stmt.sql, "ROLLBACK"); T.same(s[5].condition, { type = "not", cond = { type = "ok", step = 3 } })
+end)
+
+T.test("convert_stmt: queued layout 1 inserts gain the router; quoted '),(' and '' survive", function()
+  local st = { sql = "INSERT INTO dns(ts,mac,ip,domain,app) VALUES (1,'aa','1.1.1.1','a),(b.com','x'),(2,NULL,'it''s','c.com',NULL)" }
+  T.eq(LS.convert_stmt(st, "jio").sql,
+    "INSERT INTO dns(ts,mac,ip,domain,app,router) VALUES (1,'aa','1.1.1.1','a),(b.com','x','jio'),(2,NULL,'it''s','c.com',NULL,'jio')")
+  local d = { sql = "INSERT INTO devices(mac,name,host,ip,first_seen,last_seen) VALUES ('aa','n','h','i',1,2) ON CONFLICT(mac) DO UPDATE SET name=excluded.name" }
+  T.eq(LS.convert_stmt(d, "jio").sql,
+    "INSERT INTO devices(mac,name,host,ip,first_seen,last_seen,router) VALUES ('aa','n','h','i',1,2,'jio') ON CONFLICT(router, mac) DO UPDATE SET name=excluded.name")
+  local r = { sql = "INSERT INTO router(ts,wan_rx,wan_tx,cpu,mem,conns,clients) VALUES (5,1,2,0.50,0.25,3,4) ON CONFLICT(ts) DO NOTHING" }
+  T.match(LS.convert_stmt(r, "jio").sql, "ON CONFLICT%(router, ts%) DO NOTHING$")
+  local days = { sql = "INSERT OR REPLACE INTO days(day, v, j, ts) VALUES (?, ?, ?, ?)", args = { { type = "text", value = "2026-12-01" }, 1, 2, 3 } }
+  local c = LS.convert_stmt(days, "jio")
+  T.eq(c.sql, "INSERT OR REPLACE INTO days(day, v, j, ts, router) VALUES (?, ?, ?, ?, ?)")
+  T.same(c.args[5], { type = "text", value = "jio" })
+  T.ok(LS.convert_stmt(c, "jio") == c, "already layout 2: unchanged")
+  T.match(LS.convert_stmt({ sql = "CREATE TABLE IF NOT EXISTS days (day TEXT PRIMARY KEY, v INTEGER, j TEXT NOT NULL, ts INTEGER)" }, "jio").sql, "PRIMARY KEY %(router, day%)")
+end)
+
+T.test("queue: layout 1 output unchanged; layout 2 rows carry the router and keyed upserts", function()
+  local d = T.tmpdir()
+  local Q = dofile(REPO .. "/router/lib/jiospidown/sync/queue.lua")
+  T.writef(d .. "/turso.env", "TURSO_URL=http://127.0.0.1:1\n")
+  local cfg = { data_dir = d, run_dir = d .. "/run", router_id = "jio" }
+  Q.init({ cfg = cfg })
+  Q.uprow("devices", "aa:bb", "phone", "h", "1.2.3.4", 1, 2)
+  Q.uprow("router", 10, 1, 2, 0.5, 0.25, 3, 4)
+  Q.spill()
+  local f1 = sys.ls(d .. "/run/q")[1]
+  local r1 = json.parse(T.readf(d .. "/run/q/" .. f1)).requests
+  local s1 = {}
+  for _, r in ipairs(r1) do if r.stmt then s1[#s1 + 1] = r.stmt.sql end end
+  table.sort(s1)
+  T.eq(s1[1], "INSERT INTO devices(mac,name,host,ip,first_seen,last_seen) VALUES ('aa:bb','phone','h','1.2.3.4',1,2) ON CONFLICT(mac) DO UPDATE SET name=excluded.name, host=excluded.host, ip=excluded.ip, last_seen=excluded.last_seen")
+  T.eq(s1[2], "INSERT INTO router(ts,wan_rx,wan_tx,cpu,mem,conns,clients) VALUES (10,1,2,0.50,0.25,3,4) ON CONFLICT(ts) DO NOTHING")
+  -- the layout changes: the next spill writes layout 2 and rewrites what is still queued
+  LS.save_layout(cfg, 2)
+  os.rename(d .. "/run/q/" .. f1, d .. "/run/q/1.json")   -- both spills may share a millisecond name
+  Q.uprow("events", 11, "aa:bb", "join", "x")
+  Q.spill()
+  local all = {}
+  for _, f in ipairs(sys.ls(d .. "/run/q")) do
+    for _, r in ipairs(json.parse(T.readf(d .. "/run/q/" .. f)).requests) do if r.stmt then all[#all + 1] = r.stmt.sql end end
+  end
+  table.sort(all)
+  T.match(all[1], "^INSERT INTO devices%(mac,name,host,ip,first_seen,last_seen,router%) VALUES %(.*,'jio'%) ON CONFLICT%(router, mac%)")
+  T.eq(all[2], "INSERT INTO events(ts,mac,kind,text,router) VALUES (11,'aa:bb','join','x','jio')")
+  T.match(all[3], "ON CONFLICT%(router, ts%) DO NOTHING$")
+end)
+
+------------------------------------------------------------------ against the stand-in
+local URL = os.getenv("JIOSPIDOWN_LIBSQL_URL"); if URL == "" then URL = nil end
+local function need() if not URL then T.skip("no libSQL stand-in (dev/test.sh starts one)") end end
+local function ctl(path, body)
+  local st, b = sys.http(URL .. path, { method = "POST", headers = { ["Content-Type"] = "application/json" }, body = body or "" })
+  assert(st == 200, "stand-in " .. path .. ": " .. tostring(b))
+  return b
+end
+local function query(sql, args) return json.parse(ctl("/_query", json.stringify({ sql = sql, args = args or {} }))).rows end
+local function count(t, where) return query("SELECT count(*) FROM " .. t .. (where and (" WHERE " .. where) or ""))[1][1] end
+local function cols(t)
+  local o = {}
+  for _, r in ipairs(query("SELECT name, pk FROM pragma_table_info('" .. t .. "') ORDER BY cid")) do o[#o + 1] = r[1] .. (r[2] > 0 and "*" .. r[2] or "") end
+  return table.concat(o, ",")
+end
+
+-- a layout 1 database as the Airtel router has filled it: router/schema.sql plus the day uploads
+local SEED = T.readf(REPO .. "/router/schema.sql") .. [[
+CREATE TABLE IF NOT EXISTS days (day TEXT PRIMARY KEY, v INTEGER, j TEXT NOT NULL, ts INTEGER);
+INSERT INTO devices VALUES ('aa:aa:aa:aa:aa:01','tv','tv.lan','192.168.1.10',100,200),('aa:aa:aa:aa:aa:02','phone',NULL,'192.168.1.11',110,210);
+INSERT INTO router VALUES (1000,1,2,0.5,0.25,3,4),(1060,5,6,0.6,0.3,7,8),(1120,9,10,0.7,0.35,11,12);
+INSERT INTO days VALUES ('2026-12-01',1,'{"rx":1}',2000),('2026-12-02',1,'{"rx":2}',3000);
+INSERT INTO dns VALUES (1000,'aa:aa:aa:aa:aa:01','192.168.1.10','example.com','web'),(1001,NULL,'192.168.1.11','a.com',NULL);
+INSERT INTO flows VALUES (1000,'aa:aa:aa:aa:aa:01','192.168.1.10','1.1.1.1','tcp',443,1234);
+INSERT INTO traffic VALUES (1000,'aa:aa:aa:aa:aa:01',10,20,-50);
+INSERT INTO events VALUES (1000,'aa:aa:aa:aa:aa:01','join','tv joined');
+]]
+
+local function base(extra)
+  local d = T.tmpdir()
+  os.execute("cp -R " .. q(REPO .. "/router/lib") .. " " .. q(d .. "/lib") .. " && mkdir -p " .. q(d .. "/run/q") .. " " .. q(d .. "/data"))
+  T.writef(d .. "/jiospidown.conf", ("config jiospidown 'main'\n\toption profile 'generic'\n\toption run_dir '%s/run'\n\toption data_dir '%s/data'\n%s"):format(d, d, extra or ""))
+  T.writef(d .. "/data/turso.env", "TURSO_URL=" .. URL .. "\nTURSO_TOKEN=test-token\n")
+  return d
+end
+local function cli(d, args, stdin)
+  local o = T.sh("cd " .. q(d) .. " && " .. (stdin and ("printf '%s\\n' " .. q(stdin) .. " | ") or "") ..
+    "JIOSPIDOWN_BASE=" .. q(d) .. " lua " .. q(REPO .. "/router/cli.lua") .. " " .. args .. (stdin and "" or " </dev/null") .. " 2>&1; echo \"rc=$?\"")
+  local rc = tonumber(o:match("rc=(%d+)%s*$"))
+  return (o:gsub("rc=%d+%s*$", "")), rc
+end
+
+T.test("sync upgrade: layout 1 -> 2 in one transaction; every row kept and labelled", function()
+  need()
+  ctl("/_reset", SEED)
+  local d = base("\toption router_id 'jio1'\n")
+  local o, rc = cli(d, "sync test")
+  T.eq(rc, 0, o); T.match(o, "connection: ok"); T.match(o, "layout 1 %(before phase 8%)")
+  T.match(o, "run `jiospidown sync upgrade`")
+  T.eq(T.readf(d .. "/data/turso.layout"), nil, "sync test changes nothing on layout 1")
+  o, rc = cli(d, "sync upgrade --yes --old-rows-router jio_old")
+  T.eq(rc, 0, o); T.match(o, "done: layout 2")
+  T.match(o, "devices: rebuilt with %(router, mac%)")
+  T.eq(T.readf(d .. "/data/turso.layout"), "2\n")
+  -- keys and columns
+  T.eq(cols("devices"), "router*1,mac*2,name,host,ip,first_seen,last_seen")
+  T.eq(cols("router"), "router*1,ts*2,wan_rx,wan_tx,cpu,mem,conns,clients")
+  T.eq(cols("days"), "router*1,day*2,v,j,ts")
+  for _, t in ipairs({ "dns", "flows", "traffic", "events" }) do T.match(cols(t), ",router$", t) end
+  -- rows: same counts, all labelled jio_old, values intact
+  local want = { devices = 2, router = 3, days = 2, dns = 2, flows = 1, traffic = 1, events = 1 }
+  for t, n in pairs(want) do
+    T.eq(count(t), n, t .. " rows")
+    T.eq(count(t, "router = 'jio_old'"), n, t .. " labelled")
+  end
+  T.same(query("SELECT mac, name, host, ip, first_seen, last_seen FROM devices ORDER BY mac"),
+    { { "aa:aa:aa:aa:aa:01", "tv", "tv.lan", "192.168.1.10", 100, 200 }, { "aa:aa:aa:aa:aa:02", "phone", nil, "192.168.1.11", 110, 210 } })
+  T.same(query("SELECT j FROM days WHERE day = '2026-12-02'"), { { '{"rx":2}' } })
+  T.same(query("SELECT k, v FROM meta ORDER BY k")[1], { "layout", "2" })
+  T.same(query("SELECT v FROM meta WHERE k = 'old_rows_router'"), { { "jio_old" } })
+  T.eq(count("sqlite_master", "name LIKE '%_v2'"), 0, "no leftover *_v2 tables")
+  T.eq(count("sqlite_master", "type = 'index' AND name = 'dns_router_ts'"), 1)
+  -- a second router can now write the same MAC and timestamp without a clash
+  local c = LS.conf({ data_dir = d .. "/data", run_dir = d .. "/run" })
+  T.ok(LS.execute(c, "INSERT INTO devices(router, mac, name) VALUES ('jio1', 'aa:aa:aa:aa:aa:01', 'tv')"))
+  T.ok(LS.execute(c, "INSERT INTO router(router, ts) VALUES ('jio1', 1000)"))
+  T.eq(count("devices"), 3)
+  -- a layout 1 straggler (the old router before it learns the layout): plain rows get its id ...
+  T.ok(LS.execute(c, "INSERT INTO dns(ts,mac,ip,domain,app) VALUES (2000,NULL,'x','late.com',NULL)"))
+  T.same(query("SELECT router FROM dns WHERE domain = 'late.com'"), { { "jio_old" } })
+  -- ... keyed upserts are rejected with the text turso-send.sh looks for
+  local ok, why = LS.execute(c, "INSERT INTO router(ts) VALUES (3000) ON CONFLICT(ts) DO NOTHING")
+  T.ok(not ok); T.match(why, "ON CONFLICT clause")
+  -- once more: nothing to do
+  o, rc = cli(d, "sync upgrade --yes")
+  T.eq(rc, 0, o); T.match(o, "nothing to do")
+end)
+
+T.test("sync upgrade: a failing step rolls everything back", function()
+  need()
+  ctl("/_reset", SEED)
+  local before = {}
+  for _, t in ipairs(LS.ORDER) do before[t] = cols(t) end
+  ctl("/_fail", "^ALTER TABLE router_v2 RENAME")   -- late in the transaction: after devices was rebuilt
+  local d = base()
+  local o, rc = cli(d, "sync upgrade --yes --old-rows-router airtel")
+  T.eq(rc, 1, o); T.match(o, "upgrade failed, nothing was changed"); T.match(o, "injected failure")
+  for _, t in ipairs(LS.ORDER) do T.eq(cols(t), before[t], t .. " unchanged") end
+  T.eq(count("sqlite_master", "name = 'meta' OR name LIKE '%_v2'"), 0, "no meta, no *_v2")
+  T.eq(count("devices"), 2); T.eq(count("router"), 3); T.eq(count("days"), 2)
+  T.eq(T.readf(d .. "/data/turso.layout"), nil)
+  T.eq(sys.exists(d .. "/run/send.lock"), false, "send lock released")
+  local _, log = sys.http(URL .. "/_log", {})
+  T.match(log, "\nROLLBACK\n", "the batch ended in ROLLBACK")
+  -- and with the failure cleared it goes through
+  ctl("/_fail", "")
+  o, rc = cli(d, "sync upgrade --yes --old-rows-router airtel")
+  T.eq(rc, 0, o)
+  T.eq(count("router", "router = 'airtel'"), 3)
+end)
+
+T.test("sync upgrade: asks first; anything but 'upgrade' changes nothing", function()
+  need()
+  ctl("/_reset", SEED)
+  local d = base()
+  local o, rc = cli(d, "sync upgrade --old-rows-router airtel", "yes")
+  T.eq(rc, 1, o); T.match(o, "Type upgrade to continue"); T.match(o, "Export the database first"); T.match(o, "nothing changed")
+  T.eq(count("sqlite_master", "name = 'meta'"), 0)
+  o, rc = cli(d, "sync upgrade --old-rows-router airtel", "upgrade")
+  T.eq(rc, 0, o); T.match(o, "done: layout 2")
+end)
+
+T.test("sync upgrade: an empty database gets layout 2 tables; queued batches are rewritten and accepted", function()
+  need()
+  ctl("/_reset", "")
+  local d = base("\toption router_id 'jio1'\n")
+  -- a layout 1 batch queued before the upgrade (as sync/queue.lua and insights.cloud write them)
+  T.writef(d .. "/run/q/100.json", json.stringify({ requests = {
+    { type = "execute", stmt = { sql = "INSERT INTO devices(mac,name,host,ip,first_seen,last_seen) VALUES ('aa:aa:aa:aa:aa:09','x',NULL,NULL,1,2) ON CONFLICT(mac) DO UPDATE SET name=excluded.name" } },
+    { type = "execute", stmt = { sql = "INSERT INTO dns(ts,mac,ip,domain,app) VALUES (5,NULL,'1.2.3.4','q.com',NULL)" } },
+    { type = "close" } } }))
+  T.writef(d .. "/run/q/101d.json", json.stringify({ requests = {
+    { type = "execute", stmt = { sql = "CREATE TABLE IF NOT EXISTS days (day TEXT PRIMARY KEY, v INTEGER, j TEXT NOT NULL, ts INTEGER)" } },
+    { type = "execute", stmt = { sql = "INSERT OR REPLACE INTO days(day, v, j, ts) VALUES (?, ?, ?, ?)", args = {
+      { type = "text", value = "2026-12-03" }, { type = "integer", value = "1" }, { type = "text", value = "{}" }, { type = "integer", value = "9" } } } },
+    { type = "close" } } }))
+  local o, rc = cli(d, "sync upgrade --yes")
+  T.eq(rc, 0, o); T.match(o, "2 queued batch%(es%) rewritten")
+  T.same(query("SELECT v FROM meta WHERE k = 'layout'"), { { "2" } })
+  local c = LS.conf({ data_dir = d .. "/data", run_dir = d .. "/run" })
+  for _, f in ipairs({ "100.json", "101d.json" }) do
+    local r = LS.post(c, json.parse(T.readf(d .. "/run/q/" .. f)))
+    for i, x in ipairs(r.results) do T.eq(x.type, "ok", f .. " request " .. i .. ": " .. json.stringify(x.error or {})) end
+  end
+  T.same(query("SELECT router, mac FROM devices"), { { "jio1", "aa:aa:aa:aa:aa:09" } })
+  T.same(query("SELECT router, day FROM days"), { { "jio1", "2026-12-03" } })
+  T.same(query("SELECT router FROM dns"), { { "jio1" } })
+end)
+
+T.test("sync test: a wrong token is an error, not a layout", function()
+  need()
+  ctl("/_reset", SEED)
+  local d = base()
+  T.writef(d .. "/data/turso.env", "TURSO_URL=" .. URL .. "\nTURSO_TOKEN=wrong\n")
+  local o, rc = cli(d, "sync test")
+  T.eq(rc, 1, o); T.match(o, "cannot reach the database: http_401")
+end)
+
+------------------------------------------------------------------ turso-send.sh on the Airtel-like PATH
+-- The sender runs on the Airtel router's busybox-minimal firmware: no dirname, xargs, sort, ... It
+-- is run here from a copy of the bundle layout (no JIOSPIDOWN_BASE, so the base comes from $0) with
+-- only the tools of tests/lib/minpath.lua on PATH and a stub `openssl` that answers like Turso.
+local MP = require "minpath"
+local function sender(resp)
+  local d = T.tmpdir()
+  os.execute("mkdir -p " .. q(d .. "/b/data") .. " " .. q(d .. "/run/q/bad") .. " " .. q(d .. "/stub"))
+  os.execute("cp " .. q(REPO .. "/router/turso-send.sh") .. " " .. q(d .. "/b/turso-send.sh"))
+  T.writef(d .. "/b/data/turso.env", "TURSO_URL=https://fixture.invalid\nTURSO_TOKEN=fixture-not-a-token\n")
+  T.writef(d .. "/resp", resp)
+  T.writef(d .. "/stub/openssl", "#!/bin/sh\necho \"$*\" > " .. q(d .. "/args") .. "\ncat > " .. q(d .. "/req") .. "\ncat " .. q(d .. "/resp") .. "\n")
+  T.writef(d .. "/stub/logger", "#!/bin/sh\necho \"$*\" >> " .. q(d .. "/logger.out") .. "\n")
+  os.execute("chmod 755 " .. q(d .. "/stub/openssl") .. " " .. q(d .. "/stub/logger"))
+  local bin = MP.dir(nil, { openssl = d .. "/stub/openssl", logger = d .. "/stub/logger" })
+  local function run()
+    return T.sh("cd " .. q(d) .. " && env -i PATH=" .. q(bin) .. " JIOSPIDOWN_RUN=" .. q(d .. "/run") ..
+      " " .. q(bin .. "/sh") .. " b/turso-send.sh 2>&1; echo rc=$?")
+  end
+  local function ls(p) return T.sh("ls " .. q(d .. "/" .. p) .. " 2>/dev/null | tr '\\n' ' '") end
+  return d, run, ls
+end
+local ERR2 = "HTTP/1.1 200 OK\r\n\r\n" .. '{"results":[{"type":"error","error":{"message":"ON CONFLICT clause does not match any PRIMARY KEY or UNIQUE constraint"}}]}'
+
+T.test("turso-send.sh (Airtel-like PATH): a layout 2 rejection switches the layout; bad/ keeps 5", function()
+  local d, run, ls = sender(ERR2)
+  for i = 1, 7 do T.writef(d .. "/run/q/bad/" .. i .. ".json", "{}"); os.execute("touch -d @" .. (1000 + i) .. " " .. q(d .. "/run/q/bad/" .. i .. ".json") .. " 2>/dev/null") end
+  T.writef(d .. "/run/q/200.json", '{"requests":[]}')
+  local o = run()
+  T.match(o, "rc=0", o); T.eq(o:gsub("rc=0%s*$", ""), "", "no error output (a missing tool prints 'not found')")
+  T.eq(T.readf(d .. "/b/data/turso.layout"), "2\n")
+  T.eq(ls("run/q/*.json"), "", "the batch left the queue")
+  T.eq(#(T.sh("ls " .. q(d .. "/run/q/bad")):gsub("%s+$", "") .. "\n"):gsub("[^\n]", ""), 5, "bad/ pruned to 5 (no xargs)")
+  T.match(T.readf(d .. "/logger.out") or "", "table layout 2")
+  T.ok(not T.readf(d .. "/run/send.lock"), "lock removed")
+end)
+
+T.test("turso-send.sh (Airtel-like PATH): a day batch is kept for the next run; success removes a batch", function()
+  local d, run = sender(ERR2)
+  T.writef(d .. "/run/q/300d.json", '{"requests":[]}')
+  local o = run()
+  T.eq(o:gsub("rc=0%s*$", ""), "", o)
+  T.ok(T.readf(d .. "/run/q/300d.json"), "day batch kept")
+  T.writef(d .. "/resp", "HTTP/1.1 200 OK\r\n\r\n" .. '{"results":[{"type":"ok"}]}')
+  o = run()
+  T.eq(o:gsub("rc=0%s*$", ""), "", o)
+  T.ok(not T.readf(d .. "/run/q/300d.json"), "sent and removed")
+  T.match(T.readf(d .. "/run/sent.ok") or "", "^%d+")
+end)
+
+T.test("turso-send.sh (Airtel-like PATH): the certificate must match the host; a port in the URL is used", function()
+  local d, run = sender("HTTP/1.1 200 OK\r\n\r\n" .. '{"results":[{"type":"ok"}]}')
+  T.writef(d .. "/run/q/400.json", '{"requests":[]}')
+  T.eq(run():gsub("rc=0%s*$", ""), "")
+  T.match(T.readf(d .. "/args"), "%-connect fixture%.invalid:443 %-servername fixture%.invalid %-verify_hostname fixture%.invalid ")
+  T.match(T.readf(d .. "/req"), "\r\nHost: fixture%.invalid\r\n")
+  T.writef(d .. "/b/data/turso.env", "TURSO_URL=libsql://fixture.invalid:8443\nTURSO_TOKEN=fixture-not-a-token\n")
+  T.writef(d .. "/run/q/401.json", '{"requests":[]}')
+  T.eq(run():gsub("rc=0%s*$", ""), "")
+  T.match(T.readf(d .. "/args"), "%-connect fixture%.invalid:8443 %-servername fixture%.invalid %-verify_hostname fixture%.invalid ")
+  T.match(T.readf(d .. "/req"), "\r\nHost: fixture%.invalid:8443\r\n")
+  T.ok(not T.readf(d .. "/run/q/401.json"), "sent")
+end)

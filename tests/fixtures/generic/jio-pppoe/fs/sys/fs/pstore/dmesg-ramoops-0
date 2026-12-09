@@ -1,0 +1,16 @@
+Panic#1 Part1
+<6>[86391.204410] mt7915e 0000:01:00.0: Message 000100ed (seq 12) timeout
+<1>[86391.512201] Unable to handle kernel NULL pointer dereference at virtual address 0000000000000010
+<1>[86391.520955] Mem abort info:
+<0>[86391.590011] Internal error: Oops: 0000000096000006 [#1] SMP
+<4>[86391.595597] Modules linked in: mt7915e mt76_connac_lib mt76 mac80211 cfg80211 nft_flow_offload nf_flow_table
+<4>[86391.640320] CPU: 2 PID: 1877 Comm: napi/phy1-0 Not tainted 6.12.40 #0
+<4>[86391.646680] Hardware name: JioRouter AX6000 JIDU6101 (DT)
+<4>[86391.652081] pstate: 80400005 (Nzcv daif +PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+<4>[86391.659049] pc : mt7915_mac_tx_free+0x2c4/0x6a0 [mt7915e]
+<4>[86391.664537] lr : mt7915_rx_check+0x54/0x90 [mt7915e]
+<4>[86391.669488] sp : ffffffc0818abd10
+<0>[86391.790301] Kernel panic - not syncing: Oops: Fatal exception in interrupt
+<2>[86391.797186] SMP: stopping secondary CPUs
+<0>[86391.801123] Kernel Offset: disabled
+<0>[86391.804616] Rebooting in 3 seconds..

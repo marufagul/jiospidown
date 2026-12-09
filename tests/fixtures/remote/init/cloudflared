@@ -1,0 +1,10 @@
+#!/bin/sh
+# fake /etc/init.d/cloudflared: the package's own service, which jiospidown keeps disabled
+F="$FAKE_ROOT/var/fake"; mkdir -p "$F"
+echo "$1" >> "$F/cf-pkg-init.log"
+case "$1" in
+enable) : > "$F/cf-pkg.enabled" ;;
+disable) [ -f "$F/cf-pkg.enabled" ] && mv "$F/cf-pkg.enabled" "$F/cf-pkg.disabled" ;;
+enabled) [ -f "$F/cf-pkg.enabled" ] ;;
+esac
+exit 0

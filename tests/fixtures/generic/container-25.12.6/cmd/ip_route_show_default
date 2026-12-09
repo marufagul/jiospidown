@@ -1,0 +1,2 @@
+default via 100.64.0.5 dev wan proto static metric 10 
+default via 100.64.0.6 dev eth1.100 proto static metric 20 

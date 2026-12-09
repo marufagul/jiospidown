@@ -1,0 +1,11 @@
+#!/bin/sh
+# Remove jiospidown completely: the boot hook, its firewall rules, the run dir and this directory
+# (history and settings included).
+case $0 in */*) H=${0%/*} ;; *) H=. ;; esac   # (busybox builds without dirname exist)
+B=$(cd "$H" && pwd)
+$B/stop.sh 2>/dev/null
+sed -i '/# BEGIN_JIOSPIDOWN/,/# END_JIOSPIDOWN/d' /etc/rc.local
+for t in iptables ip6tables; do $t -D FORWARD -j JIOSPIDOWN_BLOCK 2>/dev/null; $t -F JIOSPIDOWN_BLOCK 2>/dev/null; $t -X JIOSPIDOWN_BLOCK 2>/dev/null; done
+nft delete table inet jiospidown 2>/dev/null
+rm -rf @@RUN@@ $B
+echo "jiospidown removed"

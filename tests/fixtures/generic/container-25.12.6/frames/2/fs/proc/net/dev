@@ -1,0 +1,16 @@
+Inter-|   Receive                                                |  Transmit
+ face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
+    lo:    4456      24    0    0    0     0          0         0     4456      24    0    0    0     0       0          0
+  eth0:    6526      23    0    0    0     0          0         0     5562      15    0    0    0     0       0          0
+  lan1:       0       0    0    0    0     0          0         0     9476      85    0    0    0     0       0          0
+  lan2:       0       0    0    0    0     0          0         0     9476      85    0    0    0     0       0          0
+   wan:       0       0    0    0    0     0          0         0     1541      19    0    0    0     0       0          0
+  eth1:       0       0    0    0    0     0          0         0      576       8    0    0    0     0       0          0
+guest1:       0       0    0    0    0     0          0         0     1690      15    0    0    0     0       0          0
+   cl3:    8390      76    0    0    0     0          0         0     2900      22    0    0    0     0       0          0
+  lan3:    2900      22    0    0    0     0          0         0     8390      76    0    0    0     0       0          0
+   cl4:    9335      84    0    0    0     0          0         0     1413      11    0    0    0     0       0          0
+  lan4:    1413      11    0    0    0     0          0         0     9335      84    0    0    0     0       0          0
+br-guest:       0       0    0    0    0     0          0         0     1410      11    0    0    0     0       0          0
+br-lan:    3851      33    0    0    0     0          0        28     7077      61    0    0    0     0       0          0
+eth1.100:       0       0    0    0    0     0          0         0      280       4    0    0    0     0       0          0

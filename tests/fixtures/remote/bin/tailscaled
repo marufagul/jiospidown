@@ -1,0 +1,8 @@
+#!/bin/sh
+# fake tailscaled: stays alive so pidof finds it; the state lives in $FAKE_ROOT/var/fake/
+F="$FAKE_ROOT/var/fake"; mkdir -p "$F"
+[ -f "$F/ts.state" ] || echo NeedsLogin > "$F/ts.state"
+log() { if [ -n "$FAKE_ROOT" ]; then echo "$(date) daemon.notice tailscaled[$$]: $*" >> "$F/syslog"; else logger -t tailscaled "$*"; fi; }
+log "logtail started; control: login for someone@example.com nodekey:0123456789abcdef0123456789abcdef"
+trap 'exit 0' TERM INT
+while :; do sleep 1; done

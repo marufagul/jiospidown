@@ -1,0 +1,81 @@
+{
+	"freq": 5180,
+	"clients": {
+		"02:00:5e:20:00:01": {
+			"auth": true,
+			"assoc": true,
+			"authorized": true,
+			"preauth": false,
+			"wds": false,
+			"wmm": true,
+			"ht": true,
+			"vht": true,
+			"he": true,
+			"wps": false,
+			"mfp": true,
+			"rrm": [
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			"aid": 1,
+			"bytes": {
+				"rx": 1897268,
+				"tx": 10318392
+			},
+			"airtime": {
+				"rx": 654321,
+				"tx": 123456
+			},
+			"packets": {
+				"rx": 1319,
+				"tx": 6727
+			},
+			"rate": {
+				"rx": 864800,
+				"tx": 1200900
+			},
+			"signal": -47
+		},
+		"02:00:5e:20:00:02": {
+			"auth": true,
+			"assoc": true,
+			"authorized": true,
+			"preauth": false,
+			"wds": false,
+			"wmm": true,
+			"ht": true,
+			"vht": true,
+			"he": true,
+			"wps": false,
+			"mfp": true,
+			"rrm": [
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			"aid": 2,
+			"bytes": {
+				"rx": 7173001,
+				"tx": 92130011
+			},
+			"airtime": {
+				"rx": 654321,
+				"tx": 123456
+			},
+			"packets": {
+				"rx": 5087,
+				"tx": 65164
+			},
+			"rate": {
+				"rx": 432300,
+				"tx": 573500
+			},
+			"signal": -63
+		}
+	}
+}

@@ -1,0 +1,17 @@
+// Optional public demo (demo/): the dashboard (router/www) as static assets and
+// dev/mock.py answering /api/* and /lt/* inside a Python Worker, so anyone can try jiospidown on
+// sample data. Replace demo.example.com with your domain before deploying.
+{
+  "name": "jiospidown-demo",
+  "main": "src/entry.py",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["python_workers"],
+  "workers_dev": false,
+  "routes": [{ "pattern": "demo.example.com", "custom_domain": true }],
+  "assets": {
+    "directory": "public",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/lt/*"]
+  },
+  "observability": { "enabled": true }
+}

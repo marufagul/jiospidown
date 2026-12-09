@@ -1,0 +1,4 @@
+Panic#1 Part1
+<0>[ 500.1] watchdog: BUG: soft lockup - CPU#1 stuck for 22s! [kworker/1:2:1234]
+<4>[ 500.2] pc : mtk_ppe_check_skb+0x30/0x150
+<0>[ 500.9] Kernel panic - not syncing: softlockup: hung tasks

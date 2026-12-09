@@ -1,0 +1,8 @@
+33:33:00:00:00:01 dev br-lan self permanent
+01:00:5e:00:00:01 dev br-lan self permanent
+02:00:5e:20:fe:01 dev lan1 vlan 1 master br-lan permanent
+02:00:5e:20:fe:01 dev lan1 master br-lan permanent
+02:00:5e:20:00:30 dev lan1 master br-lan 
+02:00:5e:20:00:30 dev lan1 vlan 1 self 
+02:00:5e:20:00:31 dev lan2 master br-lan extern_learn offload 
+02:00:5e:20:00:01 dev phy1-ap0 master br-lan 

@@ -1,0 +1,18 @@
+2001:db8:aa::/64 dev br-lan proto static metric 1024 pref medium
+unreachable 2001:db8:aa::/56 dev lo proto static metric 2147483647 pref medium
+2001:db8:ffff::/64 dev wan proto static metric 10 pref medium
+fdb7:806c:c72e::/64 dev br-lan proto static metric 1024 pref medium
+unreachable fdb7:806c:c72e::/48 dev lo proto static metric 2147483647 pref medium
+fe80::5eff:fe10:a/64 dev guest1 proto kernel metric 256 pref medium
+fe80::5eff:fe10:a/64 dev br-guest proto kernel metric 256 pref medium
+fe80::5eff:fe10:a/64 dev lan1 proto kernel metric 256 pref medium
+fe80::5eff:fe10:a/64 dev lan2 proto kernel metric 256 pref medium
+fe80::5eff:fe10:a/64 dev lan3 proto kernel metric 256 pref medium
+fe80::5eff:fe10:a/64 dev cl3 proto kernel metric 256 pref medium
+fe80::5eff:fe10:a/64 dev br-lan proto kernel metric 256 pref medium
+fe80::5eff:fe10:a/64 dev lan4 proto kernel metric 256 pref medium
+fe80::5eff:fe10:a/64 dev cl4 proto kernel metric 256 pref medium
+fe80::5eff:fe10:a/64 dev eth1 proto kernel metric 256 pref medium
+fe80::5eff:fe10:a/64 dev eth1.100 proto kernel metric 256 pref medium
+fe80::5eff:fe10:a/64 dev wan proto kernel metric 256 pref medium
+default via 2001:db8:ffff::1 dev wan proto static metric 10 pref medium

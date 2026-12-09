@@ -1,0 +1,729 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>jiospidown Wi-Fi coverage v2, mockup</title>
+<!-- Full-width Radios and Wi-Fi coverage. radios-v2.html and coverage-v2.html are the same page opened on a different view;
+     "Measure coverage by room" and the back arrow switch between them in place.
+     The coverage view is router/www/wifi.js with its page template swapped (scratchpad mkrad2.py); measuring, saving, adding and
+     removing rooms are the real code against a stand-in for the router API. Tooltips are router/www/insights.js.
+     Query flags: ?dark ?light, ?shot (full-height page, steady numbers), ?view=wifi|radios, ?none (no radios reported),
+     ?extras (ideas that need new data from the router, marked as such),
+     coverage: ?cov=empty (no rooms yet) | remote (opened through the remote link) | wired (this device is not on Wi-Fi) |
+     mixed (readings from two devices) | down (router not answering), ?meas=4 (frozen four readings into a measurement), ?add (room name field open). -->
+<script>(()=>{const q=location.search,r=document.documentElement;r.dataset.theme=/[?&]dark/.test(q)?'dark':/[?&]light/.test(q)?'light':matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';if(/[?&]shot/.test(q))r.classList.add('shot')})()</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="../../router/www/views.css" rel="stylesheet">
+<style>
+/* ---------- shell, copied from router/www/index.html (unchanged chrome) ---------- */
+:root{
+  color-scheme:light;
+  --page:#F4F5F7; --card:#FFFFFF; --soft:#F3F4F7; --hover:#EEF1F6;
+  --line:#E9EBEF; --line-2:#D5D9E0;
+  --t1:#212327; --t2:#5B626C; --t3:#70767F;
+  --blue:#006FFF; --blue-soft:#E5F0FF;
+  --green-t:#1A8544; --red-t:#D23535; --yellow-t:#96610F;
+  --font:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --sab:env(safe-area-inset-bottom,0px); --sal:env(safe-area-inset-left,0px); --sar:env(safe-area-inset-right,0px);
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --page:#121315; --card:#1B1C1F; --soft:#232428; --hover:#292B30;
+  --line:#2A2C31; --line-2:#3A3D45;
+  --t1:#E8E9EB; --t2:#A9AFB7; --t3:#8A9099;
+  --blue:#4A95FF; --blue-soft:rgba(74,149,255,.16);
+  --green-t:#4FD883; --red-t:#FF7F7F; --yellow-t:#F2B33D;
+}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none !important}
+html,body{margin:0; height:100%; background:var(--page)}
+body{font-family:var(--font); font-size:13px; line-height:1.4; color:var(--t1); font-variant-numeric:tabular-nums; -webkit-font-smoothing:antialiased; -webkit-text-size-adjust:100%; overflow:hidden}
+button,input{font:inherit; color:inherit}
+button{-webkit-tap-highlight-color:transparent; touch-action:manipulation}
+:focus-visible{outline:2px solid var(--blue); outline-offset:2px}
+:focus:not(:focus-visible){outline:none}
+.app{height:100vh; height:100dvh; display:grid; grid-template-rows:auto minmax(0,1fr); background:var(--page)}
+.top{display:flex; align-items:stretch; min-height:48px; background:var(--card); border-bottom:1px solid var(--line); padding:env(safe-area-inset-top,0px) var(--sar) 0 var(--sal)}
+.logo{margin:0; padding:0 16px; align-self:center; font:600 6.4px/1.02 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; color:var(--t1); white-space:pre; letter-spacing:0; user-select:none}
+.brand{flex:1; min-width:0; display:flex; align-items:center; justify-content:center; color:var(--t3); font-weight:600; letter-spacing:.01em; white-space:nowrap; overflow:hidden}
+.tright{display:flex; align-items:center; gap:8px; padding:0 12px; margin-left:auto}
+.iconbtn{width:32px; height:32px; border-radius:50%; border:0; background:none; color:var(--t2); display:grid; place-items:center; cursor:pointer; flex:none}
+.iconbtn:hover{background:var(--hover)}
+#redact .eye-off,.redact #redact .eye-on{display:none}
+.redact #redact .eye-off{display:block}
+.redact #redact{color:var(--blue); background:var(--hover)}
+.sen{transition:filter .15s} .redact .sen{filter:blur(5px); user-select:none}
+.mocktag{align-self:center; font-size:11px; padding:2px 8px; border-radius:999px; background:rgba(242,179,61,.18); color:var(--yellow-t); white-space:nowrap}
+.body{display:grid; grid-template-columns:52px minmax(0,1fr); min-height:0}
+.rail{background:var(--card); border-right:1px solid var(--line); display:flex; flex-direction:column; align-items:center; padding:10px 0; gap:2px; padding-left:var(--sal)}
+.rail button{width:38px; height:38px; border-radius:9px; border:0; background:none; color:var(--t3); display:grid; place-items:center; cursor:pointer; position:relative; flex:none}
+.rail button span{display:none}
+.rail button:hover{color:var(--t1); background:var(--hover)}
+.rail button.on{color:var(--blue); background:var(--blue-soft)}
+.rail svg{width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round}
+.rail .sp{flex:1}
+.rail button:hover::after,.rail button:focus-visible::after{content:attr(data-tip); position:absolute; left:46px; top:50%; transform:translateY(-50%); background:var(--t1); color:var(--card); padding:5px 8px; border-radius:6px; font-size:12px; white-space:nowrap; z-index:40; pointer-events:none}
+main{overflow:auto; min-height:0; min-width:0; overscroll-behavior:contain; padding-right:var(--sar)}
+.view{display:none; min-width:0} .view.on{display:grid}
+svg.li{fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; display:block}
+svg.brand{stroke:none; display:block} img.bimg{display:block; border-radius:4px}
+.atile{display:grid; place-items:center; border-radius:9px; overflow:hidden; flex:none}
+.atile.bd,:root[data-theme="dark"] .atile{box-shadow:inset 0 0 0 1px var(--line-2)}
+.atile.md{width:28px; height:28px; border-radius:7px}
+.atile.mini{width:16px; height:16px; border-radius:4px}
+.atile .ltr{color:var(--t1); font-weight:700}
+.sw{position:relative; display:inline-flex; width:40px; height:22px; flex:none; cursor:pointer}
+.sw input{position:absolute; inset:0; margin:0; opacity:0; cursor:pointer}
+.sw i{width:100%; height:100%; border-radius:11px; background:var(--line-2); transition:background .15s}
+.sw i::after{content:""; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.25); transition:transform .15s}
+.sw input:checked+i{background:var(--blue)} .sw input:checked+i::after{transform:translateX(18px)}
+.sw input:focus-visible+i{outline:2px solid var(--blue); outline-offset:2px}
+.toast{position:fixed; left:50%; bottom:calc(24px + var(--sab)); transform:translate(-50%,20px); opacity:0; background:var(--t1); color:var(--card); padding:10px 14px; border-radius:9px; z-index:95; transition:opacity .2s, transform .2s; pointer-events:none; width:max-content; max-width:calc(100vw - 32px)}
+.toast.show{opacity:1; transform:translate(-50%,0)}
+@media (max-width:600px){
+  .brand{display:none} .logo{padding:0 14px; margin-right:auto}
+  .mocktag{display:none} .tright{margin-left:0}
+  .body{grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto}
+  .rail{order:2; flex-direction:row; align-items:stretch; gap:0; border-right:0; border-top:1px solid var(--line); padding:4px max(4px,var(--sar)) calc(4px + var(--sab)) max(4px,var(--sal))}
+  .rail button{flex:1 1 0; width:auto; min-width:0; height:48px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; padding:0}
+  .rail button span{display:block; font-size:10px; line-height:12px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .rail button.on,.rail button:hover{background:none}
+  .rail .sp{display:none}
+  .rail button::after{display:none}
+  .toast{bottom:calc(72px + var(--sab))}
+  .iconbtn{width:38px; height:38px}
+}
+@media (prefers-reduced-motion:reduce){ *,*::before,*::after{animation:none !important; transition:none !important; scroll-behavior:auto !important} }
+/* screenshots: let the page grow instead of scrolling inside <main> */
+.shot,.shot body{height:auto} .shot body{overflow:visible} .shot .app{height:auto; min-height:100vh} .shot main{overflow:visible}
+
+
+.nv.menu .ck{box-sizing:content-box}
+.nv .sr{position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap}
+.nv .card2 .chip{height:32px; background:var(--inset); box-shadow:none}
+.nv .card2 .chip:hover{box-shadow:0 0 0 1px var(--hair-2)}
+.nv .card2 .chip.on{background:var(--t1); color:var(--tile)}
+.nv .th .chips{flex:none; margin-left:var(--s2)}
+.nv .lg i.ring{background:none; box-shadow:inset 0 0 0 1.5px var(--t2)}
+.nv .lg i.weak{background:none; box-shadow:inset 0 0 0 2px var(--slow)}
+.nv .lg i.sq2{border-radius:2px}
+/* swarm + retries: lifted from home-v2 */
+.nv .swarm{position:relative}
+.nv .swarm .far{position:absolute; left:0; top:0; bottom:0; border-right:1px dashed var(--line-2); background:linear-gradient(to right, transparent, color-mix(in srgb, var(--slow) 9%, transparent)); border-radius:8px 0 0 0; pointer-events:none}
+.nv .swarm .far span{position:absolute; left:0; top:0; font-size:var(--fs-micro); line-height:14px; color:var(--t3); white-space:nowrap}
+.nv .swarm .ax{position:absolute; left:0; right:0; bottom:0; height:2px; border-radius:2px; background:var(--track)}
+.nv .pt{position:absolute; width:var(--d,28px); height:var(--d,28px); margin-left:calc(var(--d,28px) / -2); padding:0; border-radius:50%; border:0; background:var(--tile); color:var(--t2); box-shadow:0 0 0 1.5px var(--hair-2); cursor:pointer; display:grid; place-items:center; transition:transform .12s}
+.nv .pt > *{width:14px; height:14px; pointer-events:none}
+.nv .pt.weak{box-shadow:0 0 0 2px var(--slow)}
+.nv .pt.me{z-index:1}
+.nv .pt.me::after{content:"You"; position:absolute; top:-7px; right:-14px; padding:0 5px; border-radius:999px; background:var(--t1); color:var(--tile); font-size:10px; line-height:14px; font-weight:600}
+.nv .pt:hover,.nv .pt:focus-visible{transform:scale(1.14); z-index:2}
+.nv .pt:focus-visible{outline:2px solid var(--pin); outline-offset:2px}
+.nv .sticks{position:relative; height:16px; margin-top:var(--s2); font-size:var(--fs-micro); line-height:14px; color:var(--t3)}
+.nv .sticks span{position:absolute; top:0; transform:translateX(-50%); white-space:nowrap}
+.nv .sticks span.cur{color:var(--t1); font-weight:600}
+.nv .sticks span:first-child{left:0 !important; transform:none} .nv .sticks span:last-child{left:auto !important; right:0; transform:none}
+.nv .rgrid{display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:var(--s1); align-items:center}
+.nv .rgrid .h{font-size:var(--fs-micro); line-height:14px; color:var(--t3); text-align:center; white-space:nowrap}
+.nv .rgrid .c{height:36px; border-radius:var(--r-ctl); background:var(--inset); display:flex; flex-wrap:wrap; align-items:center; align-content:center; justify-content:center; gap:3px; padding:0 4px; line-height:8px; min-width:0; font-size:var(--fs-micro); color:var(--t2)}
+.nv .rgrid .c.on{background:color-mix(in srgb, var(--ok) 14%, var(--inset))}
+.nv .rgrid .c.on.s{background:color-mix(in srgb, var(--slow) 18%, var(--inset))}
+.nv .rgrid .c.on.d{background:color-mix(in srgb, var(--drop) 18%, var(--inset))}
+.nv .rgrid .c i{width:8px; height:8px; border-radius:50%; background:var(--ok); flex:none}
+.nv .rgrid .c.s i{background:var(--slow)} .nv .rgrid .c.d i{background:var(--drop)}
+.nv .rgrid .c i:hover,.nv .rgrid .c i:focus-visible{box-shadow:0 0 0 2px var(--tile), 0 0 0 3.5px var(--t1); outline:0}
+.nv .wsel{display:inline-flex; gap:2px; padding:2px; border-radius:var(--r-pill); background:var(--inset); font-size:var(--fs-micro); line-height:16px; color:var(--t3); flex:none}
+.nv .wsel span{padding:1px 7px; border-radius:var(--r-pill)}
+.nv .wsel span.on{background:var(--tile); color:var(--t1); font-weight:600; box-shadow:0 0 0 1px var(--hair-2)}
+
+/* ---------- Radios v2: a card per band, the coverage entry beside them, every Wi-Fi device underneath ---------- */
+#v-radios .col{max-width:none; padding:var(--s4) var(--gut) 64px; grid-template-columns:minmax(0,1fr) minmax(0,1fr) clamp(320px,24vw,380px)}
+#rBands{display:contents}
+.nv .a-cov{grid-column:3; grid-row:1}
+.nv .a-dev{grid-column:1 / -1}
+.nv .bandc{--bc:var(--cat-1)} .nv .bandc.b24{--bc:var(--cat-2)}
+.nv .bsq{width:28px; height:28px; border-radius:8px; background:color-mix(in srgb, var(--bc) 14%, var(--tile)); color:var(--bc); display:grid; place-items:center; flex:none; margin-right:var(--s1)}
+.nv .st6{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--s4) var(--s4)}
+.nv .st6 > div{display:grid; gap:2px; min-width:0; border-radius:6px}
+.nv .st6 .k,.nv .sec > .k{color:var(--t2); font-size:var(--fs-cap); line-height:18px; white-space:nowrap}
+.nv .st6 .v{font-size:var(--fs-stat); line-height:28px; font-weight:600; letter-spacing:-.025em; white-space:nowrap; display:flex; align-items:baseline; gap:5px}
+.nv .st6 .v small{font-size:var(--fs-body); font-weight:500; color:var(--t2); letter-spacing:0}
+.nv .st6 .v .si{align-self:center; width:14px; height:14px; margin-left:2px}
+.nv .sec{display:grid; gap:var(--s2); border-top:1px solid var(--hair); padding-top:var(--s4); min-width:0}
+.nv .sec > .k{display:flex; justify-content:space-between; align-items:center; gap:var(--s3); color:var(--t1); font-weight:600; font-size:var(--fs-body)}
+.nv .sec > .k .note,.nv .sec > .k .legend{font-weight:400}
+.nv .sec.grow{flex:1; grid-template-rows:auto minmax(0,1fr) auto}
+.nv .sec.grow .swarm{align-self:end}
+/* channel map: every channel of the band as a cell, the ones this radio occupies raised */
+.nv .spec{display:flex; align-items:flex-end; gap:var(--s2); height:40px}
+.nv .spec .g,.nv .specl .g{display:flex; gap:2px; flex:var(--n) 1 0; align-items:flex-end; min-width:0}
+.nv .spec .c{flex:1 1 0; height:8px; border-radius:3px; background:var(--track); min-width:0}
+.nv .spec .c.on{height:32px; border-radius:0; background:color-mix(in srgb, var(--bc) 32%, var(--tile)); box-shadow:2px 0 0 color-mix(in srgb, var(--bc) 32%, var(--tile))}
+.nv .spec .c.on.f{border-top-left-radius:8px; border-bottom-left-radius:3px}
+.nv .spec .c.on.l{border-top-right-radius:8px; border-bottom-right-radius:3px; box-shadow:none}
+.nv .spec .c.pri{background:var(--bc); height:40px; border-radius:4px 4px 3px 3px}
+.nv .spec .c.nb{box-shadow:inset 0 0 0 1px var(--t3); background:none; height:var(--nh,18px)}
+.nv .spec .c:focus-visible{outline:2px solid var(--pin); outline-offset:2px}
+.nv .specl{display:flex; gap:var(--s2); height:14px; font-size:var(--fs-micro); line-height:14px; color:var(--t3)}
+.nv .specl span{flex:1 1 0; min-width:0; display:flex; justify-content:center; white-space:nowrap; overflow:visible}
+.nv .specl span.pri{color:var(--t1); font-weight:600}
+.nv .xtra{display:flex; align-items:center; gap:var(--s2) var(--s3); flex-wrap:wrap; padding:var(--s2) var(--s3); border-radius:var(--r-in); border:1px dashed var(--hair-2); color:var(--t2); font-size:var(--fs-cap)}
+.nv .xtra em{font-style:normal; font-size:var(--fs-micro); padding:0 6px; border-radius:999px; background:rgba(242,179,61,.18); color:var(--yellow-t); white-space:nowrap}
+.nv .xtra .bar{flex:1 1 60px; height:6px; border-radius:999px; background:var(--track); overflow:hidden}
+.nv .xtra .bar b{display:block; height:100%; border-radius:999px; background:var(--t2)}
+/* coverage entry */
+.nv .a-cov .rooms{flex:1; margin-top:0; align-items:stretch; grid-template-rows:minmax(0,1fr); --pg:32px}
+.nv .a-cov .rooms .pc .lb{font-size:var(--fs-micro); letter-spacing:-.02em; height:28px; line-height:14px}
+.nv .rooms.fill .pc{grid-template-rows:minmax(96px,1fr) auto auto}
+.nv .rooms.fill .pc .trk{height:auto}
+.nv .a-cov .btn2{align-self:stretch; width:100%; height:40px}
+.nv .a-cov .inset.xr{padding:10px var(--s3)}
+/* devices */
+.nv .dtab{display:grid; grid-template-columns:minmax(200px,1.5fr) 76px minmax(180px,1.3fr) minmax(96px,.7fr) minmax(130px,.9fr) minmax(150px,.8fr); column-gap:var(--s5)}
+.nv .dtab > *{display:grid; grid-template-columns:subgrid; grid-column:1 / -1; align-items:center}
+.nv .dtab .hd{font-size:var(--fs-micro); line-height:14px; color:var(--t3); padding-bottom:var(--s2)}
+.nv .dtab .hd .rt,.nv .dtab .dr .rt{text-align:right; justify-content:flex-end}
+.nv .dtab .dr{min-height:44px; border:0; border-top:1px solid var(--hair); background:none; font:inherit; color:inherit; text-align:left; cursor:pointer; padding:0 var(--s2); margin:0 calc(var(--s2) * -1); border-radius:0; transition:background .12s}
+.nv .dtab .dr:hover{background:var(--inset); border-radius:var(--r-ctl); border-top-color:transparent}
+.nv .dtab .dr:hover + .dr{border-top-color:transparent}
+.nv .dtab .dr:focus-visible{outline:2px solid var(--pin); outline-offset:-2px; border-radius:var(--r-ctl)}
+.nv .dtab .nm{display:flex; align-items:center; gap:var(--s3); min-width:0}
+.nv .dtab .nm .ic{width:28px; height:28px; border-radius:8px; background:var(--inset); display:grid; place-items:center; color:var(--t2); flex:none}
+.nv .dtab .dr:hover .ic{background:var(--track)}
+.nv .dtab .nm b{font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.nv .you{flex:none; font-size:10px; line-height:14px; padding:0 5px; border-radius:999px; background:var(--t1); color:var(--tile); font-weight:600}
+.nv .btag{justify-self:start; display:inline-flex; align-items:center; gap:6px; font-size:var(--fs-cap); color:var(--t2); white-space:nowrap}
+.nv .btag i{width:8px; height:8px; border-radius:50%; background:var(--cat-1)} .nv .btag.b24 i{background:var(--cat-2)}
+.nv .dtab .sg{display:grid; grid-template-columns:minmax(0,1fr) 58px 62px; gap:var(--s3); align-items:center}
+.nv .dtab .bar{position:relative; height:6px; border-radius:999px; background:var(--track)}
+.nv .dtab .bar b{display:block; height:100%; min-width:3px; border-radius:999px}
+.nv .dtab .sg .n{text-align:right; white-space:nowrap}
+.nv .dtab .sg .w{color:var(--t2); font-size:var(--fs-cap); white-space:nowrap; display:flex; align-items:center; gap:5px}
+.nv .dtab .rtc{display:grid; grid-template-columns:minmax(0,1fr) 44px; gap:var(--s3); align-items:center}
+.nv .dtab .rtc .n{text-align:right}
+.nv .dtab .rt{display:flex; gap:var(--s3); white-space:nowrap}
+.nv .dtab .rt span{display:inline-flex; align-items:center; gap:3px; min-width:52px; justify-content:flex-end}
+.nv .dtab .rt svg{width:11px; height:11px; fill:none; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round}
+.nv .dtab .rt .dn svg{stroke:var(--cat-1)} .nv .dtab .rt .up svg{stroke:var(--cat-2)}
+.nv .dtab .idle{color:var(--t3)}
+.nv .dtab .u{color:var(--t2); font-size:var(--fs-cap)}
+@media (max-width:1100px){
+  #v-radios .col{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .nv .a-cov{grid-column:1 / -1; grid-row:auto}
+  .nv .a-cov .rooms.fill .pc{grid-template-rows:120px auto auto}
+  .nv .dtab{grid-template-columns:minmax(150px,1.3fr) 70px minmax(150px,1.2fr) 80px minmax(96px,.7fr) minmax(120px,.7fr); column-gap:var(--s4)}
+  .nv .dtab .sg{grid-template-columns:minmax(0,1fr) 58px} .nv .dtab .sg .w{display:none}
+}
+@media (max-width:760px){
+  #v-radios .col{grid-template-columns:minmax(0,1fr); padding-top:var(--s3); padding-bottom:var(--s10)}
+  .nv .st6{grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--s3) var(--s4)}
+  .nv .th .chips{margin:0; order:3; flex:1 1 100%; flex-wrap:wrap; overflow:visible; -webkit-mask-image:none; mask-image:none; padding:0}
+  .nv .card2 .chip{height:36px}
+  .nv .pt{--d:24px} .nv .pt > *{width:12px; height:12px}
+  .nv .rgrid{gap:3px} .nv .rgrid .c{padding:0 2px; gap:2px} .nv .rgrid .c i{width:6px; height:6px}
+  .nv .spec{gap:6px} .nv .specl{gap:6px} .nv .spec .g,.nv .specl .g{gap:1px} .nv .spec .c.on{box-shadow:1px 0 0 color-mix(in srgb, var(--bc) 32%, var(--tile))}
+  .nv .dtab{grid-template-columns:28px minmax(0,1fr) auto; column-gap:var(--s3)}
+  .nv .dtab .hd{display:none}
+  .nv .dtab .dr{grid-template-columns:28px minmax(0,1fr) auto; grid-template-areas:"ic nm tr" "ic sg sg" "ic ex ex"; row-gap:4px; padding:10px var(--s2); align-items:center}
+  .nv .dtab .dr:first-of-type{border-top:0}
+  .nv .dtab .nm{display:contents} .nv .dtab .nm .ic{grid-area:ic; align-self:start} .nv .dtab .nm .nmt{grid-area:nm; display:flex; gap:var(--s2); align-items:center; min-width:0}
+  .nv .dtab .btag{display:none} .nv .dtab .nmt .btag{display:inline-flex}
+  .nv .dtab .rt{grid-area:tr; gap:var(--s2)} .nv .dtab .rt span{min-width:0}
+  .nv .dtab .sg{grid-area:sg; grid-template-columns:minmax(0,1fr) 58px 62px}  .nv .dtab .sg .w{display:flex}
+  .nv .dtab .ex{grid-area:ex; display:flex; gap:var(--s2); color:var(--t2); font-size:var(--fs-cap)}
+  .nv .dtab .lk,.nv .dtab .rtc{display:none}
+}
+@media (min-width:761px){ .nv .dtab .nmt{display:contents} .nv .dtab .nmt .btag,.nv .dtab .ex{display:none} }
+
+/* ---------- Wi-Fi coverage v2: now and measure | rooms | saved readings, advice across the bottom ---------- */
+#v-wifi .col{max-width:none; padding:var(--s4) var(--gut) 64px; grid-template-columns:clamp(340px,24vw,380px) minmax(0,1fr) minmax(0,1.1fr); grid-template-areas:"bar bar bar" "live rooms read" "todo todo todo"}
+#v-wifi .col > .fbar{grid-area:bar}
+#v-wifi .col .wait{grid-column:1 / -1}
+.nv .a-live{grid-area:live} .nv .a-rooms{grid-area:rooms} .nv .a-read{grid-area:read} .nv .a-todo{grid-area:todo}
+.nv .a-rooms.wide{grid-column:2 / -1}
+.nv .a-rooms .wait{max-width:520px}
+.nv .a-live .num{font-size:48px}
+.nv .a-live .cap{line-height:20px; color:var(--t2); text-wrap:pretty}
+.nv .a-live .gauge{margin-top:0}
+.nv .a-live .gauge .gbar i{background:var(--tile)}
+.nv .a-live .gauge .mk{box-shadow:0 0 0 3px var(--tile)}
+.nv .a-live .meas{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--s3); align-items:center; flex:none}
+.nv .a-live .meas .btn2{grid-column:1 / -1; justify-self:stretch; height:40px}
+.nv .a-rooms .rooms{flex:1; margin-top:0; align-items:stretch; grid-template-rows:minmax(0,1fr); --pg:40px}
+.nv .a-rooms .rooms .pc{grid-template-rows:minmax(148px,1fr) auto auto}
+.nv .a-rooms .rooms .pc .trk{height:auto}
+.nv .a-rooms .rooms .pc .trk.pair > span{--pw:14px}
+.nv .note.warn{display:inline-flex; align-items:center; gap:6px; color:var(--t2)}
+.nv .rl2{display:grid; grid-template-columns:minmax(76px,.6fr) minmax(0,1fr) minmax(0,1fr) 28px; column-gap:var(--s4); flex:1; grid-auto-rows:minmax(72px,1fr); grid-template-rows:auto}
+.nv .rl2 > *{display:grid; grid-template-columns:subgrid; grid-column:1 / -1; align-items:center}
+.nv .rl2 .rh{font-size:var(--fs-micro); line-height:14px; color:var(--t3); padding-bottom:var(--s2)}
+.nv .rl2 .rh span{display:inline-flex; align-items:center; gap:6px} .nv .rl2 .rh i{width:8px; height:8px; border-radius:50%}
+.nv .rl2 .rr{border-top:1px solid var(--hair); padding:var(--s2) 0}
+.nv .rl2 .rn{font-weight:500; overflow-wrap:anywhere}
+.nv .rl2 .rr.cur .rn{font-weight:600}
+.nv .rl2 .rr.cur .rn::after{content:"Selected"; display:block; font-size:var(--fs-micro); line-height:14px; font-weight:400; color:var(--t3)}
+.nv .rl2 .bd{display:grid; gap:4px; min-width:0; border-radius:6px}
+.nv .rl2 .l1{display:flex; align-items:center; gap:6px; white-space:nowrap; line-height:18px}
+.nv .rl2 .l1 b{font-weight:500} .nv .rl2 .l1 span{color:var(--t2); font-size:var(--fs-cap)}
+.nv .rl2 .bd.na .l1 span{color:var(--t3)}
+.nv .rl2 .bar{position:relative; height:6px; border-radius:999px; background:var(--track)}
+.nv .rl2 .bar b{display:block; height:100%; border-radius:999px}
+.nv .rl2 .bar i{position:absolute; top:-3px; bottom:-3px; width:0; border-left:1.5px dashed var(--t3); opacity:.7}
+.nv .rl2 small{font-size:var(--fs-micro); line-height:14px; color:var(--t3)}
+.nv .rl2 .icbtn{width:28px; height:28px; background:none; box-shadow:none}
+.nv .rl2 .icbtn:hover{background:var(--inset)}
+.nv .rl2 .icbtn svg{fill:none}
+.nv .a-todo .todo{grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); flex:none}
+#v-wifi .fbar .icbtn svg{fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round}
+@media (max-width:1700px){ .nv .a-rooms .th .r.legend{flex-basis:100%; margin-left:0} }
+@media (max-width:1100px){
+  #v-wifi .col{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); grid-template-areas:"bar bar" "live rooms" "read read" "todo todo"}
+  .nv .rl2{grid-auto-rows:minmax(64px,auto)}
+}
+@media (max-width:760px){
+  #v-wifi .col{grid-template-columns:minmax(0,1fr); grid-template-areas:"bar" "live" "rooms" "todo" "read"; padding-top:var(--s3); padding-bottom:var(--s10)}
+  .nv .a-rooms.wide{grid-column:auto}
+  .nv .a-rooms .rooms{--pg:30px} .nv .a-rooms .rooms .pc{grid-template-rows:132px auto auto}
+  .nv .a-rooms .rooms .pc .trk.pair > span{--pw:10px}
+  .nv .a-rooms .th .r.legend{flex-basis:100%; margin-left:0}
+  .nv .rl2{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 28px; column-gap:var(--s3)}
+  .nv .rl2 .rh span:first-child{display:none} .nv .rl2 .rh{grid-template-columns:subgrid}
+  .nv .rl2 .rr{grid-template-areas:"rn rn del" "a b b"; row-gap:6px; padding:10px 0}
+  .nv .rl2 .rn{grid-area:rn} .nv .rl2 .rr .icbtn{grid-area:del} .nv .rl2 .rr .bd:nth-of-type(1){grid-area:a} .nv .rl2 .rr .bd:nth-of-type(2){grid-area:b}
+  .nv .rl2 .rr.cur .rn::after{display:inline; content:" · selected"}
+  .nv .a-live .meas .btn2{height:44px}
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <pre class="logo" role="img" aria-label="jiospidown">    __            __               __
+   / /___  ____  / /______  __  __/ /_
+  / / __ \/ __ \/ //_/ __ \/ / / / __/
+ / / /_/ / /_/ / ,&lt; / /_/ / /_/ / /_
+/_/\____/\____/_/|_|\____/\__,_/\__/</pre>
+    <div class="brand" id="brandTitle">AOT5222ZY</div>
+    <div class="tright">
+      <span class="mocktag">Mockup, sample data</span>
+      <button class="iconbtn" id="redact" aria-pressed="false" aria-label="Hide sensitive details"><svg class="eye-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.9 3.9M6.6 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/></svg></button>
+      <button class="iconbtn" id="theme" aria-label="Switch theme"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button>
+    </div>
+  </header>
+
+  <div class="body">
+    <nav class="rail" aria-label="Sections">
+      <button data-tip="Dashboard" aria-label="Dashboard"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 12 16 8M7.5 15a5 5 0 0 1 8.5-5"/></svg><span aria-hidden="true">Home</span></button>
+      <button data-tip="Insights" aria-label="Insights"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span aria-hidden="true">Insights</span></button>
+      <button data-tip="Where your data goes" aria-label="Where your data goes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.8 3.9 5.8 3.9 9s-1.3 6.2-3.9 9c-2.6-2.8-3.9-5.8-3.9-9S9.4 5.8 12 3Z"/></svg><span aria-hidden="true">Map</span></button>
+      <button data-tip="Topology" aria-label="Topology"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="5" r="2"/><circle cx="18" cy="12" r="2"/><circle cx="18" cy="19" r="2"/><path d="M8.5 12H16M8 10.5 16 6M8 13.5l8 4.5"/></svg><span aria-hidden="true">Topology</span></button>
+      <button class="on" aria-current="page" data-view="radios" data-tip="Wi-Fi radios" aria-label="Wi-Fi radios"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/></svg><span aria-hidden="true">Radios</span></button>
+      <button data-tip="Client devices" aria-label="Client devices"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="13" height="10" rx="1.2"/><path d="M1.5 17h16"/><rect x="17.5" y="9" width="5" height="10" rx="1"/></svg><span aria-hidden="true">Devices</span></button>
+      <button data-tip="Live connections" aria-label="Live connections"><svg viewBox="0 0 24 24"><path d="M3 15c3-8 5 6 8-2s5 6 10-4"/></svg><span aria-hidden="true">Live</span></button>
+      <button data-tip="Logs" aria-label="Logs"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></svg><span aria-hidden="true">Logs</span></button>
+      <div class="sp"></div>
+      <button data-tip="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><span aria-hidden="true">Settings</span></button>
+    </nav>
+
+    <main id="main">
+      <section class="view nv" id="v-radios" aria-label="Wi-Fi radios"><div class="col">
+        <div id="rBands"></div>
+        <div class="card2 a-cov" id="rCov"></div>
+        <div class="card2 a-dev">
+          <div class="th"><h2>Devices on Wi-Fi</h2><div class="chips" id="rChips" role="group" aria-label="Band"></div></div>
+          <div class="dtab" id="rDevs"></div>
+        </div>
+      </div></section>
+      <section class="view nv" id="v-wifi" aria-label="Wi-Fi coverage"><div class="col">
+        <div class="fbar"><button class="icbtn" data-go="radios" aria-label="Back to Radios" data-tip="Back to Radios"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></button><div class="chips" id="wChips"></div></div>
+        <div id="wifiBody" style="display:contents"></div>
+      </div></section>
+      <section class="view nv" id="v-ins" hidden><div class="col"><div id="insBody"></div></div></section>
+    </main>
+  </div>
+</div>
+<div class="nv xtip" id="xtip" role="tooltip"></div>
+<div class="nv menu" id="xmenu" role="menu"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="../../router/www/icons.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const root = document.documentElement, q = new URLSearchParams(location.search), SHOT = root.classList.contains('shot');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* ---------- helpers lifted from app.js / home-v2 ---------- */
+const ICON = {
+  pc:'<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>',
+  laptop:'<rect x="4" y="5" width="16" height="10" rx="1.5"/><path d="M2 19h20"/>',
+  phone:'<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+  tablet:'<rect x="4.5" y="2.5" width="15" height="19" rx="2"/><path d="M11 18.5h2"/>',
+  tv:'<rect x="2.5" y="4" width="19" height="13" rx="1.5"/><path d="M8 21h8"/>',
+  iot:'<rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/>',
+  radio:'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/>',
+  unknown:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/>' };
+const svgI = (k, s = 20) => `<svg class="li" viewBox="0 0 24 24" width="${s}" height="${s}">${ICON[k] || ICON.unknown}</svg>`;
+const APPS = window.JIOSPIDOWN_APPS || {}, BRAND = window.JIOSPIDOWN_BRAND || {};
+const brandSvg = (b, s) => { const x = BRAND[b]; if (!x) return '';
+  return x.img ? `<img src="${x.img}" width="${s}" height="${s}" alt="" class="bimg">` : `<svg class="brand" viewBox="0 0 24 24" width="${s}" height="${s}" style="fill:${x.c}"><path d="${x.p}"/></svg>`; };
+const appLogo = (n, s) => { const a = APPS[n];
+  if (!a) return `<span class="ltr" style="font-size:${Math.round(s * .6)}px">${esc(n.slice(0, 2))}</span>`;
+  if (a.g) return window.JIOSPIDOWN_GOOGLE_G.replace(/SZ/g, s);
+  if (a.img) return `<img src="${a.img}" width="${s}" height="${s}" alt="" class="bimg">`;
+  return `<svg class="brand" viewBox="0 0 24 24" width="${s}" height="${s}" style="fill:${a.fg || '#fff'}"><path d="${a.p}"/></svg>`; };
+const appTile = (n, s, cls = '') => { const a = APPS[n] || {}; const bg = a.img ? 'var(--card)' : (a.bg || 'var(--soft)');
+  return `<span class="atile ${cls} ${a.border || a.img ? 'bd' : ''}" style="background:${bg}">${appLogo(n, s)}</span>`; };
+const devIcon = (d, s = 20) => d.brand && BRAND[d.brand] ? brandSvg(d.brand, s) : svgI(d.ic, s);
+
+const mbps = bps => { const v = bps / 1e6; return v >= 100 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : v >= .01 ? v.toFixed(2) : v > 0 ? '<0.01' : '0'; };
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const put = (el, h) => { el = typeof el === 'string' ? $(el) : el; if (el.__h !== h) { el.innerHTML = h; el.__h = h; return true; } return false; };
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.className = 'toast show'; clearTimeout(toast.t); toast.t = setTimeout(() => t.className = 'toast', 2600); }
+const dbm = d => `−${Math.abs(Math.round(d))}`;
+const sigSt = d => d >= -55 ? ['ok', 'Excellent'] : d >= -67 ? ['ok', 'Good'] : d >= -75 ? ['slow', 'Weak'] : ['drop', 'Poor'];   // the same zones wifi.js uses
+const pos = d => Math.max(0, Math.min(1, (d + 90) / 60)), GOOD = -67;
+
+/* ---------- sample state: dev/fixture.json (the devices and radios home-v2 uses), dev/mock.py's coverage rooms ---------- */
+const dev = (mac, ip, host, label, ic, brand, band, sig, retry, link, down, up, me) => ({ mac, ip, host, label, ic, brand, band, sig, retry, link_tx: link, down: down * 1e6, up: up * 1e6, me: !!me });
+const DEVICES = [
+    dev('f8:ab:05:93:25:3c', '192.168.1.11', 'DESKTOP-4K7M2QX', 'DESKTOP 4K7M2QX', 'pc', 'windows', '5', -67, 3.8, 864.8, 24.6, 1.3),
+    dev('38:9b:73:a5:4d:ca', '192.168.1.8', 'Living-room-TV', 'Living room TV', 'tv', 'tcl', '5', -47, 0, 433.3, 8.2, .3),
+    dev('d6:54:af:4d:fa:d7', '192.168.1.13', 'iPhone', 'iPhone', 'phone', 'apple', '5', -72, 12.7, 626.9, 3.9, .2),
+    dev('62:be:31:20:1e:69', '192.168.1.5', 'Mac', 'Mac', 'laptop', 'apple', '5', -60, 0, 1200.9, 1.4, .2, true),
+    dev('d6:49:3c:9d:5c:34', '192.168.1.10', 'iPad', 'iPad', 'tablet', 'apple', '5', -70, 0, 1200.9, .12, .02),
+    dev('d6:23:7b:2e:d9:1e', '192.168.1.14', 'OnePlus-Nord-CE5', 'OnePlus Nord CE5', 'phone', 'oneplus', '5', -65, 0, 720.6, .04, .01),
+    dev('ba:1d:6d:13:2c:de', '192.168.1.6', 'iPhone', 'iPhone', 'phone', 'apple', '5', -61, 0, 540.3, .004, .0002),
+    dev('fe:da:a0:ee:e8:b9', '192.168.1.15', '', 'Apple device', 'phone', 'apple', '5', -62, 0, 600.4, .003, .003),
+    dev('3e:72:1f:cb:19:71', '192.168.1.12', '', 'Device cb:19:71', 'unknown', null, '5', -77, 0, 432.4, .003, .003),
+    dev('7e:29:99:fd:af:e5', '192.168.1.9', 'iPhone', 'iPhone', 'phone', 'apple', '5', -71, 0, 1080.6, 0, .0005),
+    dev('d8:d6:68:99:7f:5c', '192.168.1.2', '', 'Tuya smart device', 'iot', 'tuya', '2.4', -58, 0, 58.5, 0, 0)];
+const D = { router: { model: 'AOT5222ZY' }, devices: DEVICES,
+  radios: [{ band: 5, ifname: 'wlan0', ssid: 'home-5G', channel: 36, txpower: 12, width: 160 }, { band: 2.4, ifname: 'wlan1', ssid: 'home-2G', channel: 11, txpower: 12, width: 20 }] };
+if (q.has('none')) { D.radios = []; D.devices = []; }
+D.byMac = Object.fromEntries(D.devices.map(d => [d.mac, Object.assign(d, { _c: { label: d.label } })]));
+const ME = '7e:29:99:fd:af:e5';   // the phone the coverage page is opened on
+const cov = q.get('cov') || '';
+const WIFI = { rooms: cov === 'empty' ? [] : [
+  { n: 'Living room', r: { '5': { sig: -41, link: 1201, rt: 2.1, dev: ME, t: 0 }, '2.4': { sig: -35, dev: ME, t: 0 } } },
+  { n: 'Bedroom', r: { '5': { sig: -63, link: 720, rt: 4.0, dev: ME, t: 0 } } },
+  { n: "Roommate's room", r: { '5': { sig: -74, link: 156, rt: 14.2, dev: ME, t: 0 }, '2.4': { sig: -64, dev: ME, t: 0 } } },
+  { n: 'Balcony', r: {} }] };
+if (cov === 'mixed') WIFI.rooms[1].r['5'].dev = '62:be:31:20:1e:69';
+/* the router API, as dev/mock.py answers it. ?cov=remote: opened through the remote link; ?cov=wired: this device is not on Wi-Fi */
+const rnd = (() => { let s = 7; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; })();
+const WTX = [1000, 40]; let calls = 0, hang = Infinity;
+function api(op, body) {
+  return new Promise((ok, no) => setTimeout(() => {
+    if (cov === 'down') return no(new Error('Failed to fetch'));
+    if (op === 'wifi_save') { const n = String(body.room || '').slice(0, 32); let r = WIFI.rooms.find(x => x.n === n); if (!r) WIFI.rooms.push(r = { n, r: {} });
+      if (!body.only) r.r[String(body.band)] = { sig: body.sig, link: body.link, rt: body.rt, dev: body.dev, t: Date.now() / 1000 }; drawCov(); return ok(snap()); }
+    if (op === 'wifi_del') { WIFI.rooms = WIFI.rooms.filter(x => x.n !== body.room); drawCov(); return ok(snap()); }
+    if (op !== 'wifi') return no(new Error('op'));
+    if (++calls > hang) return;   // ?meas=N: freeze mid-measurement for a screenshot
+    ok(snap());
+  }, 40));
+}
+function snap() {
+  const rooms = JSON.parse(JSON.stringify(WIFI.rooms));
+  if (cov === 'remote') return { rooms };
+  if (cov === 'wired') return { rooms, ip: '192.168.1.9', mac: ME };
+  WTX[0] += 40 + Math.round(rnd() * 80); WTX[1] += Math.round(rnd() * 9);
+  return { rooms, ip: '192.168.1.9', mac: ME, sta: { sig: SHOT ? -71 : -73 + Math.round(rnd() * 5), band: '5', ssid: 'home-5G', link: SHOT ? 324 : [292, 324, 360][Math.floor(rnd() * 3)], txp: WTX[0], txr: WTX[1], idle: 20 } };
+}
+window.LK = { api, esc, toast, appTile, svgI, devIcon, D: () => D };
+const S = { view: 'wifi', band: 'all' };
+if (q.get('view')) S.view = q.get('view') === 'wifi' || q.get('view') === 'coverage' ? 'wifi' : 'radios';
+</script>
+<script src="../../router/www/insights.js"></script>
+<script>
+/* ===== router/www/wifi.js with the v2 page template ===== */
+/* jiospidown Wi-Fi coverage: walk to a room with your phone, tap the room, and the router takes
+   ten one-second readings of how strongly it hears the phone (api op=wifi). The median is
+   saved per room and band in data/wifi.json. Readings are the router's side of the link, so
+   rooms compare fairly only when measured with the same phone. */
+(() => {
+const L = window.LK; if (!L) return;
+const $ = id => document.getElementById(id), esc = L.esc;
+const I = () => window.LK_INS || {};
+const W = { data: null, at: 0, busy: false, err: '', cur: null, meas: null, adding: false, sig: '' };
+const N = 10;                         // readings per measurement, one a second
+const GOOD = -67;                     // a common "good for video calls" line for Wi-Fi signal
+const pos = d => Math.max(0, Math.min(1, (d + 90) / 60));
+const ZN = [[-90, -75, 'Poor'], [-75, -67, 'Weak'], [-67, -55, 'Good'], [-55, -30, 'Excellent']];
+const st = d => d >= -55 ? ['ok', 'Excellent'] : d >= -67 ? ['ok', 'Good'] : d >= -75 ? ['slow', 'Weak'] : ['drop', 'Poor'];
+const med = a => { const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const dbm = d => `−${Math.abs(Math.round(d))}`;
+const arr = a => Array.isArray(a) ? a : [];
+const obj = o => o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+const si = (k, px) => I().si ? I().si(k, px) : '';
+const rooms = () => arr(obj(W.data).rooms).filter(r => r && r.n);
+const devName = mac => { const D = L.D(), d = D && D.byMac && D.byMac[mac]; return d ? d._c.label : 'this device'; };
+const ssidOf = band => { const D = L.D(), r = D && arr(D.radios).find(x => String(x.band) === (band === '5' ? '5' : '2.4')); return r ? r.ssid : ''; };
+
+/* ---------- data ---------- */
+async function poll() {
+  if (W.busy) return; W.busy = true;
+  try { W.data = await L.api('wifi'); W.err = ''; }
+  catch (e) { if (e.message !== 'key') W.err = e.message; }
+  W.busy = false; W.at = Date.now(); paint(false);
+}
+async function measure() {
+  const room = W.cur; if (!room || W.meas) return;
+  W.meas = { room, s: [], tx: [], n: 0, t0: Date.now() }; paint(true);
+  for (let i = 0; i < N && W.meas; i++) {
+    const t = Date.now();
+    try { const r = await L.api('wifi'); W.data = r; const s = r.sta;
+      if (s && s.sig) { W.meas.s.push(s.sig); if (s.link) W.meas.tx.push(s.link); W.meas.band = s.band; W.meas.dev = r.mac; if (i === 0) W.meas.p0 = [s.txp, s.txr]; W.meas.p1 = [s.txp, s.txr]; } }
+    catch (e) { if (e.message === 'key') { W.meas = null; return paint(true); } }
+    W.meas.n = i + 1; paint(true);
+    await new Promise(r => setTimeout(r, Math.max(0, 1000 - (Date.now() - t))));
+  }
+  const m = W.meas; W.meas = null;
+  if (!m || m.s.length < 5) { L.toast(m ? "Couldn't measure: the router didn't hear this device. Open jiospidown over home Wi-Fi at 192.168.1.1:9080." : 'Measurement stopped', 'bad'); return paint(true); }
+  const dp = m.p1 && m.p0 && m.p1[0] - m.p0[0], dr = m.p1 && m.p0 && m.p1[1] - m.p0[1];
+  const rt = dp > 20 ? Math.round(Math.max(0, Math.min(100, dr / dp * 100)) * 10) / 10 : null;   // too few packets sent = no retry figure
+  try { W.data = await L.api('wifi_save', { room, band: m.band, sig: med(m.s), link: m.tx.length ? med(m.tx) : null, rt, dev: m.dev });
+    L.toast(`Saved ${room}: ${dbm(med(m.s))} dBm on ${m.band} GHz`); }
+  catch (e) { if (e.message !== 'key') L.toast(`Couldn't save the reading: ${e.message}`, 'bad'); }
+  paint(true);
+}
+async function addRoom(n) {
+  n = n.trim().slice(0, 32); W.adding = false;
+  if (!n) return paint(true);
+  if (rooms().some(r => r.n === n)) { W.cur = n; return paint(true); }
+  try { W.data = await L.api('wifi_save', { room: n, only: true, band: '5', sig: -50 }); W.cur = n; }
+  catch (e) { if (e.message !== 'key') L.toast(`Couldn't add the room: ${e.message}`, 'bad'); }
+  paint(true);
+}
+async function delRoom(n) {
+  try { W.data = await L.api('wifi_del', { room: n }); if (W.cur === n) W.cur = null; L.toast(`Removed ${n}`); }
+  catch (e) { if (e.message !== 'key') L.toast(`Couldn't remove the room: ${e.message}`, 'bad'); }
+  paint(true);
+}
+
+/* ---------- advice ---------- */
+function advice(R) {
+  const m5 = R.filter(r => r.a), good = m5.filter(r => r.a.sig >= GOOD), out = [];
+  const s24 = ssidOf('2.4');
+  if (good.length) out.push(['ok', good.map(r => r.n).join(', '), 'Full speed on 5 GHz. Nothing to do.']);
+  R.forEach(r => {
+    const a = r.a, b = r.b;
+    if (a && a.sig >= GOOD && a.rt != null && a.rt >= 15) out.push(['slow', r.n, `Signal is good but ${Math.round(a.rt)}% of packets had to be resent. That points to interference (a microwave, a neighbour on the same channel), not distance.`]);
+    else if (a && a.sig < GOOD && b && b.sig >= GOOD) out.push(['slow', r.n, `5 GHz is weak here (${dbm(a.sig)} dBm). The 2.4 GHz network${s24 ? ` "${s24}"` : ''} is steadier at ${dbm(b.sig)} dBm: use it for devices that stay in this room.`]);
+    else if (a && a.sig < GOOD && a.sig >= -75 && !b) out.push(['slow', r.n, `5 GHz is weak here (${dbm(a.sig)} dBm). 2.4 GHz reaches further: join${s24 ? ` "${s24}"` : ' the 2.4 GHz network'} and measure again to compare.`]);
+    else if ((a && a.sig < -75 || !a && b && b.sig < GOOD) && !(b && b.sig >= GOOD)) out.push(['drop', r.n, `${a && b ? 'Both bands are' : 'The signal is'} weak. Expect slow speeds and drops. Moving the router closer, or a mesh point between it and ${r.n.toLowerCase()}, would fix it.`]);
+    else if (!a && b && b.sig >= GOOD) out.push(['ok', r.n, `Good on 2.4 GHz (${dbm(b.sig)} dBm). Measure on 5 GHz too to see if the faster band reaches.`]);
+  });
+  return out;
+}
+
+/* ---------- page ---------- */
+function paint(force) {
+  const body = $('wifiBody'); if (!body || !$('v-wifi').classList.contains('on')) return;
+  const sta = obj(W.data).sta, R0 = rooms();
+  const sig = JSON.stringify([W.at, W.cur, W.meas && W.meas.n, W.adding, W.err, R0.length]);
+  if (!force && sig === W.sig) return; W.sig = sig;
+  if (W.cur && !R0.some(r => r.n === W.cur)) W.cur = null;
+  if (!W.cur && R0.length && !W.meas) W.cur = R0[0].n;
+  // room chips
+  const chips = R0.map(r => `<button class="chip ${r.n === W.cur ? 'on' : ''}" data-room="${esc(r.n)}" aria-pressed="${r.n === W.cur}">${esc(r.n)}</button>`).join('')
+    + (W.adding ? `<input class="chipin" id="wRoomIn" maxlength="32" placeholder="Room name" aria-label="New room name" enterkeyhint="done">` : `<button class="chip add" id="wAdd">+ Add room</button>`);
+  $('wChips').innerHTML = chips;
+  if (W.adding) { const i = $('wRoomIn'); i.focus(); i.onkeydown = e => { if (e.key === 'Enter') addRoom(i.value); if (e.key === 'Escape') { W.adding = false; paint(true); } }; i.onblur = () => setTimeout(() => W.adding && addRoom(i.value), 0); }
+  if (!W.data) { body.innerHTML = W.err ? `<div class="wait"><div class="xbig">Coverage didn't load</div><div class="sub">${esc(W.err === 'Failed to fetch' ? 'The router is not answering.' : W.err)}</div></div>` : `<div class="wait"><div class="sub">Loading…</div></div>`; return; }
+  // live reading
+  const live = sta && sta.sig, [k, lb] = live ? st(sta.sig) : ['off', ''];
+  const cap = live ? `${W.cur ? `<b>${esc(W.cur)}</b><span class="dt">·</span>` : ''}${si(k, 14).replace('<svg', '<svg style="display:inline-block;vertical-align:-2px;margin-right:4px"')}<b>${lb}</b><span class="dt">·</span>${esc(devName(W.data.mac))} on ${sta.band} GHz${sta.link ? `, ${Math.round(sta.link)} Mbps link` : ''}`
+    : W.data.mac ? `This device isn't on the router's Wi-Fi (wired, or joined to another access point). Measure from a phone on home Wi-Fi.`
+    : `The router can't tell which device this is. Open jiospidown on your phone over home Wi-Fi at <b>192.168.1.1:9080</b>, not through the remote link.`;
+  const m = W.meas, prog = m ? m.n / N : 0;
+  const R = R0.map(r => ({ n: r.n, a: obj(r.r)['5'] && obj(r.r)['5'].sig ? r.r['5'] : null, b: obj(r.r)['2.4'] && obj(r.r)['2.4'].sig ? r.r['2.4'] : null }));
+  const done = R.filter(r => r.a || r.b), good5 = R.filter(r => r.a && r.a.sig >= GOOD).length, n5 = R.filter(r => r.a).length;
+  const devs = new Set(done.flatMap(r => [r.a && r.a.dev, r.b && r.b.dev]).filter(Boolean));
+  const TD = advice(R);
+  const s24 = ssidOf('2.4'), joinTip = `Each band is measured on whichever one the phone is joined to. To measure 2.4 GHz, join ${s24 ? `"${esc(s24)}"` : 'the 2.4 GHz network'} and measure again.`;
+  const howTip = `How strongly the router hears this device. A saved reading is the median of ${N} one-second readings. It moves by about ±5 dB with how you hold the phone, so compare rooms measured with the same phone.`;
+  const bar = (x, c) => `<div class="bar"><b style="width:${x ? pos(x.sig) * 100 : 0}%;background:${c}"></b><i style="left:${pos(GOOD) * 100}%"></i></div>`;
+  const cell = (x, b5) => x ? `<div class="bd"><div class="l1">${si(st(x.sig)[0], 12)}<b>${dbm(x.sig)} dBm</b><span>${st(x.sig)[1]}</span></div>${bar(x, b5 ? 'var(--cat-1)' : 'var(--cat-2)')}<small>${[x.link ? `${x.link} Mbps` : '', x.rt != null ? `${x.rt}% resent` : ''].filter(Boolean).join(' · ') || '&nbsp;'}</small></div>`
+    : `<div class="bd na" tabindex="0" data-tip="${esc(b5 ? 'Join the 5 GHz network and measure this room to fill it in.' : joinTip)}"><div class="l1"><span>Not measured</span></div>${bar(null, '')}<small>&nbsp;</small></div>`;
+  body.innerHTML = `
+  <div class="card2 a-live">
+    <div class="th"><h2>Signal now</h2><span class="note" tabindex="0" data-tip="${esc(howTip)}">as the router hears this device</span></div>
+    <div class="hero"><div class="num ${live ? '' : 'na'}">${live ? `${dbm(sta.sig)}<small>dBm</small>` : '—'}</div><div class="cap">${cap}</div></div>
+    <div class="gauge"><div class="gbar">${ZN.slice(1).map(([a]) => `<i style="left:${pos(a) * 100}%"></i>`).join('')}</div><div class="mk" ${live ? '' : 'hidden'} style="left:${live ? pos(sta.sig) * 100 : 0}%"></div>
+      <div class="ticks">${[-90, -75, -67, -55, -30].map((d, i) => `<i class="${i === 0 ? 't0' : i === 4 ? 't9' : ''}" style="left:${pos(d) * 100}%">${dbm(d)}</i>`).join('')}${ZN.map(([a, b, l]) => `<span class="${live && sta.sig >= a && sta.sig < b ? 'on' : ''}" style="left:${pos(a) * 100}%;width:${(pos(b) - pos(a)) * 100}%">${l}</span>`).join('')}</div></div>
+    <div class="meas end">
+      <button class="btn2" id="wMeas" ${!W.cur || !live || m ? 'disabled' : ''} data-tip="Stand where you usually use the phone and hold still for ${N} seconds.">${m ? `Measuring ${esc(m.room)}…` : W.cur ? `Measure ${esc(W.cur)}` : 'Add a room to measure'}</button>
+      <div class="prog" role="progressbar" aria-label="Measurement progress" aria-valuenow="${m ? m.n : 0}" aria-valuemax="${N}"><b style="width:${prog * 100}%"></b></div>
+      <span class="note">${m ? `${m.n} of ${N} s · hold still` : `Takes ${N} s`}</span>
+    </div>
+  </div>
+  <div class="card2 a-rooms${R0.length ? '' : ' wide'}">
+    <div class="th"><h2>Rooms</h2>${done.length ? `<div class="r legend"><span class="lg"><i style="background:var(--cat-1)"></i>5 GHz, faster</span><span class="lg"><i style="background:var(--cat-2)"></i>2.4 GHz, reaches further</span><span class="lg"><i class="dsh"></i>Good above ${dbm(GOOD)} dBm</span></div>` : ''}</div>
+    ${done.length ? `<div class="xstat"><div class="xbig">${good5} of ${n5}</div><div class="sub">${n5 === 1 ? 'room gets' : 'rooms get'} a good 5 GHz signal</div></div>
+    <div class="pcols rooms end" id="wRooms"></div>`
+    : `<div class="wait"><div class="xbig">${R0.length ? 'Nothing measured yet' : 'No rooms yet'}</div><div class="sub">Add the rooms you use, then walk to each one with your phone and tap Measure. Start next to the router so you have a baseline. Advice shows up after the first room is measured.</div></div>`}
+  </div>
+  ${R0.length ? `<div class="card2 a-read">
+    <div class="th"><h2>Saved readings</h2>${devs.size > 1 ? `<span class="note warn" tabindex="0" data-tip="These readings come from ${devs.size} different devices. Rooms compare fairly only when measured with the same phone.">${si('slow', 12)}measured with ${devs.size} devices</span>` : `<span class="note" tabindex="0" data-tip="${esc(howTip)}">median of ${N} readings each</span>`}</div>
+    <div class="rl2"><div class="rh"><span>Room</span><span><i style="background:var(--cat-1)"></i>5 GHz</span><span><i style="background:var(--cat-2)"></i>2.4 GHz</span><span></span></div>
+    ${R.map(r => `<div class="rr${r.n === W.cur ? ' cur' : ''}"><span class="rn">${esc(r.n)}</span>${cell(r.a, true)}${cell(r.b, false)}<button class="icbtn" data-wdel="${esc(r.n)}" aria-label="Remove ${esc(r.n)}" data-tip="Remove ${esc(r.n)}"><svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg></button></div>`).join('')}</div>
+  </div>` : ''}
+  ${TD.length ? `<div class="card2 a-todo">
+    <div class="th"><h2>What to do</h2></div>
+    <div class="todo">${TD.map(t => `<div class="inset xr">${si(t[0], 18)}<div><b>${esc(t[1])}</b><small>${esc(t[2])}</small></div></div>`).join('')}</div>
+  </div>` : ''}`;
+  if (done.length && I().pcols) I().pcols($('wRooms'), R.map(r => { const best = Math.max(r.a ? r.a.sig : -99, r.b ? r.b.sig : -99), k2 = r.a && r.a.sig >= GOOD ? 'ok' : best >= GOOD ? 'slow' : (r.a || r.b) ? st(best)[0] : 'off';
+    return { pair: [{ v: r.a ? pos(r.a.sig) : null, c: 'var(--cat-1)' }, { v: r.b ? pos(r.b.sig) : null, c: 'var(--cat-2)' }], ico: si(k2, 14), lb: esc(r.n), cur: r.n === W.cur,
+      tip: `<b>${esc(r.n)}</b><br>5 GHz ${r.a ? `${dbm(r.a.sig)} dBm, ${st(r.a.sig)[1]}${r.a.link ? `, ${r.a.link} Mbps` : ''}${r.a.rt != null ? `, ${r.a.rt}% resent` : ''}` : 'not measured'}<br>2.4 GHz ${r.b ? `${dbm(r.b.sig)} dBm, ${st(r.b.sig)[1]}` : 'not measured'}` }; }), { thr: pos(GOOD), thrLb: dbm(GOOD) });
+}
+
+document.addEventListener('click', e => {
+  const t = e.target; if (!t.closest || !t.closest('#v-wifi')) return;
+  const c = t.closest('[data-room]'); if (c && !W.meas) { W.cur = c.dataset.room; return paint(true); }
+  if (t.closest('#wAdd')) { W.adding = true; return paint(true); }
+  if (t.closest('#wMeas')) return measure();
+  const d = t.closest('[data-wdel]'); if (d && !W.meas) return delRoom(d.dataset.wdel);
+});
+const draw = () => { if (!W.meas && Date.now() - W.at > 2500) poll(); paint(false); };
+// keep the live number moving every 2 s while the page is open (app.js only redraws on its own refresh)
+setInterval(() => { if ($('v-wifi') && $('v-wifi').classList.contains('on') && !W.meas && !W.adding && !document.hidden) poll(); }, 2000);
+window.LK_WIFI = { draw };
+})();
+
+</script>
+<script>
+const SI = window.LK_INS.SI, si = window.LK_INS.si, EXTRA = q.has('extras');
+const bandOf = r => r.band === 5 ? '5' : '2.4';
+const UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5M5.5 11 12 4.5l6.5 6.5"/></svg>', DN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M5.5 13l6.5 6.5 6.5-6.5"/></svg>';
+
+/* ---------- channel map: which channels of the band this radio sits on, worked out from channel + width ---------- */
+const CH5 = [[36, 40, 44, 48, 52, 56, 60, 64], [100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144], [149, 153, 157, 161, 165]];
+function occupied(r) {
+  const ch = +r.channel, w = +r.width || 20;
+  if (r.band !== 5) { const half = 2, lo = w >= 40 ? (ch <= 7 ? ch - half : ch - 4 - half) : ch - half, hi = w >= 40 ? (ch <= 7 ? ch + 4 + half : ch + half) : ch + half; return Array.from({ length: 13 }, (_, i) => i + 1).filter(c => c >= lo && c <= hi); }
+  const g = CH5.find(x => x.includes(ch)); if (!g) return [ch];
+  const n = w / 20, i = Math.floor(g.indexOf(ch) / n) * n; return g.slice(i, i + n);
+}
+const freq = r => r.band === 5 ? 5000 + 5 * r.channel : 2407 + 5 * r.channel;
+function spectrum(r) {
+  const on = occupied(r), groups = r.band === 5 ? CH5 : [Array.from({ length: 13 }, (_, i) => i + 1)];
+  const lab = c => r.band === 5 ? [36, 52, 100, 116, 132, 149, 165].includes(c) : true;
+  const NB = EXTRA ? (r.band === 5 ? { 36: 22, 40: 22, 44: 22, 48: 22, 149: 14, 153: 14, 157: 14, 161: 14 } : { 1: 26, 2: 26, 3: 26, 4: 20, 5: 20, 6: 30, 7: 30, 8: 30, 9: 14, 10: 14 }) : {};
+  const cells = groups.map(g => `<div class="g" style="--n:${g.length}">${g.map(c => { const o = on.includes(c), dfs = r.band === 5 && c >= 52 && c <= 144;
+    return `<i class="c${o ? ' on' : NB[c] ? ' nb' : ''}${o && c === on[0] ? ' f' : ''}${o && c === on[on.length - 1] ? ' l' : ''}${c === +r.channel ? ' pri' : ''}" ${!o && NB[c] ? `style="--nh:${NB[c]}px"` : ''} tabindex="0" data-tip="<b>Channel ${c}</b> · ${r.band === 5 ? 5000 + 5 * c : 2407 + 5 * c} MHz<br>${c === +r.channel ? 'Primary channel of this radio' : o ? `In use: part of the ${r.width} MHz channel` : NB[c] ? 'A neighbour network (sample, needs new data)' : 'Not used by this radio'}${dfs ? '<br>Shared with weather radar (DFS)' : ''}"></i>`; }).join('')}</div>`).join('');
+  const labs = groups.map(g => `<div class="g" style="--n:${g.length}">${g.map(c => `<span class="${c === +r.channel ? 'pri' : ''}">${c === +r.channel || (lab(c) && !(r.band === 5 && Math.abs(c - r.channel) <= 4))  ? c : ''}</span>`).join('')}</div>`).join('');
+  return `<div class="spec" role="img" aria-label="Channels ${on[0]} to ${on[on.length - 1]} in use, primary channel ${r.channel}">${cells}</div><div class="specl" aria-hidden="true">${labs}</div>`;
+}
+
+/* ---------- band cards ---------- */
+const TH = [0, 5, 10, 15, 20, 25, 35], LB = ['0%', '5%', '10%', '15%', '20%', '25%', '35%+'];
+function drawBands() {
+  const devs = D.devices;
+  if (!D.radios.length) { put('rBands', `<div class="card2" style="grid-column:1 / 3"><div class="wait"><div class="xbig">No radios reported</div><div class="sub">The router did not list any Wi-Fi radios.</div></div></div>`); return; }
+  put('rBands', D.radios.map(r => { const b = bandOf(r), ds = devs.filter(d => d.band === b), ws = ds.filter(d => d.sig), avg = ws.length ? Math.round(ws.reduce((s, d) => s + d.sig, 0) / ws.length) : null;
+    const dn = ds.reduce((s, d) => s + d.down, 0), up = ds.reduce((s, d) => s + d.up, 0), on = occupied(r), opts = b === '5' ? [20, 40, 80, 160] : [20, 40];
+    const far = ds.filter(d => d.sig <= -70).length, bad = ds.filter(d => (d.retry || 0) >= 10).sort((x, y) => y.retry - x.retry);
+    const ret = LB.map(l => `<span class="h">${l}</span>`).join('') + TH.map((t, i) => { const a = ds.filter(d => (d.retry || 0) >= t && (i === 6 || (d.retry || 0) < TH[i + 1])), cls = i >= 5 ? ' d' : i >= 2 ? ' s' : '', show = a.slice(0, a.length > 8 ? 7 : 8);
+      return `<span class="c${a.length ? ' on' : ''}${cls}" role="img" aria-label="${LB[i]} retries: ${plural(a.length, 'device')}">${show.map(d => `<i tabindex="0" data-tip="<b>${esc(d.label)}</b><br>${(d.retry || 0).toFixed(1)}% of packets resent"></i>`).join('')}${a.length > show.length ? `<span style="font-size:8px">+${a.length - show.length}</span>` : ''}</span>`; }).join('');
+    return `<div class="card2 bandc${b === '5' ? '' : ' b24'}" data-band="${b}" aria-label="${b} GHz radio">
+      <div class="th"><span class="bsq" aria-hidden="true">${svgI('radio', 16)}</span><h2>${b} GHz</h2><span class="note sen">${esc(r.ssid)}</span>
+        <div class="r"><span class="wsel" role="img" aria-label="Channel width ${r.width} MHz" tabindex="0" data-tip="Channel width in use: ${r.width} MHz. Wider is faster up close; narrower reaches further and dodges neighbours.">${opts.map(v => `<span class="${v === +r.width ? 'on' : ''}">${v}</span>`).join('')}<span style="padding-left:2px">MHz</span></span></div></div>
+      <div class="st6">
+        <div tabindex="0" data-tip="Primary channel ${r.channel}, centred on ${freq(r)} MHz"><span class="k">Channel</span><span class="v">${esc(r.channel)}</span></div>
+        <div><span class="k">Width</span><span class="v">${esc(r.width)}<small>MHz</small></span></div>
+        <div tabindex="0" data-tip="Transmit power the radio is set to${r.txpower != null ? `: ${r.txpower} dBm, about ${Math.round(Math.pow(10, r.txpower / 10))} mW` : ''}"><span class="k">Power</span><span class="v">${r.txpower != null ? `${esc(r.txpower)}<small>dBm</small>` : '—'}</span></div>
+        <div><span class="k">Devices</span><span class="v">${ds.length}</span></div>
+        <div tabindex="0" data-tip="${avg == null ? 'No device is connected on this band' : `Average of ${plural(ws.length, 'device')}: ${sigSt(avg)[1]}${far ? `. ${far} ${far > 1 ? 'are' : 'is'} far from the router (−70 dBm or weaker)` : ''}`}"><span class="k">Avg signal</span><span class="v">${avg == null ? '—' : `${dbm(avg)}<small>dBm</small>${SI[sigSt(avg)[0]]}<span class="sr">${sigSt(avg)[1]}</span>`}</span></div>
+        <div tabindex="0" data-tip="↓ ${mbps(dn)} Mbps to devices, ↑ ${mbps(up)} Mbps from them"><span class="k">Traffic now</span><span class="v">${mbps(dn + up)}<small>Mbps</small></span></div>
+      </div>
+      <div class="sec"><div class="k"><span>Channel map</span><span class="legend"><span class="lg"><i class="sq2" style="background:color-mix(in srgb, var(--bc) 32%, var(--tile))"></i>In use, ${on[0]}–${on[on.length - 1]}</span><span class="lg"><i class="sq2" style="background:var(--bc)"></i>Primary</span></span></div>
+        ${spectrum(r)}
+        ${EXTRA ? `<div class="xtra"><em>Needs new data</em><span>Channel busy</span><div class="bar"><b style="width:${b === '5' ? 18 : 61}%"></b></div><b>${b === '5' ? 18 : 61}%</b><span>${b === '5' ? '2 neighbours overlap' : '3 neighbours overlap'}</span></div>` : ''}</div>
+      <div class="sec grow"><div class="k"><span>Signal by device</span><span class="legend">${far ? `<span class="lg"><i class="weak"></i>${far} far from the router</span>` : ds.length ? `<span class="lg">${SI.ok}all in range</span>` : ''}</span></div>
+        <div class="swarm" id="sw${b === '5' ? 5 : 2}"><div class="far"><span>Far, below −70</span></div><div class="ax"></div></div>
+        <div class="sticks" id="st${b === '5' ? 5 : 2}" aria-hidden="true"></div></div>
+      <div class="sec"><div class="k"><span>Retries by device</span><span class="note" tabindex="0" data-tip="Share of packets the radio had to send again. One dot per device. High retries with a good signal point to interference, not distance.">${!ds.length ? 'nothing connected' : bad.length ? `${esc(bad[0].label)} resends ${Math.round(bad[0].retry)}%` : 'all under 10%'}</span></div>
+        <div class="rgrid">${ret}</div></div>
+    </div>`; }).join(''));
+  drawSwarms();
+}
+function drawSwarms() {
+  // one marker per device on a dBm axis; markers that would collide stack upwards. Both cards get the taller card's height.
+  const plans = D.radios.map(r => { const b = bandOf(r), tr = $('sw' + (b === '5' ? 5 : 2)); if (!tr) return null; const TW = tr.clientWidth; if (!TW) return null;
+    const dia = innerWidth <= 760 ? 24 : 28, PAD = dia / 2 + 2, GAP = dia + 4, px = s => PAD + pos(s) * (TW - 2 * PAD), end = [];
+    const pts = D.devices.filter(d => d.band === b && d.sig).sort((x, y) => x.sig - y.sig || x.mac.localeCompare(y.mac)).map(d => { const x = px(d.sig); let l = 0; while (end[l] != null && x - end[l] < GAP) l++; end[l] = x; return { d, x, l }; });
+    return { b, tr, TW, GAP, px, pts, lanes: Math.max(1, end.length) }; }).filter(Boolean);
+  const stack = innerWidth > 760, lanesAll = Math.max(1, ...plans.map(p => p.lanes));
+  plans.forEach(({ b, tr, TW, GAP, px, pts, lanes }) => {
+    const ph = `${TW}|${lanesAll}|` + pts.map(({ d, x, l }) => `<button class="pt${d.sig <= -70 ? ' weak' : ''}${d.me ? ' me' : ''}" style="left:${x.toFixed(1)}px;bottom:${8 + l * GAP}px" data-dev="${d.mac}" data-tip="<b>${esc(d.label)}</b>${d.me ? ' (you)' : ''}<br>${d.sig} dBm, ${sigSt(d.sig)[1].toLowerCase()}${d.sig <= -70 ? '<br>Far from the router' : ''}" aria-label="${esc(d.label)}, ${d.sig} dBm${d.sig <= -70 ? ', far from the router' : ''}">${devIcon(d, 14)}</button>`).join('');
+    if (tr.__h === ph) return; tr.__h = ph; tr.querySelectorAll('.pt').forEach(x => x.remove()); tr.insertAdjacentHTML('beforeend', ph.slice(ph.lastIndexOf('|') + 1));
+    tr.style.minHeight = ((stack ? lanesAll : lanes) * GAP + 28) + 'px'; tr.querySelector('.far').style.width = px(-70) + 'px';
+    $('st' + (b === '5' ? 5 : 2)).innerHTML = [-90, -80, -70, -60, -50, -40, -30].map(s => `<span class="${s === -70 ? 'cur' : ''}" style="left:${px(s)}px">${s === -90 ? 'Weaker' : s === -30 ? 'Stronger' : String(s).replace('-', '−')}</span>`).join(''); });
+}
+
+/* ---------- coverage entry: the saved room readings, the same numbers and rule as the coverage page ---------- */
+function drawCov() {
+  const el = $('rCov'); if (!el) return;
+  const R = WIFI.rooms.map(r => ({ n: r.n, a: r.r['5'] && r.r['5'].sig ? r.r['5'] : null, b: r.r['2.4'] && r.r['2.4'].sig ? r.r['2.4'] : null }));
+  const done = R.filter(r => r.a || r.b), n5 = R.filter(r => r.a).length, good5 = R.filter(r => r.a && r.a.sig >= GOOD).length, todo = R.length - done.length;
+  const worst = done.filter(r => !(r.a && r.a.sig >= GOOD)).sort((x, y) => Math.max(x.a ? x.a.sig : -99, x.b ? x.b.sig : -99) - Math.max(y.a ? y.a.sig : -99, y.b ? y.b.sig : -99))[0];
+  const key = JSON.stringify(R) + el.clientWidth + el.clientHeight;
+  if (el.__k === key) return; el.__k = key;
+  el.innerHTML = `<div class="th"><h2>Coverage by room</h2>${done.length ? `<span class="note" tabindex="0" data-tip="Blue is 5 GHz (faster), orange is 2.4 GHz (reaches further). The dashed line is ${dbm(GOOD)} dBm: above it is good for video calls.">${plural(done.length, 'room')} measured${todo ? `, ${todo} to go` : ''}</span>` : ''}</div>
+    ${done.length ? `<div class="xstat"><div class="xbig">${good5} of ${n5}</div><div class="sub">${n5 === 1 ? 'room gets' : 'rooms get'} a good 5 GHz signal</div></div>
+      <div class="pcols rooms fill" id="rRooms"></div>
+      ${worst ? `<div class="inset xr">${si(worst.a && worst.a.sig < -75 && !(worst.b && worst.b.sig >= GOOD) ? 'drop' : 'slow', 18)}<div><b>${esc(worst.n)}</b><small>${worst.a ? `5 GHz is weak here, ${dbm(worst.a.sig)} dBm` : `Only measured on 2.4 GHz, ${dbm(worst.b.sig)} dBm`}${worst.b && worst.b.sig >= GOOD ? `. 2.4 GHz is steadier at ${dbm(worst.b.sig)} dBm.` : '.'}</small></div></div>` : ''}`
+    : `<div class="wait" style="flex:1; align-content:center"><div class="xbig">${R.length ? 'Nothing measured yet' : 'No rooms yet'}</div><div class="sub">Walk to each room with your phone and the router records how strongly it hears it. You get a bar per room and advice for the weak ones.</div></div>`}
+    <button class="btn2 end" data-go="wifi">Measure coverage by room</button>`;
+  if (done.length) window.LK_INS.pcols($('rRooms'), R.map(r => { const best = Math.max(r.a ? r.a.sig : -99, r.b ? r.b.sig : -99), k2 = r.a && r.a.sig >= GOOD ? 'ok' : best >= GOOD ? 'slow' : (r.a || r.b) ? sigSt(best)[0] : 'off';
+    return { pair: [{ v: r.a ? pos(r.a.sig) : null, c: 'var(--cat-1)' }, { v: r.b ? pos(r.b.sig) : null, c: 'var(--cat-2)' }], ico: si(k2, 14), lb: esc(r.n),
+      tip: `<b>${esc(r.n)}</b><br>5 GHz ${r.a ? `${dbm(r.a.sig)} dBm, ${sigSt(r.a.sig)[1]}${r.a.link ? `, ${r.a.link} Mbps` : ''}${r.a.rt != null ? `, ${r.a.rt}% resent` : ''}` : 'not measured'}<br>2.4 GHz ${r.b ? `${dbm(r.b.sig)} dBm, ${sigSt(r.b.sig)[1]}` : 'not measured'}` }; }), { thr: pos(GOOD), thrLb: dbm(GOOD) });
+}
+
+/* ---------- every Wi-Fi device, grouped by band ---------- */
+function drawDevs() {
+  const all = D.devices, cnt = b => all.filter(d => d.band === b).length;
+  put('rChips', [['all', 'All', all.length], ...D.radios.map(r => [bandOf(r), bandOf(r) + ' GHz', cnt(bandOf(r))])].map(([k, l, n]) => `<button class="chip${S.band === k ? ' on' : ''}" data-band="${k}" aria-pressed="${S.band === k}">${l} <span style="opacity:.6; font-weight:400">${n}</span></button>`).join(''));
+  const list = all.filter(d => S.band === 'all' || d.band === S.band).sort((a, b) => (a.band === b.band ? 0 : a.band === '5' ? -1 : 1) || (b.down + b.up) - (a.down + a.up) || b.sig - a.sig);
+  const rate = v => v < 8e4 ? `<span class="idle">${v > 0 ? '<0.1' : '0'}</span>` : mbps(v);
+  put('rDevs', `<div class="hd"><span>Device</span><span>Band</span><span>Signal</span><span>Link speed</span><span>Retries</span><span class="rt">Traffic now, Mbps</span></div>` + (list.map(d => { const [k, w] = sigSt(d.sig), rt = d.retry || 0, rk = rt >= 25 ? 'drop' : rt >= 10 ? 'slow' : 'ok';
+    const tag = `<span class="btag${d.band === '5' ? '' : ' b24'}"><i></i>${d.band} GHz</span>`;
+    return `<button class="dr" data-dev="${d.mac}" aria-label="${esc(d.label)}, ${d.band} GHz, ${d.sig} dBm, ${w}">
+      <span class="nm"><span class="ic">${devIcon(d, 16)}</span><span class="nmt"><b>${esc(d.label)}</b>${d.me ? '<i class="you" style="font-style:normal">You</i>' : ''}${tag}</span></span>
+      ${tag}
+      <span class="sg"><span class="bar"><b style="width:${pos(d.sig) * 100}%;background:var(--${k})"></b></span><span class="n">${dbm(d.sig)} <span class="u">dBm</span></span><span class="w">${SI[k].replace('class="si"', 'class="si" style="width:12px;height:12px"')}${w}</span></span>
+      <span class="lk" data-tip="The rate the router is sending to this device at">${d.link_tx ? `${Math.round(d.link_tx)} <span class="u">Mbps</span>` : '—'}</span>
+      <span class="rtc"><span class="bar"><b style="width:${Math.min(100, rt / 35 * 100)}%;background:var(--${rk});${rt ? '' : 'min-width:0'}"></b></span><span class="n${rt ? '' : ' idle'}">${rt ? rt.toFixed(1) + '%' : '0%'}</span></span>
+      <span class="rt"><span class="dn">${DN}${rate(d.down)}</span><span class="up">${UP}${rate(d.up)}</span></span>
+      <span class="ex">${d.link_tx ? `${Math.round(d.link_tx)} Mbps link` : ''} · ${rt ? rt.toFixed(1) + '% resent' : 'no retries'}</span></button>`; }).join('') || `<span class="note" style="padding:var(--s3) 0">Nothing is connected on ${S.band === 'all' ? 'Wi-Fi' : S.band + ' GHz'}.</span>`));
+}
+
+/* ---------- views ---------- */
+function go(v) { S.view = v; $('v-radios').classList.toggle('on', v === 'radios'); $('v-wifi').classList.toggle('on', v === 'wifi'); $('main').scrollTop = 0; scrollTo(0, 0);
+  document.title = v === 'wifi' ? 'jiospidown Wi-Fi coverage v2, mockup' : 'jiospidown Radios v2, mockup';
+  if (v === 'wifi') window.LK_WIFI.draw(); else paint(); }
+function paint() { if (S.view !== 'radios') return; drawBands(); drawCov(); drawDevs(); }
+document.addEventListener('click', e => {
+  const t = e.target; if (!t.closest) return;
+  const g = t.closest('[data-go]'); if (g) return go(g.dataset.go);
+  const rb = t.closest('.rail [data-view]'); if (rb) return go('radios');
+  const c = t.closest('#rChips .chip'); if (c) { S.band = c.dataset.band; return drawDevs(); }
+  const d = t.closest('#v-radios [data-dev]'); if (d) return toast(`Opens ${D.byMac[d.dataset.dev].label} in Devices`);
+});
+$('theme').addEventListener('click', () => { root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark'; });
+$('redact').addEventListener('click', e => { e.currentTarget.setAttribute('aria-pressed', root.classList.toggle('redact')); });
+go(S.view);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { $('rCov').__k = ''; paint(); });
+new ResizeObserver(() => { if (S.view === 'radios') { drawSwarms(); drawCov(); } }).observe($('v-radios').querySelector('.col'));
+// app.js redraws the open page on its 2 s refresh
+setInterval(() => { if (S.view === 'wifi') window.LK_WIFI.draw(); else if (!SHOT && !document.hidden) { const d0 = D.devices[0]; d0.down = Math.max(12e6, Math.min(34e6, d0.down + (rnd() - .5) * 6e6)); drawBands(); drawDevs(); } }, 2000);
+// ?meas=N: start a measurement and stop the clock after N readings
+if (q.has('meas')) setTimeout(() => { calls = 0; hang = Math.max(1, +q.get('meas') || 4); const b = $('wMeas'); if (b) b.click(); }, 600);
+if (q.has('add')) setTimeout(() => { const b = $('wAdd'); if (b) b.click(); }, 600);
+</script>
+</body>
+</html>

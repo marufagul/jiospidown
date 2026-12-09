@@ -1,0 +1,31 @@
+{
+	"device": {
+		"br-lan": {
+			"leases": [
+				{
+					"duid": "0003000102005e100002",
+					"iaid": 1,
+					"hostname": "",
+					"accept-reconf": false,
+					"assigned": 3229,
+					"flags": [
+						
+					],
+					"ipv6-addr": [
+						{
+							"address": "2001:db8:aa::c9d",
+							"preferred-lifetime": 55,
+							"valid-lifetime": 55
+						},
+						{
+							"address": "fdb7:806c:c72e::c9d",
+							"preferred-lifetime": 55,
+							"valid-lifetime": 55
+						}
+					],
+					"valid": 55
+				}
+			]
+		}
+	}
+}

@@ -1,0 +1,69 @@
+== which
+uci: /sbin/uci
+ubus: /bin/ubus
+ucode: /usr/bin/ucode
+nft: /usr/sbin/nft
+iptables: -
+ip6tables: -
+conntrack: -
+tcpdump: -
+iw: /usr/sbin/iw
+iwinfo: -
+uhttpd: /usr/sbin/uhttpd
+tcpsvd: -
+lua: /usr/bin/lua
+uclient-fetch: /bin/uclient-fetch
+curl: /usr/bin/curl
+wget: /usr/bin/wget
+openssl: -
+== /etc/config
+drwxr-xr-x    1 root     root            68 Oct 17 21:45 .
+drwxr-xr-x    1 root     root             6 Dec  7 10:25 ..
+-rw-------    1 root     root          1183 Oct 17 21:45 dhcp
+-rw-------    1 root     root           286 Oct 17 21:45 dropbear
+-rw-r--r--    1 root     root          4064 Oct 17 21:45 firewall
+-rw-r--r--    1 root     root           687 Oct 17 21:45 luci
+-rw-------    1 root     root           167 Oct 17 21:45 rpcd
+-rw-------    1 root     root          4546 Oct 17 21:45 uhttpd
+== iw dev
+nl80211 not found.
+== ubus list
+file
+iwinfo
+luci
+luci-rpc
+network.rrdns
+rc
+rpc-sys
+session
+uci
+== lua modules
+nixio	true
+luci.jsonc	true
+ubus	false
+uci	false
+iwinfo	false
+== mounts
+overlay / overlay rw,relatime,lowerdir=/var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/476/fs:/var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/438/fs:/var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/430/fs,upperdir=/var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/477/fs,workdir=/var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/477/work 0 0
+proc /proc proc rw,nosuid,nodev,noexec,relatime 0 0
+tmpfs /dev tmpfs rw,nosuid,size=65536k,mode=755 0 0
+devpts /dev/pts devpts rw,nosuid,noexec,relatime,gid=5,mode=620,ptmxmode=666 0 0
+sysfs /sys sysfs ro,nosuid,nodev,noexec,relatime 0 0
+cgroup /sys/fs/cgroup cgroup2 ro,nosuid,nodev,noexec,relatime,nsdelegate 0 0
+mqueue /dev/mqueue mqueue rw,nosuid,nodev,noexec,relatime 0 0
+shm /dev/shm tmpfs rw,nosuid,nodev,noexec,relatime,size=4098048k 0 0
+mac /src virtiofs rw,relatime 0 0
+/dev/vdb1 /etc/resolv.conf btrfs rw,noatime,nodatasum,nodatacow,ssd,discard,space_cache=v2,subvolid=256,subvol=/docker 0 0
+/dev/vdb1 /etc/hostname btrfs rw,noatime,nodatasum,nodatacow,ssd,discard,space_cache=v2,subvolid=256,subvol=/docker 0 0
+/dev/vdb1 /etc/hosts btrfs rw,noatime,nodatasum,nodatacow,ssd,discard,space_cache=v2,subvolid=256,subvol=/docker 0 0
+proc /proc/bus proc ro,nosuid,nodev,noexec,relatime 0 0
+proc /proc/fs proc ro,nosuid,nodev,noexec,relatime 0 0
+proc /proc/irq proc ro,nosuid,nodev,noexec,relatime 0 0
+proc /proc/sys proc ro,nosuid,nodev,noexec,relatime 0 0
+proc /proc/sysrq-trigger proc ro,nosuid,nodev,noexec,relatime 0 0
+tmpfs /proc/asound tmpfs ro,relatime 0 0
+tmpfs /proc/interrupts tmpfs rw,nosuid,size=65536k,mode=755 0 0
+tmpfs /proc/keys tmpfs rw,nosuid,size=65536k,mode=755 0 0
+tmpfs /proc/timer_list tmpfs rw,nosuid,size=65536k,mode=755 0 0
+tmpfs /sys/firmware tmpfs ro,relatime 0 0
+== flow offload

@@ -1,0 +1,4 @@
+#!/bin/sh
+# sandbox: uci on $FAKE_ROOT/etc/config
+mkdir -p "$FAKE_ROOT/tmp/.uci" "$FAKE_ROOT/etc/config"
+exec /sbin/uci -c "$FAKE_ROOT/etc/config" -t "$FAKE_ROOT/tmp/.uci" "$@"

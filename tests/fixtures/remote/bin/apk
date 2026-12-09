@@ -1,0 +1,32 @@
+#!/bin/sh
+# fake apk (OpenWrt 25.12): answers for tailscale, cloudflared and kmod-tun from recorded output
+# (../pm/apk-query.txt); anything else goes to the real apk (apk.real) when there is one.
+HERE=$(dirname "$(readlink -f "$0")"); . "$HERE/fakepkg.sh"
+PM="$HERE/../pm"; [ -d "$PM" ] || PM=/usr/share/jiospidown-fakes/pm
+real() { for r in /usr/bin/apk.real /sbin/apk.real; do [ -x "$r" ] && exec "$r" "$@"; done; echo "fake apk: nothing to do for: $*" >&2; exit 1; }
+want=""; skip=0
+for a in "$@"; do
+  [ $skip = 1 ] && { skip=0; continue; }
+  case "$a" in --fields) skip=1 ;; -*|add|del|query) ;; *) want="$want $a" ;; esac
+done
+mine=1; for p in $want; do ours "$p" || mine=0; done; [ -n "$want" ] || mine=0
+[ $mine = 1 ] || real "$@"
+block() { awk -v n="$1" 'BEGIN{RS=""} $0 ~ "Name: " n "\n" {print; print ""}' "$PM/apk-query.txt"; }
+case "$1" in
+add)
+  if [ "$2" = --simulate ]; then
+    p=$3; installed "$p" && { echo "OK: 39.9 MiB in 145 packages"; exit 0; }
+    [ "$(mode)" = offline ] && echo "WARNING: fetching https://downloads.openwrt.org/releases/25.12.6/packages/aarch64_generic/packages/packages.adb: DNS lookup error"
+    infeed "$p" || { printf 'ERROR: unable to select packages:\n  %s (no such package):\n    required by: world[%s]\n' "$p" "$p"; exit 1; }
+    if [ "$p" = tailscale ] && ! installed kmod-tun; then echo "(1/2) Installing kmod-tun (6.12.112-r1)"; echo "(2/2) Installing tailscale (1.104.6-r1)"
+    else echo "(1/1) Installing $p ($(block "$p" | sed -n 's/^Version: //p'))"; fi
+    echo "OK: 39.9 MiB in 145 packages"; exit 0
+  fi
+  p=$2; infeed "$p" || { printf 'ERROR: unable to select packages:\n  %s (no such package):\n' "$p"; exit 1; }
+  echo "(1/1) Installing $p"; do_install "$p"; echo "OK"; exit 0 ;;
+del) for p in $want; do do_remove "$p"; done; echo "OK"; exit 0 ;;
+query)
+  if echo " $* " | grep -q -- " --installed "; then for p in $want; do installed "$p" && echo "Name: $p"; done; exit 0; fi
+  for p in $want; do infeed "$p" && block "$p"; done; exit 0 ;;
+esac
+real "$@"

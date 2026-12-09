@@ -1,0 +1,6 @@
+#!/bin/sh
+# sandbox: the LAN address for --advertise-routes
+case "$*" in
+"-4 -o addr show dev br-lan") echo "6: br-lan    inet 192.168.1.1/24 brd 192.168.1.255 scope global br-lan\\       valid_lft forever preferred_lft forever" ;;
+*) exec /sbin/ip "$@" ;;
+esac

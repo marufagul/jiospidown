@@ -1,0 +1,30 @@
+# Optional public demo (demo/): run by hand via Actions -> Demo -> Run workflow
+# after configuring DEMO_CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, and your domain in demo/wrangler.jsonc.
+name: Demo
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: demo
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: astral-sh/setup-uv@v6
+      - name: Deploy demo Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.DEMO_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: sh demo/build.sh

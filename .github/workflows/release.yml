@@ -1,0 +1,212 @@
+# Release by hand: Actions → Release → Run workflow (on main).
+#
+# Version (dev/next-version.sh): packaging/VERSION when its tag is free (bump it yourself for a
+# minor or major release), otherwise the next patch version, committed back to main as
+# "Release X.Y.Z [skip ci]" with a CHANGELOG section from what was merged since the last release.
+#
+# Jobs run side by side where they can, each on the kind of runner its images are built for (the
+# OpenWrt test images are arm64, the SDK images x86_64), so nothing runs under emulation:
+#   tests     dev/test.sh, one job per OpenWrt test image
+#   packages  dev/build-packages.sh
+#   smoke     once the packages are built, one job per OpenWrt version and suite:
+#             "packages" (dev/smoke-packages.sh --tarball) and "installer" (smoke-get.sh)
+#   release   all of them passed: dev/release.sh --artifacts, then push, tag and publish as
+#             Latest, on the dist branch and on raw.githubusercontent.com/marufagul/jiospidown/dist (dev/publish-r2.sh)
+# Nothing is pushed, tagged or published unless all of it passes.
+name: Release
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  tests:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["jiospidown-test:25.12.6", "jiospidown-test:24.10.4"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: dev/test.sh in ${{ matrix.image }}
+        env:
+          JIOSPIDOWN_IMAGES: ${{ matrix.image }}
+        run: sh dev/test.sh
+
+  packages:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - name: Build the packages for the next version
+        run: |
+          V=$(sh dev/next-version.sh)
+          echo "jiospidown $V"
+          sh dev/build-packages.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: |
+            dist/packages/*/*.apk
+            dist/packages/*/*.ipk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: package-build-logs
+          path: dist/packages/*/build.log
+          if-no-files-found: ignore
+
+  # The smoke tests of the built packages and bundles, each suite on its own runner. The version
+  # is picked and committed here as in the release job (never pushed from here), so the bundles
+  # and the release folder are the ones the release job builds from the same commit.
+  smoke:
+    needs: packages
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        openwrt: ["25.12", "24.10"]
+        suite: [packages, installer]
+        include:
+          - openwrt: "25.12"
+            image: "jiospidown-test:25.12.6"
+          - openwrt: "24.10"
+            image: "jiospidown-test:24.10.4"
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - name: Pick the version
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          echo "jiospidown $(sh dev/next-version.sh --commit)"
+      - name: The data map's location table from the last release
+        run: |
+          gh release download --pattern 'geo.bin*' --dir "$RUNNER_TEMP/geo"
+          (cd "$RUNNER_TEMP/geo" && sha256sum -c geo.bin.sha256)
+          cp "$RUNNER_TEMP/geo/geo.bin" router/geo.bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: dist/packages
+      - name: Package, remote access and bundle smoke tests (dev/smoke-packages.sh --tarball)
+        if: matrix.suite == 'packages'
+        run: sh dev/smoke-packages.sh --tarball ${{ matrix.openwrt }}
+      - name: The one-command installer (dev/openwrt-test/smoke-get.sh)
+        if: matrix.suite == 'installer'
+        run: |
+          sh dev/release.sh --artifacts
+          V=$(cat packaging/VERSION)
+          img=${{ matrix.image }}
+          docker image inspect "$img" >/dev/null 2>&1 || JIOSPIDOWN_IMAGES=$img sh dev/test.sh nothing-matches >/dev/null 2>&1 || true
+          plat=; case $img in *24.10*) plat="--platform linux/aarch64_generic" ;; esac
+          log=dist/release-get-${img#*:}.log
+          if docker run --rm --init $plat -v "$PWD":/src:ro "$img" sh /src/dev/openwrt-test/smoke-get.sh "/src/dist/release/$V" > "$log" 2>&1
+          then tail -n 1 "$log"; else grep FAIL "$log" || tail -n 40 "$log"; exit 1; fi
+      - name: Logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-logs-${{ matrix.openwrt }}-${{ matrix.suite }}
+          path: |
+            dist/release-get-*.log
+            dist/packages/*/*.log
+          if-no-files-found: ignore
+
+  release:
+    needs: [tests, smoke]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Pick the version
+        id: ver
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          V=$(sh dev/next-version.sh --commit)
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "jiospidown $V"
+
+      - name: The data map's location table from the last release
+        run: |
+          # outside router/: packaging_test rejects files there that packaging/manifest does not list
+          gh release download --pattern 'geo.bin*' --dir "$RUNNER_TEMP/geo"
+          (cd "$RUNNER_TEMP/geo" && sha256sum -c geo.bin.sha256)
+          cp "$RUNNER_TEMP/geo/geo.bin" router/geo.bin
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: dist/packages
+
+      - name: Checks and artifacts (dev/release.sh --artifacts)
+        run: sh dev/release.sh --artifacts
+
+      - name: Push, tag and publish
+        run: |
+          V=${{ steps.ver.outputs.version }}
+          OUT=dist/release/$V
+          git push origin HEAD:main
+          git tag -a "v$V" -m "jiospidown $V"
+          git push origin "v$V"
+          gh release create "v$V" --title "jiospidown $V" --notes-file "$OUT/NOTES.md" --latest \
+            "$OUT"/*.apk "$OUT"/*.ipk "$OUT"/*.tgz "$OUT"/install.sh "$OUT"/geo.bin "$OUT"/geo.bin.sha256 "$OUT"/SHA256SUMS
+
+      # The same files on the "dist" branch, one commit that replaces the last, for
+      # raw.githubusercontent.com: install.sh and `jiospidown geo update` download from there (no API
+      # limit, and no redirect with a header line too long for OpenWrt's wget).
+      - name: Publish the files on the dist branch
+        run: |
+          V=${{ steps.ver.outputs.version }}
+          git worktree add --orphan -b dist-new "$RUNNER_TEMP/dist"
+          cp dist/release/$V/*.apk dist/release/$V/*.ipk dist/release/$V/*.tgz dist/release/$V/install.sh \
+             dist/release/$V/geo.bin dist/release/$V/geo.bin.sha256 dist/release/$V/SHA256SUMS "$RUNNER_TEMP/dist/"
+          echo "$V" > "$RUNNER_TEMP/dist/VERSION"
+          printf '# jiospidown %s\n\nThe latest release'"'"'s files, for install.sh and `jiospidown geo update`. Made by the Release workflow; every release replaces this branch.\n' "$V" > "$RUNNER_TEMP/dist/README.md"
+          cd "$RUNNER_TEMP/dist"
+          git add -A
+          git commit -qm "jiospidown $V"
+          git push --force origin HEAD:dist
+
+      # The same files on https://raw.githubusercontent.com/marufagul/jiospidown/dist (a Cloudflare R2 bucket), which keeps every
+      # release (/vX.Y.Z/<file>): install.sh downloads from there first, and from the dist branch
+      # when it cannot be reached. /latest/VERSION is written last and switches installs over.
+      # Secrets: CLOUDFLARE_API_TOKEN (R2 write on the jiospidown-dist bucket), CLOUDFLARE_ACCOUNT_ID.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Publish the files on raw.githubusercontent.com/marufagul/jiospidown/dist
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npm install --global cf@0.15.0
+          sh dev/publish-r2.sh dist/release/${{ steps.ver.outputs.version }} ${{ steps.ver.outputs.version }} --latest

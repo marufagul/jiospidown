@@ -1,0 +1,11 @@
+br-lan    Link encap:Ethernet  HWaddr 02:00:5e:10:00:05  
+          inet addr:192.168.1.1  Bcast:192.168.1.255  Mask:255.255.255.0
+          inet6 addr: 2001:db8:aa::1/60 Scope:Global
+          inet6 addr: fe80::5eff:fe10:2/64 Scope:Link
+          inet6 addr: fdb7:806c:c72e::1/60 Scope:Global
+          UP BROADCAST RUNNING MULTICAST  MTU:1500  Metric:1
+          RX packets:29 errors:0 dropped:0 overruns:0 frame:0
+          TX packets:62 errors:0 dropped:0 overruns:0 carrier:0
+          collisions:0 txqueuelen:1000 
+          RX bytes:3596 (3.5 KiB)  TX bytes:7163 (6.9 KiB)
+

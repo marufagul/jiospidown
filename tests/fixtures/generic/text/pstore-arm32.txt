@@ -1,0 +1,5 @@
+Oops#1 Part1
+<1>[  123.4] Unable to handle kernel NULL pointer dereference at virtual address 00000004
+<0>[  123.5] Internal error: Oops: 17 [#1] SMP ARM
+<4>[  123.6] PC is at ath10k_htt_rx_proc_rx_ind_hl+0x20/0x1f0 [ath10k_core]
+<4>[  123.7] LR is at ath10k_htt_t2h_msg_handler+0x3c/0x9a0 [ath10k_core]

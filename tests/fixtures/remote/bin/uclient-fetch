@@ -1,0 +1,12 @@
+#!/bin/sh
+# fake uclient-fetch: the static cloudflared download (github.com/cloudflare/cloudflared) writes
+# $FAKE_ROOT/var/fake/static-cloudflared (whatever the test put there); everything else goes to
+# the real uclient-fetch.
+F="$FAKE_ROOT/var/fake"; url=""; out=""; prev=""
+for a in "$@"; do case "$prev" in -O) out=$a ;; esac; case "$a" in http*://*) url=$a ;; esac; prev=$a; done
+case "$url" in https://github.com/cloudflare/cloudflared/releases/*)
+  echo "$url" >> "$F/download.log"
+  [ -f "$F/static-cloudflared" ] || { echo "HTTP error 404" >&2; exit 8; }
+  cp "$F/static-cloudflared" "$out"; exit 0 ;;
+esac
+exec /bin/uclient-fetch "$@"

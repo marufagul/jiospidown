@@ -1,0 +1,48 @@
+#!/bin/sh
+# jiospidown installer for OpenWrt-based firmware where packages cannot be installed (idempotent).
+# The directory the bundle was unpacked into is jiospidown's home; it needs to survive reboots,
+# and /etc/rc.local must run at boot. Undo everything with uninstall.sh next to this.
+set -e
+B=@@BASE@@
+R=@@RUN@@
+# up HOST PORT: does the web server answer there? (through nixio: not every firmware has nc)
+up() { LK_H=$1 LK_P=$2 lua -e 'local s = require("nixio").connect(os.getenv("LK_H"), os.getenv("LK_P")); if s then s:close() else os.exit(1) end' >/dev/null 2>&1; }
+# wait_up HOST PORT: the same, for up to 10 s after a start
+wait_up() { i=0; while [ $i -lt 10 ]; do if up "$1" "$2"; then return 0; fi; sleep 1; i=$((i + 1)); done; return 1; }
+# why: the last lines of the error log, when the web server does not answer
+why() { if [ -s $R/err.log ]; then echo "  $R/err.log:"; tail -n 3 $R/err.log | sed 's/^/    /'; fi; }
+mkdir -p $B/data $R
+chmod 755 @@EXEC@@
+[ -f $R/adblock.hosts ] || : > $R/adblock.hosts
+# the data map needs these three; without them the rest of jiospidown works and the map stays empty
+for f in geo.bin geohints.txt probe.lua; do [ -s $B/$f ] || echo "note: $f is missing, so the data map will stay empty"; done
+# cloud log sync is on only when data/turso.env exists (copied in separately, never in the bundle)
+if [ -f $B/data/turso.env ]; then chmod 600 $B/data/turso.env; fi
+[ -s $B/data/key ] || lua -e 'local f=io.open("/dev/urandom","rb"); local s=f:read(12); f:close(); io.write((s:gsub(".",function(c) return string.format("%02x",c:byte()) end)))' > $B/data/key
+chmod 600 $B/data/key
+# the one-time setup code: jiospidown records nothing until setup is finished
+lua $B/cli.lua _init-token
+# boot hook: a block in /etc/rc.local, above its final "exit 0"
+[ -f /etc/rc.local ] || printf '#!/bin/sh\nexit 0\n' > /etc/rc.local
+if ! grep -q BEGIN_JIOSPIDOWN /etc/rc.local; then
+  grep -q '^exit 0$' /etc/rc.local || echo 'exit 0' >> /etc/rc.local
+  sed -i "s|^exit 0\$|# BEGIN_JIOSPIDOWN\n(sleep 20; [ -x $B/start.sh ] \&\& $B/start.sh) </dev/null >/dev/null 2>\&1 \&\n# END_JIOSPIDOWN\nexit 0|" /etc/rc.local
+fi
+$B/start.sh
+U=$(lua $B/cli.lua url | head -n 1)
+# the first address start.sh listens on (host:port, an IPv6 host in brackets)
+L=$(lua $B/cli.lua _listen 2>/dev/null | head -n 1)
+H=${L%:*}; H=${H#[}; H=${H%]}
+if [ -n "$L" ] && ! wait_up "$H" "${L##*:}"; then
+  echo "note: jiospidown's web server does not answer on $L"
+  why
+fi
+if [ "$(lua $B/cli.lua _get setup.state || echo complete)" = complete ]; then
+  echo "jiospidown running: ${U:-(no listen address; see jiospidown.conf)}  key: $(cat $B/data/key)"
+else
+  C=$(lua $B/cli.lua setup --show-token 2>/dev/null || true)
+  echo "jiospidown is installed and waits for setup; it records nothing until then."
+  echo "  Open:        ${U:-(no listen address; see jiospidown.conf)}#setup=$C"
+  echo "  Setup code:  $C"
+  echo "  Or run:      $B/jiospidown setup"
+fi

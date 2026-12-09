@@ -1,0 +1,3 @@
+ipv4     2 tcp      6 7440 ESTABLISHED src=192.168.1.21 dst=142.250.183.14 sport=50112 dport=443 packets=900 bytes=60000 src=142.250.183.14 dst=100.64.12.34 sport=443 dport=50112 packets=2400 bytes=3400000 [ASSURED] mark=0 zone=0 use=2
+ipv4     2 udp      17 170 src=192.168.1.22 dst=157.240.16.174 sport=41000 dport=443 packets=300 bytes=40000 src=157.240.16.174 dst=100.64.12.34 sport=443 dport=41000 packets=800 bytes=1100000 [ASSURED] mark=0 zone=0 use=2
+ipv4     2 tcp      6 60 TIME_WAIT src=192.168.1.30 dst=192.168.1.1 sport=40000 dport=80 packets=5 bytes=400 src=192.168.1.1 dst=192.168.1.30 sport=80 dport=40000 packets=5 bytes=900 [ASSURED] mark=0 zone=0 use=2

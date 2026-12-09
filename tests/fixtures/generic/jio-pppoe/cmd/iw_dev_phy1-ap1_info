@@ -1,0 +1,12 @@
+Interface phy1-ap1
+	ifindex 13
+	wdev 0x300000002
+	addr 02:00:5e:20:ff:03
+	ssid ExampleNet-guest
+	type AP
+	wiphy 1
+	channel 36 (5180 MHz), width: 160 MHz, center1: 5250 MHz
+	txpower 23.00 dBm
+	multicast TXQ:
+		qsz-byt	qsz-pkt	flows	drops	marks	overlmt	hashcol	tx-bytes	tx-packets
+		0	0	0	0	0	0	0	0	0

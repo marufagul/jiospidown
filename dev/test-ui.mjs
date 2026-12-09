@@ -1,0 +1,239 @@
+// The browser modules that hold no page code, tested through their interfaces in Node (no npm
+// packages, no browser): router/www/call.js with a stubbed fetch, the redaction in router/www/kit.js
+// as pure strings, and router/www/model.js replaying the golden state documents (schema 2, and the
+// schema 1 upgrade) plus its one insights loader. Each file runs in a node:vm context, as the plain
+// <script> it is in the page.
+//   node dev/test-ui.mjs          (dev/test.sh runs it when Node is installed)
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import vm from "node:vm";
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const read = p => readFileSync(ROOT + p, "utf8");
+const json = p => JSON.parse(read(p));
+
+let n = 0, failed = 0;
+function check(what, got, want) {
+  n++;
+  const g = JSON.stringify(got), w = JSON.stringify(want);
+  if (g !== w) { failed++; console.log(`  FAIL  ui: ${what}\n        expected ${w}\n        got      ${g}`); }
+}
+const ok = (what, v) => check(what, !!v, true);
+
+// a page-like context: window is the global; fetch is whatever the test sets
+function page(files, extra = {}) {
+  const ctx = { console, setTimeout, clearTimeout, URLSearchParams, Date, ...extra };
+  ctx.window = ctx; vm.createContext(ctx);
+  for (const f of files) vm.runInContext(read(`router/www/${f}`), ctx, { filename: f });
+  return ctx;
+}
+
+/* ---------- call.js ---------- */
+// a fake router: a list of [match, reply]; a reply is { status, body } or "drop" (no answer) or a function
+function router(routes) {
+  const log = [];
+  const fetch = async (url, init = {}) => {
+    log.push({ url, method: init.method || "GET", headers: init.headers || {}, body: init.body ? JSON.parse(init.body) : null });
+    const i = routes.findIndex(([m]) => typeof m === "string" ? url === m : m.test(url));
+    if (i < 0) return { status: 404, ok: false, json: async () => ({ error: "not found" }) };
+    let r = routes[i][1]; if (typeof r === "function") r = r(url, log.length);
+    if (routes[i][2] === "once") routes.splice(i, 1);
+    if (r === "drop") throw new TypeError("Failed to fetch");
+    return { status: r.status || 200, ok: (r.status || 200) < 300, json: async () => { if (r.body === undefined) throw new Error("no json"); return r.body; } };
+  };
+  return { fetch, log };
+}
+async function failure(p) { try { await p; return null; } catch (f) { return { kind: f.kind, code: f.code, status: f.status }; } }
+function callPage(routes) {
+  const R = router(routes), P = page(["call.js"], { fetch: R.fetch });
+  Object.assign(P.JIOSPIDOWN_CALL.config, { QUEUED_EVERY: 0, RETRY_EVERY: 0, REMOTE_EVERY: 0, SETUP_EVERY: 0 });
+  const C = P.JIOSPIDOWN_CALL; let auth = 0; C.onAuth(() => auth++);
+  return { C, log: R.log, auth: () => auth };
+}
+{
+  const { C, log } = callPage([["api/x?op=state", { body: { schema: 2 } }], ["api/x?op=day&date=2026-12-01", { body: { rx: 1 } }]]);
+  check("call: GET api/x returns the reply", await C.call("x", "state"), { schema: 2 });
+  check("call: query parameters", await C.call("x", "day", null, { date: "2026-12-01" }), { rx: 1 });
+  check("call: GET sends no X-Jiospidown", log[0].method + (log[0].headers["X-Jiospidown"] || ""), "GET");
+}
+{
+  const { C, log } = callPage([[/^api\/remote\/apply$/, { status: 202, body: { job: "j1" } }], [/^api\/setup\/detect\?refresh=1$/, { body: { running: true } }], [/^\/lt\/days\?from=/, { body: { days: {} } }]]);
+  check("call: remote 202 { job } is the reply (followed with follow())", await C.call("remote", "apply", { kind: "tailscale" }), { job: "j1" });
+  check("call: POST is JSON with X-Jiospidown", [log[0].method, log[0].headers["Content-Type"], log[0].headers["X-Jiospidown"], log[0].body], ["POST", "application/json", "1", { kind: "tailscale" }]);
+  check("call: setup endpoint and query", await C.call("setup", "detect", null, { refresh: 1 }), { running: true });
+  check("call: lt endpoint", await C.call("lt", "days", null, { from: "2026-01-01" }), { days: {} });
+  check("call: null query values are left out", (await failure(C.call("remote", "check", null, { kind: "x", refresh: null }))) && log.at(-1).url, "api/remote/check?kind=x");
+}
+{ // 202 { queued } chain: asks op=result until the collector has an answer
+  let polls = 0;
+  const { C, log } = callPage([["api/x?op=block", { status: 202, body: { queued: "q-1" } }],
+    ["api/x?op=result&id=q-1", () => ++polls < 3 ? { status: 202, body: { queued: "q-1" } } : { body: { ok: true } }]]);
+  check("call: 202 queued is followed to the answer", await C.call("x", "block", { mac: "aa:bb:cc:dd:ee:ff" }), { ok: true });
+  check("call: queued polls op=result", log.map(l => l.url), ["api/x?op=block", "api/x?op=result&id=q-1", "api/x?op=result&id=q-1", "api/x?op=result&id=q-1"]);
+}
+{ // a queued change refused once the collector ran it
+  const { C } = callPage([["api/x?op=rename", { status: 202, body: { queued: "q-2" } }], ["api/x?op=result&id=q-2", { status: 400, body: { error: "mac" } }]]);
+  check("call: refusal after queueing", await failure(C.call("x", "rename", {})), { kind: "refused", code: "mac", status: 400 });
+}
+{ // 401 in the middle of a queued wait: sign-in shows once, the call fails as auth
+  const { C, auth } = callPage([["api/x?op=block", { status: 202, body: { queued: "q-3" } }], ["api/x?op=result&id=q-3", { status: 401, body: { error: "key" } }]]);
+  check("call: 401 mid-poll is auth", await failure(C.call("x", "block", {})), { kind: "auth", code: "auth", status: 401 });
+  check("call: 401 mid-poll opens the sign-in once", auth(), 1);
+  check("call: auth has no sentence (the sign-in says it)", C.say(new C.Failure("auth")), "");
+}
+{ // retry limit: the collector never gets to it
+  const { C, log } = callPage([["api/x?op=block", { status: 202, body: { queued: "q-4" } }], ["api/x?op=result&id=q-4", { status: 202, body: { queued: "q-4" } }]]);
+  C.config.QUEUED_TRIES = 5;
+  const f = await failure(C.call("x", "block", {}));
+  check("call: queued wait gives up as timeout", f, { kind: "timeout", code: "queued", status: 0 });
+  check("call: queued wait asks QUEUED_TRIES times", log.length, 6);
+  ok("call: timeout has a sentence", /jiospidown status/.test(C.say(Object.assign(new C.Failure("timeout"), {}))));
+}
+{ // network drop, refusals, sentences
+  const { C } = callPage([["api/x?op=state", "drop"], ["api/remote/status", { status: 409, body: { error: "busy" } }],
+    ["api/x?op=sync_apply", { status: 400, body: { error: "invalid", detail: "Enter the database token." } }], ["api/x?op=features", { status: 400, body: { error: "op" } }],
+    ["api/x?op=weird", { status: 500, body: {} }], ["api/x?op=login", { status: 401, body: { error: "key" } }]]);
+  const net = await (C.call("x", "state").catch(f => f));
+  check("call: no answer is network", [net.kind, net.code], ["network", "network"]);
+  ok("call: network sentence", /isn't answering/.test(C.say(net)));
+  const busy = await (C.call("remote", "status").catch(f => f));
+  check("call: refusal code", [busy.kind, busy.code, busy.status], ["refused", "busy", 409]);
+  check("call: one table for codes", C.say(busy), "Something is already running for this. Wait for it to finish.");
+  check("call: the router's own sentence (detail)", C.say(await (C.call("x", "sync_apply", {}).catch(f => f))), "Enter the database token.");
+  const op = await (C.call("x", "features", {}).catch(f => f));
+  check("call: a page's own sentence for a code", C.say(op, { op: "Not here." }), "Not here.");
+  ok("call: op has a default sentence", /older jiospidown/.test(C.say(op)));
+  ok("call: a destination moved, its secret is asked for again", /address changed/.test(C.say(new C.Failure("refused", "secret_again", 400, {}))));
+  check("call: unknown code", C.say(await (C.call("x", "weird").catch(f => f))), "That didn't work (500). Try again.");
+  const { C: C2, auth } = callPage([["api/x?op=login", { status: 401, body: { error: "key" } }]]);
+  check("call: a refused sign-in is auth", (await (C2.login({ key: "x" }).catch(f => f))).kind, "auth");
+  check("call: a refused sign-in does not reopen the sign-in", auth(), 0);
+}
+{ // follow(): remote jobs
+  let k = 0;
+  const steps = [{ done: false, steps: [{ id: "a", status: "running" }] }, "drop", { done: false, steps: [{ id: "a", status: "ok" }] }, { done: true, ok: true, steps: [{ id: "a", status: "ok" }] }];
+  const { C, log } = callPage([[/^api\/remote\/job\?id=j9$/, () => { const s = steps[k++]; return s === "drop" ? "drop" : { body: s }; }]]);
+  const seen = [];
+  const fin = await C.follow({ endpoint: "remote", id: "j9" }, j => seen.push(j.steps[0].status));
+  check("follow: remote job to the end", fin.ok, true);
+  check("follow: every step seen, a dropped poll retried", seen, ["running", "ok", "ok"]);
+  check("follow: asks job?id=", log[0].url, "api/remote/job?id=j9");
+}
+{ // follow(): setup apply, 401 mid-follow
+  let k = 0;
+  const { C, log, auth } = callPage([[/^api\/setup\/apply\?job=/, () => ++k < 2 ? { body: { done: false, steps: [] } } : { status: 401, body: { error: "setup" } }]]);
+  check("follow: 401 mid-follow is auth", await failure(C.follow({ endpoint: "setup", id: "abc12345" })), { kind: "auth", code: "auth", status: 401 });
+  check("follow: setup asks apply?job=", log[0].url, "api/setup/apply?job=abc12345");
+  check("follow: sign-in opened", auth(), 1);
+}
+{ // follow(): a job the router lost, and too many dropped polls
+  const { C } = callPage([[/^api\/remote\/job/, { status: 404, body: { error: "job" } }], [/^api\/setup\/apply/, "drop"]]);
+  C.config.GONE_GRACE = 0;
+  check("follow: lost job is refused", await failure(C.follow({ endpoint: "remote", id: "gone" })), { kind: "refused", code: "job", status: 404 });
+  C.config.RETRIES = 3;
+  check("follow: gives up after RETRIES dropped polls", await failure(C.follow({ endpoint: "setup", id: "deadbeef" })), { kind: "timeout", code: "job", status: 0 });
+}
+{ // follow(): a job the collector has not started yet (404 first) is waited for, within GONE_GRACE
+  let k = 0;
+  const { C } = callPage([[/^api\/remote\/job/, () => ++k < 3 ? { status: 404, body: { error: "job" } } : { body: { done: true, ok: true } }]]);
+  check("follow: 404 before the job starts is still starting", (await C.follow({ endpoint: "remote", id: "q1" })).ok, true);
+  check("follow: asked until it started", k, 3);
+  let m = 0;
+  const { C: C2 } = callPage([[/^api\/remote\/job/, () => ++m < 2 ? { body: { done: false, steps: [] } } : { status: 404, body: { error: "job" } }]]);
+  check("follow: 404 after the job was seen is refused at once", await failure(C2.follow({ endpoint: "remote", id: "q2" })), { kind: "refused", code: "job", status: 404 });
+  const { C: C3 } = callPage([[/^api\/remote\/job/, { status: 404, body: { error: "job" } }]]);
+  C3.config.GONE_GRACE = 20;
+  check("follow: a job never seen within GONE_GRACE is refused", await failure(C3.follow({ endpoint: "remote", id: "q3" })), { kind: "refused", code: "job", status: 404 });
+}
+{ // follow(): paused while the page is not showing
+  let live = false;
+  const { C, log } = callPage([[/^api\/remote\/job/, { body: { done: true, ok: true } }]]);
+  const p = C.follow({ endpoint: "remote", id: "j" }, null, { live: () => live });
+  C.config.REMOTE_EVERY = 5;
+  await new Promise(r => setTimeout(r, 30));
+  check("follow: no request while the page is hidden", log.length, 0);
+  live = true;
+  check("follow: resumes once the page shows", (await p).ok, true);
+}
+
+/* ---------- kit.js: redaction ---------- */
+{
+  const K = page(["kit.js"]).JIOSPIDOWN_KIT;
+  const hid = (t, names) => K.redact(t, names).filter((_, i) => i % 2);
+  check("redact: nothing to hide", K.redact("Router restarted after a power cut."), ["Router restarted after a power cut."]);
+  check("redact: shape [plain, hidden, plain]", K.redact("from 192.168.1.5 now"), ["from ", "192.168.1.5", " now"]);
+  check("redact: IPv4 with a prefix (wizard networks)", hid("LAN 192.168.1.0/24 and 10.0.0.1"), ["192.168.1.0/24", "10.0.0.1"]);
+  check("redact: MAC", hid("aa:bb:cc:dd:ee:ff joined"), ["aa:bb:cc:dd:ee:ff"]);
+  check("redact: IPv6 compressed, link-local with zone, prefix", hid("wan 2001:db8::1, fe80::1%br-lan, prefix 2001:db8:abcd::/48"), ["2001:db8::1", "fe80::1%br-lan", "2001:db8:abcd::/48"]);
+  check("redact: IPv6 full and v4-mapped", hid("2001:0db8:85a3:0000:0000:8a2e:0370:7334 or ::ffff:192.0.2.1"), ["2001:0db8:85a3:0000:0000:8a2e:0370:7334", "::ffff:192.0.2.1"]);
+  check("redact: times and ratios are not addresses", hid("at 12:30:45, 4:3, 1:2:3:4"), []);
+  check("redact: a bare :: is not an address", hid("a :: b"), []);
+  check("redact: domains, not file names", hid("api.example.com, jiospidown.conf, ins.json, www.youtube.com"), ["api.example.com", "www.youtube.com"]);
+  check("redact: names as whole words", hid("Rohit's iPhone left; Rohitson stayed", ["Rohit"]), ["Rohit"]);
+  check("redact: name inside a hyphenated host", hid("Family-room-TV is on", ["Family-room-TV"]), ["Family-room-TV"]);
+  check("redact: longest name first", hid("Home WiFi 5G is up", ["Home WiFi", "Home WiFi 5G"]), ["Home WiFi 5G"]);
+  check("redact: names with regex characters", hid("SSID (guest)+ on", ["(guest)+"]), ["(guest)+"]);
+  check("redact: names with letters outside ASCII", hid("Café joined, Cafés left", ["Café"]), ["Café"]);
+  check("redact: names shorter than 3 are ignored", hid("TV on", ["TV"]), []);
+  check("redact: names and addresses together", K.redact("Pixel (192.168.1.9) asked dns.google", ["Pixel"]), ["", "Pixel", " (", "192.168.1.9", ") asked ", "dns.google", ""]);
+  check("kit: plural", [K.plural(1, "device"), K.plural(3, "device"), K.plural(2, "entry", "entries")], ["1 device", "3 devices", "2 entries"]);
+  const now = Date.now() / 1000;
+  check("kit: ago, one rounding rule", [K.ago(now - 5), K.ago(now - 119), K.ago(now - 7199), K.ago(now - 86400 * 2.9)], ["just now", "1 min ago", "1 h ago", "2 d ago"]);
+  check("kit: dkey", K.dkey(new Date(2026, 0, 5)), "2026-01-05");
+  check("kit: esc", K.esc(`<a href="x">'&'</a>`), "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;");
+  check("kit: one glyph set", Object.keys(K.SI), ["ok", "slow", "drop", "off"]);
+  ok("kit: sized glyph", K.si("ok", 14).includes('style="width:14px;height:14px"'));
+}
+
+/* ---------- model.js: schema v2 fixture document ---------- */
+{
+  const M = page(["model.js"]).JIOSPIDOWN_MODEL;
+  const v2 = json("dev/fixture.json");
+  const A = M.load(v2);
+  check("model: v2 schema", A.schema, 2);
+  check("model: v2 devices", A.devices.length + A.offline.length, v2.devices.length + v2.offline.length);
+  check("model: events become objects", A.events[0], { ts: v2.events[0][0], who: v2.events[0][1], kind: v2.events[0][2], text: v2.events[0][3] });
+  check("model: every event kept, oldest first", [A.events.length, A.events.every((e, i) => !i || A.events[i - 1].ts <= e.ts)], [v2.events.length, true]);
+  check("model: no raw vendor pass-through", "vendor" in A, false);
+  ok("model: caps decide features", typeof A.has("wifi") === "boolean" && A.why("wifi") === "");
+  check("model: no vendor extra is null", A.ssh_guard, null);
+  check("model: odd events are dropped, not shown", M.load({ schema: 2, events: [[1, "router", "reboot", "ok"], "x", [2], [3, "", "warn", "y"]] }).events.length, 1);
+}
+{ // the one insights loader: one cache for Insights and the map
+  const ins = { ok: true, days: { "2026-12-05": { rx: 100 } }, out: [] }, log = [];
+  const P = page(["call.js", "model.js"], { fetch: async url => { log.push(url); return url.includes("op=ins") ? { status: 200, ok: true, json: async () => ins } : { status: 404, ok: false, json: async () => ({ error: "not found" }) }; } });
+  const I = P.JIOSPIDOWN_MODEL.ins;
+  await I.load({ maxAge: 60000 });
+  check("ins: Insights loads op=ins", [log, I.err, Object.keys(I.data)], [["api/x?op=ins"], "", Object.keys(ins)]);
+  await I.load({ maxAge: 60000 });
+  check("ins: a fresh reply is reused", log.length, 1);
+  await I.load({ map: true });
+  check("ins: the map always asks, with map=1", log.at(-1), "api/x?op=ins&map=1");
+  await I.load({ maxAge: 60000 });
+  check("ins: Insights reuses the map's reply", log.length, 2);
+  check("ins: no cloud copy here", await I.hello(), false);
+  const X = { days: { "2026-12-05": { a: 1 } }, out: [[10, 20, "drop"]] }, H = { days: { "2026-12-05": { a: 0 }, "2026-01-01": { b: 1 } }, out: [[10, 20, "drop"], [5, 6, "power"]] };
+  check("ins: router days win, outages joined", I.merge(X, H), { days: { "2026-12-05": { a: 1 }, "2026-01-01": { b: 1 } }, out: [[5, 6, "power"], [10, 20, "drop"]] });
+  const P2 = page(["call.js", "model.js"], { fetch: async () => ({ status: 404, ok: false, json: async () => ({ error: "no insights yet" }) }) });
+  await P2.JIOSPIDOWN_MODEL.ins.load({});
+  check("ins: before the first rollup", [P2.JIOSPIDOWN_MODEL.ins.err, P2.JIOSPIDOWN_MODEL.ins.data], ["none", null]);
+}
+
+/* ---------- page addresses: the copies of app.js's SLUG ---------- */
+// index.html's first script sends /devices/ and deeper to /devices before any script loads, so it keeps
+// its own list of page names; the shoot scripts map view ids to addresses with slug(). Both must
+// follow SLUG, or a new or renamed page loads its scripts from the wrong folder / shoots the wrong page.
+{
+  const SLUG = vm.runInNewContext("(" + read("router/www/app.js").match(/const SLUG = (\{[^}]*\});/)[1] + ")");
+  const pages = Object.values(SLUG).filter(Boolean);
+  const guard = (read("router/www/index.html").match(/\(\.\*\?\\\/\)\(([a-z|]+)\)\\\//) || [])[1];
+  check("index.html: its page names are SLUG's (and home)", (guard || "").split("|").sort(), [...pages, "home"].sort());
+  for (const f of ["shoot.sh", "shoot-readme.sh", "shoot-extras.sh", "shoot-remote.sh"]) {
+    const arms = Object.fromEntries([...read(`dev/${f}`).match(/^slug\(\) \{ case \$1 in (.*) esac; \}$/m)[1].matchAll(/(\S+)\)\s*(?:echo "?([^";]*)"?\s*)?;;/g)].map(m => [m[1], (m[2] || "").trim()]));
+    const slug = v => v in arms ? arms[v] : arms["*"] === "$1" ? v : undefined;
+    check(`${f}: slug() gives SLUG's address for every view`, Object.keys(SLUG).map(slug), Object.values(SLUG));
+  }
+}
+
+console.log(failed ? `ui: ${failed} of ${n} failed` : `ui: ${n} passed`);
+process.exit(failed ? 1 : 0);

@@ -1,0 +1,14 @@
+table inet jiospidown {
+	set blocked {
+		type ether_addr
+		elements = { 02:00:5e:30:00:03,
+			     02:00:5e:30:00:0a }
+	}
+
+	chain forward {
+		type filter hook forward priority filter - 10; policy accept;
+		ether saddr @blocked counter packets 0 bytes 0 drop comment "jiospidown device block"
+	}
+}
+
+[exited with code 0]

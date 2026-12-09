@@ -1,0 +1,722 @@
+-- setup: the first-run wizard's logic (plan section 16), shared by /api/setup/* (setup_api.lua),
+-- `jiospidown setup` (cli.lua) and the collector (jiospidownd.lua's setup mode, which runs every step
+-- that needs root). One code path: everything builds a draft and hands it to plan() and the
+-- apply steps.
+--
+-- Root work happens only in the collector, through the command spool (spool.lua) with a fixed
+-- list of actions: setup_detect, setup_apply, setup_retry, setup_skip. A draft is checked field by field by
+-- clean_draft() on both sides of the spool; no text from a request reaches a shell. Packages come
+-- from INSTALL_ALLOW only, by name, with the package manager's own commands.
+--
+-- Public (pure unless noted):
+--   INSTALL_ALLOW, LABEL, FEATURES
+--   clean_draft(d) -> draft | nil, why
+--   inventory(ctx) -> inv            collector: interfaces, storage, package offers, router extras
+--   enrich(report, inv) -> report    the doctor report as /api/setup/detect serves it
+--   caps(report, inv), proposal(report, inv)
+--   plan(draft, report, inv, o) -> { valid, errors, actions, config_preview }
+--                                     o = { state, has_key }
+--   estimate(draft, inv) -> { flash_mb_day, space_mb, days_fit, ram_mb, rewrite_days, notes, candidates }
+--   job_new(id, plan, consents, schedule) -> job       job_public(job) -> what GET apply?job= serves
+--   run_job(job, ctx) -> job          collector: runs the pending steps (ctx: see run_job)
+--   write_config(draft, ctx) -> true | nil, why        (settings.lua)
+--   NULL                             a value setup_api.lua turns into JSON null
+local sys = require "jiospidown.sys"
+local S = require "jiospidown.settings"
+local AUTH = require "jiospidown.auth"
+local M = {}
+
+M.WIZARD_VERSION = 1
+M.NULL = "@@null@@"
+M.INSTALL_ALLOW = { "tcpdump-mini", "iw", "ca-bundle", "block-mount" }
+local ALLOW = {}; for _, p in ipairs(M.INSTALL_ALLOW) do ALLOW[p] = true end
+-- the wizard's switches: only what changes what jiospidown does. Everything else on the dashboard is
+-- always on; a part that needs a package or a download is offered as that (installs, downloads).
+-- Drafts and config files from before may still name capture, block_devices, mdns, geo_map,
+-- insights or blackbox: they are ignored.
+M.FEATURES = { "dns", "per_device_domains", "adblock" }
+M.DOWNLOADS = { geo = { mb = 5, text = "Download map data (5 MB)", impact = "uses about 5 MB of data" } }
+local FEAT = {}; for _, f in ipairs(M.FEATURES) do FEAT[f] = true end
+local MB = 1048576
+
+-- row titles in the wizard (setup.js shows `label`, then `summary`)
+M.LABEL = {
+  ["wan.detect"] = "Internet", ["wan.counters"] = "Internet counters", ["lan.segments"] = "Local networks",
+  ["hosts.neigh"] = "Devices", ["hosts.leases"] = "Device names", ["hosts.ports"] = "Wired ports",
+  ["wifi.radios"] = "Wi-Fi", ["wifi.stations"] = "Wi-Fi devices", ["flows.table"] = "Connections",
+  ["flows.offload"] = "Hardware offload", ["dns.source"] = "DNS", ["dns.clients"] = "DNS clients",
+  ["adblock.engine"] = "Ad blocker", ["fw.block"] = "Device blocking", ["capture.tool"] = "Packet capture",
+  ["mdns.socket"] = "Device discovery", ["crash.pstore"] = "Crash records", ["sys.ram"] = "Memory",
+  ["sys.cpu"] = "Processor", ["sys.clock"] = "Clock", ["sys.runtime"] = "Downloads",
+  ["storage.candidates"] = "Storage", ["server.port"] = "Web server", ["geo.db"] = "Map data",
+  ["sync.config"] = "Cloud sync", ["net.ipv6"] = "IPv6",
+}
+-- which check decides each feature (plan 16.6; caps in the state document does the same)
+local GATE = { dns = "dns.source", per_device_domains = "dns.source", adblock = "adblock.engine" }
+-- the package a check's fix installs (only names on INSTALL_ALLOW)
+local FIXPKG = { ["capture.tool"] = "tcpdump-mini", ["wifi.stations"] = "iw", ["sys.runtime"] = "ca-bundle", ["storage.candidates"] = "block-mount" }
+
+local function copy(t) if type(t) ~= "table" then return t end; local o = {}; for k, v in pairs(t) do o[k] = copy(v) end; return o end
+local function str(v, max, pat)
+  if type(v) ~= "string" or #v == 0 or #v > (max or 64) then return nil end
+  if pat and not v:match(pat) then return nil end
+  return v
+end
+
+------------------------------------------------------------------ draft
+local IFNAME = "^[%w][%w_.@%-]*$"
+local ROLES = { wan = true, lan = true, guest = true, uplink = true, ignore = true }
+local MODES = { usb = true, usb_fat = true, flash = true, flash_nand = true, flash_nor = true, emmc = true, extroot = true, ram = true, vendor = true, other = true }
+local PRESETS = { short = true, standard = true, long = true }
+
+-- a draft with every field checked; anything not listed is dropped
+function M.clean_draft(d)
+  if type(d) ~= "table" then return nil, "draft" end
+  local o = { wizard_version = M.WIZARD_VERSION }
+  local topo = d.topology or "router"
+  if topo ~= "router" and topo ~= "ap" and topo ~= "unknown" then return nil, "topology" end
+  o.topology = topo
+  o.interfaces = {}
+  for i, x in ipairs(type(d.interfaces) == "table" and d.interfaces or {}) do
+    if i > 16 or type(x) ~= "table" then return nil, "interfaces" end
+    local n = str(x.name, 32, IFNAME); if not n then return nil, "interfaces.name" end
+    local kind = x.kind or "logical"; if kind ~= "logical" and kind ~= "device" then return nil, "interfaces.kind" end
+    if not ROLES[x.role] then return nil, "interfaces.role" end
+    local label = x.label
+    if label ~= nil and label ~= M.NULL then
+      if type(label) ~= "string" or #label > 32 or label:find("[%c'\"<>\\]") then return nil, "interfaces.label" end
+      if label == "" then label = nil end
+    else label = nil end
+    local origin = x.origin or "detected"; if origin ~= "detected" and origin ~= "manual" then return nil, "interfaces.origin" end
+    o.interfaces[#o.interfaces + 1] = { name = n, kind = kind, role = x.role, primary = x.primary == true or nil, label = label, origin = origin }
+  end
+  o.wifi = {}
+  for i, x in ipairs(type(d.wifi) == "table" and d.wifi or {}) do
+    if i > 16 or type(x) ~= "table" then return nil, "wifi" end
+    local n = str(x.name, 32, IFNAME); if not n then return nil, "wifi.name" end
+    o.wifi[#o.wifi + 1] = { name = n, ignore = x.ignore == true }
+  end
+  local st = type(d.storage) == "table" and d.storage or {}
+  local dir = str(st.data_dir, 128, "^/[%w_.%-/]+$")
+  if not dir or dir:find("%.%.") or dir:find("//") then return nil, "storage.data_dir" end
+  if st.mode ~= nil and not MODES[st.mode] then return nil, "storage.mode" end
+  if st.preset ~= nil and not PRESETS[st.preset] then return nil, "storage.preset" end
+  o.storage = { mode = st.mode, data_dir = dir:gsub("/+$", ""), preset = st.preset or "standard" }
+  local dns = type(d.dns) == "table" and d.dns or {}
+  if dns.source ~= nil and dns.source ~= M.NULL and dns.source ~= "dnsmasq" and dns.source ~= "adguard" and dns.source ~= "none" then return nil, "dns.source" end
+  o.dns = { source = dns.source ~= M.NULL and dns.source or nil, logging = dns.logging == true }
+  o.features = {}
+  for k, v in pairs(type(d.features) == "table" and d.features or {}) do
+    if FEAT[k] then if type(v) ~= "boolean" then return nil, "features." .. tostring(k) end; o.features[k] = v end
+  end
+  o.downloads = {}
+  for i, x in ipairs(type(d.downloads) == "table" and d.downloads or {}) do
+    if i > 4 or type(x) ~= "string" or not M.DOWNLOADS[x] then return nil, "downloads" end
+    o.downloads[#o.downloads + 1] = x
+  end
+  o.sync = { enabled = false }   -- cloud sync is set up in Settings (plan 17.5), never by the wizard
+  o.installs = {}
+  for i, p in ipairs(type(d.installs) == "table" and d.installs or {}) do
+    if i > #M.INSTALL_ALLOW or type(p) ~= "string" or not ALLOW[p] then return nil, "installs" end
+    o.installs[#o.installs + 1] = p
+  end
+  local srv = type(d.server) == "table" and d.server or {}
+  local port = tonumber(srv.port or 9080)
+  if not port or port ~= math.floor(port) or port < 1 or port > 65535 then return nil, "server.port" end
+  local auth = srv.auth == nil and "key" or AUTH.norm_mode(srv.auth)
+  if not auth then return nil, "server.auth" end
+  local uname
+  if srv.username ~= nil and srv.username ~= M.NULL and srv.username ~= "" then
+    if not AUTH.valid_user(srv.username) then return nil, "server.username" end
+    uname = srv.username
+  end
+  o.server = { port = port, auth = auth, username = auth == "key" and uname or nil, listen = {} }
+  for i, l in ipairs(type(srv.listen) == "table" and srv.listen or {}) do
+    if i > 8 then return nil, "server.listen" end
+    local n = str(l, 45, "^[%w_.:%-]+$"); if not n then return nil, "server.listen" end
+    o.server.listen[#o.server.listen + 1] = n
+  end
+  if srv.password ~= nil and srv.password ~= M.NULL and srv.password ~= "" then
+    local p = srv.password
+    -- printable ASCII, no spaces (the sign-in form drops whitespace), no quote (it goes in a cookie)
+    if type(p) ~= "string" or #p < 10 or #p > 128 or p:find("[^%w%p]") or p:find("[\"';,\\]") then return nil, "server.password" end
+    o.server.password = p
+  end
+  local tier = d.tier or "full"
+  if tier ~= "full" and tier ~= "standard" and tier ~= "light" then return nil, "tier" end
+  o.tier = tier
+  return o
+end
+
+------------------------------------------------------------------ inventory (collector, root)
+local KIND = { pppoe = "PPPoE", dhcp = "Ethernet, DHCP", static = "Ethernet, static", vlan = "VLAN", mobile = "Mobile modem",
+               usb = "USB tethering", wifi = "Wi-Fi uplink", tunnel = "Tunnel", dhcpv6 = "DHCPv6" }
+local SLABEL = { usb = "USB stick", usb_fat = "USB stick", flash_nand = "Router flash", flash_nor = "Router flash", emmc = "Internal storage",
+                 extroot = "External root", ram = "Memory only", vendor = "Vendor storage area" }
+local NOTE = { wiped_on_reboot = "History is wiped on every reboot or power cut.",
+               nor_wear = "Small flash with limited rewrites. Not recommended for history.",
+               fat_unsafe = "Works, but can corrupt on power loss and cannot protect files by permission. Secrets stay on the router.",
+               not_at_boot = "Mounted now, but will not be mounted after a reboot. Install block-mount, or enable it under System, Mount Points.",
+               low_space = "Little free space." }
+
+local function have(p) return sys.exists(p) end
+local PL = require "jiospidown.platform"
+
+local function online()
+  for line in (sys.readf("/proc/net/route") or ""):gmatch("[^\n]+") do
+    local dst, mask = line:match("^%S+%s+(%x+)%s+%x+%s+%x+%s+%d+%s+%d+%s+%d+%s+(%x+)")
+    if dst == "00000000" and mask == "00000000" then return true end
+  end
+  for line in (sys.readf("/proc/net/ipv6_route") or ""):gmatch("[^\n]+") do
+    if line:match("^0+ 00 ") and not line:match(" lo$") then return true end
+  end
+  return false
+end
+
+-- sizes from the package manager's dry run (platform.lua): { download_kb, installed_kb, deps, estimated },
+-- { installed = true } when it is already there, nil when the manager does not know it
+function M.pkg_sizes(pl, name)
+  if not ALLOW[name] then return nil end
+  local r = pl:dry_run(name)
+  if not r then return nil end
+  if r.already then return { installed = true } end
+  local deps = {}
+  for _, x in ipairs(r.packages) do deps[#deps + 1] = x.name end
+  return { download_kb = math.ceil(r.download_bytes / 1024), installed_kb = math.ceil(r.installed_bytes / 1024), deps = deps, estimated = r.estimated or nil }
+end
+
+-- which allowed packages would add something here: { [pkg] = true }
+local function wanted(report, cand)
+  local w = {}
+  for _, c in ipairs(report.checks or {}) do
+    local p = FIXPKG[c.id]
+    if p and c.status ~= "ok" and p ~= "block-mount" then w[p] = true end
+  end
+  for _, c in ipairs(cand or {}) do if c.note == "not_at_boot" then w["block-mount"] = true end end
+  return w
+end
+
+-- ctx = { cfg, probes, report, base }
+function M.inventory(ctx)
+  local cfg, probes, report = ctx.cfg or {}, ctx.probes or {}, ctx.report or {}
+  local inv = { ts = sys.time() }
+  local P = cfg.P or {}
+  local pl = PL.open({ sys = sys, cfg = cfg })
+  local vendor = pl.firmware == "vendor"
+  local mgr = pl.manager ~= "none" and pl.manager or nil
+  local st = S.load(ctx.base or cfg.base)
+  local fs = sys.statvfs(sys.exists("/overlay") and "/overlay" or "/")
+  inv.router = {
+    firmware = pl.firmware,
+    pkg = mgr, readonly_root = vendor or not sys.exists("/etc/config") or nil,
+    config_path = st.path, online = online(), luci_app = sys.exists("/usr/libexec/rpcd/jiospidown"),
+    overlay_free_kb = (not vendor and fs and fs.free) and math.floor(fs.free / 1024) or nil,
+  }
+  -- interfaces (the proposal's inventory)
+  local topo = {}
+  if probes.net and probes.net.topology then local ok, t = pcall(probes.net.topology, probes.net); if ok and type(t) == "table" then topo = t end end
+  local hosts = {}
+  for line in (sys.readf("/proc/net/arp") or ""):gmatch("[^\n]+") do
+    local dev = line:match("0x2%s+%x%x:%x%x:%x%x:%x%x:%x%x:%x%x%s+%S+%s+(%S+)$"); if dev then hosts[dev] = (hosts[dev] or 0) + 1 end
+  end
+  inv.interfaces = { wan = {}, lan = {}, wifi = {} }
+  for i, w in ipairs(topo.wans or (topo.wan and { topo.wan }) or {}) do
+    inv.interfaces.wan[#inv.interfaces.wan + 1] = { name = w.id or w.ifname, device = w.l3_ifname or w.ifname, phys = w.phys_ifname or w.ifname,
+      proto = w.proto, kind = KIND[w.kind] or w.kind or w.proto, addr = w.ip4, up = w.up ~= false, carrier = w.up ~= false,
+      primary = i == 1, private = w.ip4 and require("jiospidown.config").private(w.ip4) or nil }
+  end
+  for _, s in ipairs(topo.segments or {}) do
+    inv.interfaces.lan[#inv.interfaces.lan + 1] = { name = s.id or s.ifname, device = s.ifname, subnet = s.cidr4, hosts = hosts[s.ifname] or 0,
+      zone = s.zone, dhcp = s.dhcp == true, role = s.role == "guest" and "guest" or "lan" }
+  end
+  if #inv.interfaces.lan == 0 and cfg.lan then
+    inv.interfaces.lan[1] = { name = cfg.lan, device = cfg.lan, subnet = cfg.lan_ip and (cfg.lan_ip .. "/" .. (cfg.lan_mask or "24")) or nil,
+                              hosts = hosts[cfg.lan] or 0, dhcp = true, role = "lan" }
+  end
+  if #inv.interfaces.wan == 0 and cfg.wan and topo.mode ~= "ap" then
+    inv.interfaces.wan[1] = { name = cfg.wan, device = cfg.wan, phys = cfg.wan, kind = "Internet", up = true, carrier = true, primary = true }
+  end
+  if probes.wifi and probes.wifi.radios then
+    local ok, rs = pcall(probes.wifi.radios, probes.wifi)
+    local sta = {}
+    local ok2, ss = pcall(probes.wifi.stations, probes.wifi)
+    for _, e in pairs(ok2 and type(ss) == "table" and ss or {}) do if e.ifname then sta[e.ifname] = (sta[e.ifname] or 0) + 1 end end
+    for _, r in ipairs(ok and type(rs) == "table" and rs or {}) do
+      for _, b in ipairs(r.bss or {}) do
+        inv.interfaces.wifi[#inv.interfaces.wifi + 1] = { name = b.ifname, ssid = b.ssid, band = r.band, channel = r.channel, segment = b.segment, clients = sta[b.ifname] or 0 }
+      end
+    end
+  end
+  -- storage candidates (probes/storage.lua), in the wizard's shape
+  local cand = {}
+  if probes.storage and probes.storage.candidates then local ok, c = pcall(probes.storage.candidates, probes.storage); if ok and type(c) == "table" then cand = c end end
+  inv.storage = {}
+  for i, c in ipairs(cand) do
+    local kind = c.kind == "flash_nand" and "flash" or c.kind
+    local offered = c.rw ~= false and c.note ~= "nor_wear" and (c.free or 0) >= 2 * MB
+    inv.storage[#inv.storage + 1] = { path = c.suggest or c.path, mount = c.path, kind = kind, fstype = c.fstype, device = c.device, uuid = c.uuid,
+      total_bytes = c.total, free_bytes = c.free, persistent = c.persistent ~= false, boot_mounted = c.at_boot ~= false,
+      writable = c.rw ~= false, offered = offered, recommended = false, label = SLABEL[c.kind] or c.kind,
+      sub = (c.kind == "flash_nand" and "NAND") or (c.kind == "flash_nor" and "NOR") or nil,
+      warnings = c.note and NOTE[c.note] and { NOTE[c.note] } or {} }
+    local _ = i
+  end
+  -- always offered: the data dir in use (when the probe did not list it) and memory only
+  local function have_path(x) for _, c in ipairs(inv.storage) do if c.path == x then return true end end end
+  local function fsinfo(x)
+    local d = x
+    while d and d ~= "" and not sys.exists(d) do d = d:match("^(.*)/[^/]*$") end
+    return sys.statvfs((d and d ~= "") and d or "/")
+  end
+  local dd = (cfg.data_dir or ""):gsub("/+$", "")
+  if dd ~= "" and not have_path(dd) and not dd:match("^/tmp/") and not dd:match("^/var/") then
+    local f = fsinfo(dd) or {}
+    inv.storage[#inv.storage + 1] = { path = dd, mount = dd, kind = "flash", persistent = true, boot_mounted = true, writable = true,
+      total_bytes = f.total, free_bytes = f.free, offered = (f.free or 0) >= 2 * MB, recommended = false, label = "Router storage",
+      sub = M.NULL, fstype = M.NULL, device = M.NULL, uuid = M.NULL, warnings = {} }
+  end
+  local rd = (cfg.run_dir or "/tmp/jiospidown"):gsub("/+$", "") .. "/data"
+  local hasram = false; for _, c in ipairs(inv.storage) do if c.kind == "ram" then hasram = true end end
+  if not hasram and not have_path(rd) then
+    local f = fsinfo(cfg.run_dir or "/tmp") or {}
+    inv.storage[#inv.storage + 1] = { path = rd, mount = rd, kind = "ram", persistent = false, boot_mounted = true, writable = true,
+      total_bytes = f.total, free_bytes = f.free, offered = true, recommended = false, label = SLABEL.ram,
+      sub = M.NULL, fstype = "tmpfs", device = M.NULL, uuid = M.NULL, warnings = { NOTE.wiped_on_reboot } }
+  end
+  for _, c in ipairs(inv.storage) do if c.offered and c.persistent then c.recommended = true; break end end
+  -- package offers
+  inv.installs = {}
+  for p in pairs(wanted(report, cand)) do
+    local o = { pkg = p, allowed = false }
+    if not mgr or inv.router.readonly_root then o.why, o.why_text = "no_pkg_manager", "Can't install packages on this firmware."
+    else
+      local sz = M.pkg_sizes(pl, p)
+      if sz and sz.installed then o = nil
+      elseif not sz then o.why, o.why_text = "offline", "The package manager does not know this package; its package lists may be missing (no internet?)."
+      else
+        o.download_kb, o.installed_kb, o.restarts, o.estimated = sz.download_kb, sz.installed_kb, {}, sz.estimated
+        local free = inv.router.overlay_free_kb
+        if not inv.router.online then o.why, o.why_text = "offline", "Needs an internet connection to download it, and the router is offline right now."
+        elseif free and free < o.installed_kb + 256 then o.why, o.why_text = "no_space", ("Needs %d KB on flash and only %d KB is free."):format(o.installed_kb, free)
+        else o.allowed = true end
+      end
+    end
+    if o then inv.installs[p] = o end
+  end
+  inv.topology = topo.mode or (report.topology ~= "unknown" and report.topology) or "router"
+  return inv
+end
+
+------------------------------------------------------------------ report for the wizard
+local function by_id(report) local m = {}; for _, c in ipairs(report.checks or {}) do m[c.id] = c end; return m end
+
+function M.caps(report, inv)
+  local by, out = by_id(report), {}
+  local ap = (inv and inv.topology or report.topology) == "ap"
+  for f, cid in pairs(GATE) do
+    local c = cid and by[cid] or nil
+    local ok = not c or c.status ~= "unavailable"
+    local why = (c and not ok) and c.summary or nil
+    local fx = c and c.fix or {}
+    out[f] = { ok = ok, why = why or M.NULL, fix = (not ok and fx.cmd) or M.NULL, fix_text = (not ok and not fx.cmd and fx.text) or M.NULL }
+    if not ok and c and c.install then out[f].install = c.install end
+  end
+  return out
+end
+
+function M.proposal(report, inv)
+  local i = inv.interfaces or { wan = {}, lan = {}, wifi = {} }
+  local light = report.tier == "light"
+  local st
+  for _, c in ipairs(inv.storage or {}) do if c.recommended then st = c; break end end
+  st = st or (inv.storage or {})[1] or { kind = "ram", path = "/tmp/jiospidown", persistent = false }
+  local ifs = {}
+  for _, w in ipairs(i.wan) do if w.up then ifs[#ifs + 1] = { name = w.name, kind = "logical", role = "wan", primary = w.primary == true, origin = "detected" } end end
+  for _, l in ipairs(i.lan) do ifs[#ifs + 1] = { name = l.name, kind = "logical", role = l.role, origin = "detected" } end
+  local wifi = {}
+  for _, w in ipairs(i.wifi) do wifi[#wifi + 1] = { name = w.name, ignore = false } end
+  local feats = { dns = M.caps(report, inv).dns.ok, per_device_domains = false, adblock = false }
+  local dsrc = by_id(report)["dns.source"]
+  local listen_lan = (i.lan[1] or {}).name or "lan"
+  for _, l in ipairs(i.lan) do if l.name == "lan" then listen_lan = "lan"; break end end
+  return { wizard_version = M.WIZARD_VERSION, topology = inv.topology or "router", interfaces = ifs, wifi = wifi,
+           storage = { mode = st.kind, data_dir = st.path, preset = (light or not st.persistent) and "short" or "standard" },
+           dns = { source = dsrc and dsrc.src or M.NULL, logging = dsrc and dsrc.status == "ok" or false },
+           features = feats, sync = { enabled = false }, installs = {}, downloads = {},
+           server = { port = 9080, listen = { listen_lan }, auth = "key" }, tier = report.tier or "full" }
+end
+
+-- the doctor report plus what the wizard needs (setup.js header): labels, total, install offers,
+-- caps, router extras and the proposal. The report the collector writes stays as it is.
+function M.enrich(report, inv)
+  local r = copy(report)
+  inv = inv or {}
+  r.router = r.router or {}
+  for k, v in pairs(inv.router or {}) do r.router[k] = v end
+  local installed = inv.installed or {}
+  for _, c in ipairs(r.checks or {}) do
+    c.label = M.LABEL[c.id] or c.id
+    local p = FIXPKG[c.id]
+    if c.id == "dns.source" and c.why == "logging_off" then
+      c.fix = c.fix or {}; c.fix.consent = "dns_restart"
+      c.fix.text = "Turn on query logging. This restarts DNS (about 1 s without DNS). You choose when, on the Review step."
+    end
+    -- the map's location table: a download the user agrees to (needs the internet link and CA
+    -- certificates; an access point leaves the map to the main router)
+    if c.id == "geo.db" and c.status ~= "ok" then
+      local rt = by_id(report)["sys.runtime"]
+      if (inv.topology or r.topology) == "ap" then c.fix = { text = "Runs on the router that connects to the internet. Install jiospidown there to get it." }
+      elseif rt and rt.status ~= "ok" then c.fix = { text = "Needs the CA certificates (ca-bundle) to download it." }
+      else c.download = { id = "geo", mb = M.DOWNLOADS.geo.mb } end
+    end
+    if p and installed[p] then
+      c.status, c.summary, c.src, c.why, c.fix = "ok", p .. " is installed.", "installed by jiospidown", nil, nil
+    elseif p and c.status ~= "ok" then
+      c.fix = c.fix or {}
+      c.fix.pkg = p
+      if inv.installs and inv.installs[p] then c.install = inv.installs[p]
+      elseif r.router.firmware == "vendor" or not r.router.pkg then c.fix.text = "Not possible on this firmware: it has no package manager."; c.fix.cmd = nil end
+    end
+  end
+  r.total = #(r.checks or {})
+  r.topology = inv.topology or r.topology
+  r.caps = M.caps(r, inv)
+  r.proposal = M.proposal(r, inv)
+  return r
+end
+
+------------------------------------------------------------------ estimate (plan 16.5; placeholders until measured)
+local DAYS = { short = 7, standard = 31, long = 90 }
+function M.estimate(draft, inv)
+  local f = draft.features or {}
+  local geo = 0; for _, x in ipairs(draft.downloads or {}) do if x == "geo" then geo = M.DOWNLOADS.geo.mb end end
+  local per_day = 2.6 + (draft.tier ~= "light" and 1.4 or 0) + (f.per_device_domains and 2.2 or 0) + (f.adblock and 1.5 or 0)
+  local function space(p) return math.floor((1.3 * DAYS[p] * (f.per_device_domains and 1.8 or 1) + geo) * 10 + .5) / 10 end
+  local cands = {}
+  for _, c in ipairs(inv.storage or {}) do
+    local free = (c.free_bytes or 0) / MB
+    local presets = {}
+    for _, p in ipairs({ "short", "standard", "long" }) do
+      local ok, why = true, nil
+      if not c.persistent and p ~= "short" then ok, why = false, "Memory only keeps 7 days."
+      elseif p == "standard" and free < 30 then ok, why = false, "Needs 30 MB free."
+      elseif p == "long" and c.kind ~= "usb" and free < 150 then ok, why = false, "Needs a USB stick or 150 MB free."
+      elseif space(p) > free * .8 then ok, why = false, ("Needs about %s MB."):format(space(p)) end
+      presets[p] = { space_mb = space(p), ok = ok, why = why or M.NULL }
+    end
+    local flash = c.kind == "flash" or c.kind == "vendor" or c.kind == "emmc"
+    cands[#cands + 1] = { path = c.path, mb_day = c.persistent and math.floor(per_day * 10 + .5) / 10 or 0,
+                          rewrite_days = flash and math.floor((c.total_bytes or 0) / MB / per_day + .5) or M.NULL, presets = presets }
+  end
+  local st = draft.storage or {}
+  local cur = cands[1]
+  for _, c in ipairs(cands) do if c.path == st.data_dir then cur = c end end
+  cur = cur or { mb_day = 0, presets = {}, rewrite_days = M.NULL }
+  local p = cur.presets[st.preset or "standard"] or {}
+  return { flash_mb_day = cur.mb_day, space_mb = p.space_mb or M.NULL, days_fit = M.NULL,
+           ram_mb = 6 + (f.adblock and 6 or 0) + geo, rewrite_days = cur.rewrite_days, notes = {}, candidates = cands }
+end
+
+------------------------------------------------------------------ plan (plan 16.7)
+-- o = { state = setup state, dns = { source, logging } }
+function M.plan(draft, report, inv, o)
+  o = o or {}
+  local errs = {}
+  local function e(field, step, why) errs[#errs + 1] = { field = field, step = step, why = why } end
+  local f, srv, st = draft.features or {}, draft.server or {}, draft.storage or {}
+  if srv.auth == "router" then
+    if not AUTH.router_available(sys) then e("server.auth", "privacy", "Router login requires OpenWrt rpcd/ubus on this device.") end
+  elseif not srv.password and o.state ~= "complete" then
+    e("server.password", "privacy", "The dashboard password needs 10 characters or more.")
+  end
+  local ap = (inv.topology or "router") == "ap"
+  local has_wan, has_lan = false, false
+  for _, i in ipairs(draft.interfaces or {}) do if i.role == "wan" then has_wan = true elseif i.role == "lan" or i.role == "guest" then has_lan = true end end
+  if not ap and not has_wan then e("interfaces", "interfaces", "Choose which interface connects to the internet.") end
+  if not has_lan then e("interfaces", "interfaces", "Keep at least one local network.") end
+  local cand
+  for _, c in ipairs(inv.storage or {}) do if c.path == st.data_dir then cand = c end end
+  if not cand then e("storage", "storage", "Choose one of the storage places listed.")
+  elseif not cand.offered then e("storage", "storage", "This place cannot hold history: " .. ((cand.warnings or {})[1] or "it is not writable.")) end
+  local inst = {}
+  local seen = {}
+  for _, p in ipairs(draft.installs or {}) do
+    if not seen[p] then
+      seen[p] = true
+      local x = inv.installs and inv.installs[p]
+      if not ALLOW[p] then e("installs", "router", p .. " is not on the list of packages jiospidown installs.")
+      elseif not x then -- already installed, or nothing to add
+      elseif not x.allowed then e("installs", "router", p .. " cannot be installed: " .. (x.why_text or x.why or "not possible"))
+      else inst[#inst + 1] = x end
+    end
+  end
+  local free = (inv.router or {}).overlay_free_kb
+  local need = 0; for _, x in ipairs(inst) do need = need + (x.installed_kb or 0) end
+  if #inst > 0 and free and need + 256 > free then e("installs", "router", ("These packages need %d KB on flash and only %d KB is free."):format(need, free)) end
+  local mgr = (inv.router or {}).pkg
+  local cfgp = (inv.router or {}).config_path or "the settings file"
+  local acts = {
+    { id = "write_config", text = "Save settings", impact = "none", consent = M.NULL },
+    { id = "data_dir", text = "Create " .. (st.data_dir or "the data folder") .. " and test a write", impact = "none", consent = M.NULL },
+    { id = "password",
+      text = srv.auth == "router" and "Use router login and delete setup code"
+        or ((srv.password or o.state ~= "complete") and "Set dashboard login and delete the setup code" or "Keep the current dashboard login"),
+      impact = "none", consent = M.NULL },
+  }
+  for _, x in ipairs(inst) do
+    acts[#acts + 1] = { id = "install:" .. x.pkg, kind = "install", pkg = x.pkg,
+      text = ("Install %s (%d KB download, %d KB on flash)"):format(x.pkg, x.download_kb or 0, x.installed_kb or 0),
+      impact = "nothing restarts" .. (mgr == "opkg" and "; the package lists are refreshed first" or ""), consent = "install:" .. x.pkg }
+  end
+  local dl = {}; for _, x in ipairs(draft.downloads or {}) do dl[x] = true end
+  if dl.geo then acts[#acts + 1] = { id = "download_geo", text = M.DOWNLOADS.geo.text, impact = M.DOWNLOADS.geo.impact, consent = "download_geo" } end
+  local dsrc = by_id(report)["dns.source"]
+  if f.dns and dsrc and dsrc.src == "dnsmasq" and dsrc.why == "logging_off" then
+    acts[#acts + 1] = { id = "dns_restart", text = "Turn on DNS query logging", impact = "DNS stops for about 1 second", consent = "dns_restart", when = { "now", "04:00", "never" } }
+  end
+  if f.adblock then acts[#acts + 1] = { id = "download_adblock", text = "Download the block list (1.5 MB)", impact = "uses about 1.5 MB of data", consent = "download_adblock" } end
+  -- last: the collector restarts itself once everything else is done
+  acts[#acts + 1] = { id = "restart", text = "Restart jiospidown (nothing else restarts)", impact = "the dashboard pauses for about 1 s", consent = M.NULL }
+  local preview = M.render_preview(draft)
+  return { valid = #errs == 0, errors = errs, actions = acts, config_preview = preview }
+end
+
+------------------------------------------------------------------ config
+-- the draft applied to the settings sections (settings.lua st); the setup state is left to the caller
+function M.apply_config(st, draft)
+  local srv = draft.server or {}
+  S.set(st, "main", "jiospidown", "config_version", tostring(require("jiospidown.migrate").CURRENT))
+  S.set(st, "main", "jiospidown", "data_dir", draft.storage.data_dir)
+  S.set(st, "setup", "setup", "topology", draft.topology)
+  S.set(st, "setup", "setup", "tier", draft.tier)
+  S.set(st, "setup", "setup", "wizard_version", tostring(M.WIZARD_VERSION))
+  S.drop(st, "interface")
+  for _, i in ipairs(draft.interfaces) do
+    S.add(st, "interface", nil, { name = i.name, kind = i.kind, role = i.role, primary = i.primary and "1" or nil, label = i.label, origin = i.origin })
+  end
+  local wl = {}
+  for _, w in ipairs(draft.wifi or {}) do if not w.ignore then wl[#wl + 1] = w.name end end
+  S.set(st, "wifi", "wifi", "ifname", #wl > 0 and wl or nil)
+  local mode = draft.storage.mode
+  mode = (mode == "usb_fat" and "usb") or ((mode == "flash_nand" or mode == "flash_nor" or mode == "emmc" or mode == "vendor" or mode == "extroot" or mode == "other") and "flash") or mode
+  if mode == "usb" or mode == "flash" or mode == "ram" then S.set(st, "storage", "storage", "mode", mode) end
+  local days = DAYS[draft.storage.preset] or 31
+  S.set(st, "history", "history", "days", tostring(days))
+  S.set(st, "history", "history", "insights_days", tostring(days == 31 and 35 or days))
+  if draft.features.per_device_domains ~= nil then S.set(st, "features", "features", "per_device_domains", draft.features.per_device_domains and "1" or "0") end
+  if draft.features.adblock ~= nil then S.set(st, "adblock", "adblock", "enabled", draft.features.adblock and "1" or "0") end
+  if draft.dns.source then S.set(st, "dns", "dns", "source", draft.features.dns == false and "none" or draft.dns.source) end
+  S.set(st, "server", "server", "port", tostring(srv.port or 9080))
+  if #(srv.listen or {}) > 0 then S.set(st, "server", "server", "listen", srv.listen) end
+  local auth = AUTH.norm_mode(srv.auth) or "key"
+  S.set(st, "server", "server", "auth", auth)
+  S.set(st, "server", "server", "username", auth == "key" and srv.username or nil)
+  return st
+end
+
+function M.render_preview(draft)
+  local st = M.apply_config(S.load(nil, { backend = "memory" }), M.clean_draft(draft) or draft)
+  S.set(st, "setup", "setup", "state", "complete")
+  return S.render(st)
+end
+
+------------------------------------------------------------------ jobs (collector side)
+function M.job_new(id, p, consents, schedule)
+  local ok = {}; for _, c in ipairs(consents or {}) do ok[c] = true end
+  local when = (schedule or {}).dns_restart or "now"
+  local steps = {}
+  for _, a in ipairs(p.actions) do
+    local s = { id = a.id, text = a.text, status = "pending" }
+    if a.consent ~= M.NULL and a.consent ~= nil and not ok[a.consent] then s.status, s.detail = "skipped", "Not now. You can do this later in Settings."
+    elseif a.id == "dns_restart" and when == "never" then s.status, s.detail = "skipped", "Not now. The DNS card offers it again."
+    elseif a.id == "dns_restart" and when == "04:00" then s.status, s.detail, s.at = "pending", nil, "04:00" end
+    steps[#steps + 1] = s
+  end
+  return { id = id, steps = steps, ts = sys.time(), done = false }
+end
+
+function M.job_public(job)
+  local done, ok = true, true
+  local steps = {}
+  for _, s in ipairs(job.steps) do
+    -- once run_job is through, a step still pending is the restart waiting for a failed step
+    if s.status == "running" or (s.status == "pending" and not job.done) then done = false end
+    if s.status == "failed" then ok = false end
+    steps[#steps + 1] = { id = s.id, text = s.text, status = s.status, detail = s.detail or M.NULL }
+  end
+  if job.error then done, ok = true, false end
+  return { done = done, ok = done and ok, steps = steps, error = job.error }
+end
+
+-- the next 04:00 (local time) after t
+function M.next_0400(t)
+  local d = os.date("*t", t)
+  d.hour, d.min, d.sec = 4, 0, 0
+  local at = os.time(d)
+  if at <= t then at = at + 86400 end
+  return at
+end
+
+-- one step; returns status, detail. ctx = { cfg, base, run, draft, probes, report, settings_backup,
+-- key_path, token_path, web_group, sched_path, cli, write_progress }
+local STEP = {}
+function STEP.write_config(ctx)
+  local st = S.load(ctx.base)
+  -- a first run is in progress until the restart step; a run after setup was complete ("Run
+  -- setup again", a Fix link) keeps it complete, so the dashboard and its key keep working
+  -- while a step fails or waits for a retry
+  local first = S.setup_state(st) ~= "complete"
+  local okc, err = pcall(function() M.apply_config(st, ctx.draft); if first then S.set(st, "setup", "setup", "state", "in_progress") end end)
+  if not okc then return "failed", tostring(err) end
+  local ok, why = S.commit(st, ctx.settings_backup)
+  if not ok then return "failed", why end
+  return "ok", "Saved."
+end
+function STEP.data_dir(ctx)
+  local d = ctx.draft.storage.data_dir
+  sys.exec("mkdir -p '" .. d .. "' 2>/dev/null")   -- (clean_draft allows no quote in it)
+  local t = d .. "/.jiospidown-write-test"
+  if not sys.writef(t, "ok") then return "failed", "Cannot write to " .. d .. "." end
+  if not sys.rename(t, t .. "2") then sys.remove(t); return "failed", "Cannot rename a file in " .. d .. "." end
+  sys.remove(t .. "2")
+  if ctx.web_group then sys.exec("chgrp " .. ctx.web_group .. " '" .. d .. "' && chmod 0750 '" .. d .. "'") end
+  return "ok", "Created; write test passed."
+end
+function STEP.password(ctx)
+  if ctx.draft.server.auth == "router" then
+    local k, why = AUTH.ensure_signing_key(ctx.key_path)
+    if not k then return "failed", why or "Cannot create signing key." end
+    if ctx.token_path then sys.remove(ctx.token_path) end
+    return "ok", "Router login enabled; setup code deleted."
+  end
+  local p = ctx.draft.server.password
+  local keep = not p and (sys.readf(ctx.key_path) or ""):match("%S")
+  if not p and not keep then
+    -- a run after setup that moved the data folder (tarball: the key lives there): the current
+    -- password moves with it, or the dashboard would lock its own user out
+    p = ctx.old_key_path and ctx.old_key_path ~= ctx.key_path and (sys.readf(ctx.old_key_path) or ""):match("^%s*(%S+)")
+    if not p then return "failed", "No password was given and there is no current one." end
+  end
+  if not keep then
+    if not sys.writef_private(ctx.key_path, p) then return "failed", "Cannot write the key file." end
+    if ctx.web_group then sys.exec("chgrp " .. ctx.web_group .. " '" .. ctx.key_path .. "' && chmod 640 '" .. ctx.key_path .. "'") end
+    if not ctx.draft.server.password then p = nil end
+  end
+  if ctx.token_path then sys.remove(ctx.token_path) end
+  return "ok", p and "Password set; setup code deleted." or "Current password kept."
+end
+-- what each package puts on the router (25.12's apk packages moved tcpdump to /usr/bin)
+local PROVIDES = { ["tcpdump-mini"] = { "/usr/sbin/tcpdump", "/usr/bin/tcpdump" }, iw = { "/usr/sbin/iw", "/usr/bin/iw" },
+                   ["ca-bundle"] = { "/etc/ssl/certs/ca-certificates.crt" }, ["block-mount"] = { "/sbin/block", "/usr/sbin/block" } }
+local function provided(pkg) for _, p in ipairs(PROVIDES[pkg] or {}) do if sys.exists(p) then return true end end end
+M.INSTALL_S, M.DOWNLOAD_S = 600, 300   -- a step that takes longer is stopped and fails
+function STEP.install(ctx, pkg)
+  if not ALLOW[pkg] then return "failed", "Not on the list of packages jiospidown installs." end
+  local pl = PL.open({ sys = sys, cfg = ctx.cfg })
+  local mgr = pl.manager
+  if mgr == "none" then return "failed", "No package manager." end
+  local out = pl:install(pkg, { update = true, timeout = M.INSTALL_S })
+  if provided(pkg) or pl:installed(pkg) then return "ok", pkg .. " installed." end
+  local last = (out:match("([^\n]+)\n*$") or ""):sub(1, 200)
+  return "failed", mgr .. " could not install " .. pkg .. (last ~= "" and (": " .. last) or ".") .. " Nothing else was changed."
+end
+function STEP.download_geo(ctx)
+  local out = sys.run_for("JIOSPIDOWN_BASE='" .. ctx.base .. "' lua '" .. ctx.base .. "/cli.lua' geo update 2>&1", M.DOWNLOAD_S)
+  if out:match("saved") or out:match("verified") or sys.exists(ctx.draft.storage.data_dir .. "/geo.bin") then return "ok", "Map data downloaded, checksum verified." end
+  local why = (out:match("jiospidown: ([^\n]+)") or out:match("([^\n]+)\n*$") or "no answer"):sub(1, 160)
+  -- the CLI's own advice (--sha256, --no-verify) is for a person at the shell, not for this page
+  if why:match("^no checksum") then return "failed", "The map data has no published checksum yet, so it was not downloaded. Try again later from Settings." end
+  return "failed", "The download did not finish: " .. why
+end
+function STEP.download_adblock(ctx)
+  local d = ctx.draft.storage.data_dir
+  sys.writef(d .. "/adblock.on", "1")
+  if ctx.run and not sys.exists(ctx.run .. "/adblock.hosts") then sys.writef(ctx.run .. "/adblock.hosts", "") end
+  sys.exec("JIOSPIDOWN_DATA='" .. d .. "' JIOSPIDOWN_RUN='" .. ctx.run .. "' '" .. ctx.base .. "/adblock.sh' update </dev/null >/dev/null 2>&1 &")
+  return "ok", "Block list download started; the ad blocker turns on when it has finished."
+end
+function STEP.dns_restart(ctx, _, s)
+  if s.at == "04:00" then
+    local at = M.next_0400(sys.time())
+    local j = sys.loadjson(ctx.sched_path, {}) or {}
+    j.dns_restart = at
+    sys.writef(ctx.sched_path, sys.json.stringify(j))
+    return "scheduled", "Tonight at 4:00."
+  end
+  return M.dns_logging_on(ctx.probes, ctx.cfg)
+end
+-- turn on dnsmasq query logging now: the commands dnsmasq_uci:setup(true) returns (fixed uci
+-- settings, nothing from a request), then the restart. Used by apply and by the 04:00 schedule.
+function M.dns_logging_on(probes, cfg)
+  local d = probes and probes.dns_setup
+  if not d or not d.setup then return "failed", "dnsmasq's settings are not readable here." end
+  local plan_, why = d:setup(true)
+  if not plan_ then return "ok", why == "nothing to change" and "Query logging was already on." or tostring(why) end
+  for _, c in ipairs(plan_.changes or {}) do
+    if not c:match("^uci [%w_%-%s%./@%[%]=']+$") then return "failed", "unexpected command" end
+  end
+  if cfg and cfg.adblock_hosts and not sys.exists(cfg.adblock_hosts) then sys.writef(cfg.adblock_hosts, "") end
+  local t0 = sys.now()
+  local r = sys.exec(table.concat(plan_.changes, " && ") .. (plan_.restart and (" && " .. plan_.restart .. " >/dev/null 2>&1") or ""))
+  if not (r == 0 or r == true) then return "failed", "dnsmasq could not be reconfigured." end
+  return "ok", ("dnsmasq restarted; DNS was down for %.1f s."):format(sys.now() - t0)
+end
+function STEP.restart(ctx)
+  local st = S.load(ctx.base)
+  S.set(st, "setup", "setup", "state", "complete")
+  S.set(st, "setup", "setup", "completed", tostring(sys.time()))
+  local ok, why = S.commit(st)
+  if not ok then return "failed", why end
+  if ctx.report and ctx.baseline_path then sys.writef(ctx.baseline_path, sys.json.stringify(ctx.report)) end
+  ctx.restart = true
+  return "ok", "jiospidown restarts now and starts recording."
+end
+
+-- run every pending step in order; restart only when nothing failed (it then stays pending).
+-- ctx.progress(job) is called after each step (the collector writes the job file).
+function M.run_job(job, ctx)
+  local failed = false
+  for _, s in ipairs(job.steps) do
+    if s.status == "pending" or s.status == "running" then
+      if s.id == "restart" and failed then
+        s.status, s.detail = "pending", "Waits for the steps that failed."
+      else
+        s.status = "running"; if ctx.progress then ctx.progress(job) end
+        local fn, arg = STEP[s.id], nil
+        if not fn and s.id:match("^install:") then fn, arg = STEP.install, s.id:sub(9) end
+        local ok, st, detail
+        if fn then ok, st, detail = pcall(fn, ctx, arg, s) else ok, st, detail = true, "failed", "unknown step" end
+        if not ok then st, detail = "failed", tostring(st):sub(1, 200) end
+        s.status, s.detail = st, detail
+        if st == "failed" then failed = true end
+        if ctx.progress then ctx.progress(job) end
+      end
+    elseif s.status == "failed" then failed = true end
+  end
+  job.done = true
+  return job
+end
+
+-- "Continue without it": the failed steps are marked skipped and the restart that waited for them
+-- runs. Only optional steps can be left out; settings, the data folder and the password cannot.
+M.REQUIRED = { write_config = true, data_dir = true, password = true }
+function M.skip(job)
+  for _, s in ipairs(job.steps) do
+    if s.status == "failed" and M.REQUIRED[s.id] then return nil, "required" end
+  end
+  for _, s in ipairs(job.steps) do
+    if s.status == "failed" then s.status, s.detail = "skipped", "Left out: " .. tostring(s.detail or "it failed")
+    elseif s.id == "restart" and s.status == "pending" then s.detail = nil end
+  end
+  job.done = false
+  return job
+end
+
+-- a retry: failed steps (and the restart that waited for them) run again
+function M.retry(job)
+  for _, s in ipairs(job.steps) do if s.status == "failed" or (s.id == "restart" and s.status == "pending") then s.status, s.detail = "pending", nil end end
+  job.done = false
+  return job
+end
+
+return M

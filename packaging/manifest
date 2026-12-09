@@ -1,0 +1,71 @@
+# What each build ships, where, and with which mode (plan 11). packaging/stage.sh reads this
+# file; the OpenWrt package (openwrt/jiospidown/Makefile, .apk and .ipk) and the tarballs (build.sh)
+# both lay their files out with it, and tests/unit/packaging_test.lua checks staged trees
+# against it.
+#
+#   source   package-mode package-path   tarball-mode tarball-path   [profiles]
+#
+# source        relative to the repository. "?" at the end: optional (not shipped when
+#               missing). {profile} is the tarball profile. A source ending in .in is a
+#               template, filled in by tarball/render.awk with packaging/values.conf and,
+#               for a tarball, the profile's tarball/profiles/<profile>.conf.
+# mode          644 or 755 for a file; "tree" copies a directory as it is (file modes from the
+#               repository); "www" is a tree whose *.html files get a content version on every
+#               local script and stylesheet (src="app.js" -> src="app.js?v=<8 hex of md5>"), so a
+#               cache never serves an old file under a new page (plan 3.2). "- -": not shipped.
+# package-path  absolute path in the .apk/.ipk
+# tarball-path  relative to the bundle root
+# profiles      the tarball profiles that ship the line (default: every profile)
+#
+# A tarball's install.sh makes its 755 files executable (copies that lose modes on the way, a
+# USB stick for instance): that list is made from the 755 lines below, in this order, without
+# install.sh itself (@@EXEC@@ in tarball/install.sh.in).
+#
+# Every file in router/ (top level) and in openwrt/jiospidown/files/ has a line; the test checks.
+
+# programs
+router/jiospidownd.lua                       755 /usr/lib/jiospidown/jiospidownd.lua      755 jiospidownd.lua
+router/collector.lua                      -   -                                  755 collector.lua
+router/httpd.lua                          -   -                                  755 httpd.lua
+packaging/tarball/start.sh.in             -   -                                  755 start.sh
+packaging/tarball/stop.sh.in              -   -                                  755 stop.sh
+packaging/tarball/uninstall.sh.in         -   -                                  755 uninstall.sh
+router/turso-send.sh                      755 /usr/lib/jiospidown/turso-send.sh     755 turso-send.sh
+router/adblock.sh                         755 /usr/lib/jiospidown/adblock.sh        755 adblock.sh
+packaging/tarball/jiospidown.sh              -   -                                  755 jiospidown                 generic-tarball
+packaging/tarball/install.sh.in           -   -                                  755 install.sh
+# run through lua in a tarball (`lua cli.lua`, remote/jobs.lua); the package's prerm runs cli.lua itself
+router/cli.lua                            755 /usr/lib/jiospidown/cli.lua           644 cli.lua
+router/remote-job.lua                     755 /usr/lib/jiospidown/remote-job.lua    644 remote-job.lua
+packaging/openwrt/jiospidown/files/tunnel-run 755 /usr/lib/jiospidown/tunnel-run      -   -
+
+# Lua and data
+router/api.lua                            644 /usr/lib/jiospidown/api.lua           644 api.lua
+router/sink-send.lua                      644 /usr/lib/jiospidown/sink-send.lua     644 sink-send.lua
+router/command-job.lua                    644 /usr/lib/jiospidown/command-job.lua   644 command-job.lua
+router/probe.lua                          644 /usr/lib/jiospidown/probe.lua         644 probe.lua
+router/geohints.txt                       644 /usr/lib/jiospidown/geohints.txt      644 geohints.txt
+# the data map's database: built by dev/build-geodb.py; a package downloads it (jiospidown geo update)
+router/geo.bin?                           -   -                                  644 geo.bin
+router/lib                                tree /usr/lib/jiospidown/lib              tree lib
+router/schema.sql                         -   -                                  -   -
+router/turso.env.example                  -   -                                  -   -
+
+# the web page, and the CGI entry for /api/x, /api/setup/<name> and /api/remote/<name>
+router/www                                www /usr/share/jiospidown/www             www www
+packaging/openwrt/jiospidown/files/api-cgi   755 /usr/share/jiospidown/www/api/x       755 www/api/x       generic-tarball
+packaging/openwrt/jiospidown/files/api-cgi   755 /usr/share/jiospidown/www/api/setup   755 www/api/setup   generic-tarball
+packaging/openwrt/jiospidown/files/api-cgi   755 /usr/share/jiospidown/www/api/remote  755 www/api/remote  generic-tarball
+
+# system integration (package), settings and version (tarball; the package writes its own
+# VERSION with the release number, see the Makefile)
+packaging/openwrt/jiospidown/files/jiospidown.cli          755 /usr/bin/jiospidown                  -   -
+packaging/openwrt/jiospidown/files/jiospidown.init.in      755 /etc/init.d/jiospidown               -   -
+packaging/openwrt/jiospidown/files/jiospidown-tunnel.init  755 /etc/init.d/jiospidown-tunnel        -   -
+# 0644: the unprivileged web server reads it (no secrets; those are mode-600 files in /etc/jiospidown)
+packaging/openwrt/jiospidown/files/jiospidown.config       644 /etc/config/jiospidown               -   -
+packaging/openwrt/jiospidown/files/jiospidown.defaults     755 /etc/uci-defaults/90-jiospidown      -   -
+packaging/openwrt/jiospidown/files/jiospidown.keep         644 /lib/upgrade/keep.d/jiospidown       -   -
+packaging/tarball/profiles/{profile}.jiospidown.conf    -   -                                 644 jiospidown.conf
+packaging/VERSION                                    -   -                                 644 VERSION   generic-tarball
+LICENSE                                              -   -                                 644 LICENSE   generic-tarball

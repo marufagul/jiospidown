@@ -1,0 +1,21 @@
+Survey data from phy0-ap0
+	frequency:			2437 MHz [in use]
+	noise:				-95 dBm
+	channel active time:		987654 ms
+	channel busy time:		123456 ms
+	channel receive time:		100000 ms
+	channel transmit time:		20000 ms
+Survey data from phy0-ap0
+	frequency:			2457 MHz
+	noise:				-98 dBm
+	channel active time:		987654 ms
+	channel busy time:		123456 ms
+	channel receive time:		100000 ms
+	channel transmit time:		20000 ms
+Survey data from phy0-ap0
+	frequency:			2477 MHz
+	noise:				-98 dBm
+	channel active time:		987654 ms
+	channel busy time:		123456 ms
+	channel receive time:		100000 ms
+	channel transmit time:		20000 ms

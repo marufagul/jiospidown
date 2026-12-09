@@ -1,0 +1,1193 @@
+{
+ "schema": 2,
+ "ts": 1796469217,
+ "interval_s": 2,
+ "caps": {
+  "profile": "jiorouter-ax6000",
+  "wifi": {
+   "ok": true,
+   "src": "iw"
+  },
+  "wifi_retries": {
+   "ok": true,
+   "src": "iw"
+  },
+  "wired_hosts": {
+   "ok": true,
+   "src": "neigh"
+  },
+  "host_rates": {
+   "ok": true,
+   "src": "station",
+   "wired": null
+  },
+  "flows": {
+   "ok": true,
+   "src": "procfs"
+  },
+  "flow_bytes": {
+   "ok": false,
+   "why": "hw_fastpath"
+  },
+  "dns": {
+   "ok": true,
+   "src": "dnsmasq",
+   "all_clients": true
+  },
+  "dns_blocked": {
+   "ok": true
+  },
+  "adblock": {
+   "ok": true,
+   "src": "hosts",
+   "managed": true
+  },
+  "block": {
+   "ok": true,
+   "src": "iptables"
+  },
+  "capture": {
+   "ok": true,
+   "src": "tcpdump"
+  },
+  "crash": {
+   "ok": true,
+   "src": "pstore"
+  },
+  "mdns": {
+   "ok": true
+  },
+  "geo": {
+   "ok": true,
+   "src": "geo.bin"
+  },
+  "sync": {
+   "ok": true,
+   "src": "libsql"
+  },
+  "ipv6": {
+   "ok": true
+  },
+  "vendor": []
+ },
+ "router": {
+  "model": "JioRouter AX6000",
+  "soc": "MediaTek MT7986A",
+  "firmware": "OpenWrt 25.12",
+  "kernel": null,
+  "hostname": null,
+  "uptime_s": 8863,
+  "cpu_pct": 16.9,
+  "load1": 5.02,
+  "temp_c": null,
+  "mem_total_bytes": 488062976,
+  "mem_avail_bytes": 218673152,
+  "conntrack": {
+   "count": 929,
+   "max": 40960
+  },
+  "cpu_hist": [],
+  "mem_hist": [],
+  "storage": [
+   {
+    "role": "data",
+    "path": "/tmp/app/jiospidown/data",
+    "tier": "flash",
+    "total_bytes": 173600768,
+    "free_bytes": 148619264
+   },
+   {
+    "role": "run",
+    "path": "/tmp/jiospidown",
+    "tier": "ram",
+    "total_bytes": 240201728,
+    "free_bytes": 223807488
+   }
+  ],
+  "self": {
+   "collector_rss_bytes": 3502080,
+   "httpd_rss_bytes": 1720320,
+   "data_bytes": 421888,
+   "run_bytes": 200704,
+   "written_today_bytes": null
+  }
+ },
+ "wan": {
+  "ifname": "pppoe-wan",
+  "phys_ifname": null,
+  "proto": "pppoe",
+  "up": true,
+  "since": 1796460354,
+  "ip4": "203.0.113.42",
+  "ip6": null,
+  "prefix6": null,
+  "peer": "203.0.113.1",
+  "isp": "JioFiber",
+  "down_bps": 896783,
+  "up_bps": 379561,
+  "today_rx_bytes": 254957,
+  "today_tx_bytes": 107910,
+  "spark_down_mbps": [
+   0,
+   0.9
+  ],
+  "latency_ms": {
+   "cloudflare": 4.209,
+   "google": 5.282,
+   "isp": 4.374
+  }
+ },
+ "lan": {
+  "segments": [
+   {
+    "id": "lan",
+    "ifname": "br-lan",
+    "role": "lan",
+    "ip4": "192.168.1.1",
+    "cidr4": "192.168.1.0/24",
+    "prefixes6": []
+   }
+  ]
+ },
+ "radios": [
+  {
+   "id": "radio0",
+   "phy": null,
+   "band": "5",
+   "channel": 36,
+   "freq_mhz": 5180,
+   "width_mhz": 160,
+   "txpower_dbm": 12,
+   "noise_dbm": null,
+   "standard": "ax",
+   "wifi_tx_bps": null,
+   "bss": [
+    {
+     "ifname": "phy0-ap0",
+     "ssid": "home-5G",
+     "bssid": null,
+     "segment": "lan",
+     "hidden": false,
+     "stations": 10
+    }
+   ]
+  },
+  {
+   "id": "radio1",
+   "phy": null,
+   "band": "2.4",
+   "channel": 11,
+   "freq_mhz": 2462,
+   "width_mhz": 20,
+   "txpower_dbm": 12,
+   "noise_dbm": null,
+   "standard": "ax",
+   "wifi_tx_bps": null,
+   "bss": [
+    {
+     "ifname": "phy1-ap0",
+     "ssid": "home-2G",
+     "bssid": null,
+     "segment": "lan",
+     "hidden": false,
+     "stations": 1
+    }
+   ]
+  }
+ ],
+ "devices": [
+  {
+   "mac": "7e:29:99:fd:af:e5",
+   "ip4": "192.168.1.9",
+   "ip6": [],
+   "host": "iPhone",
+   "name": null,
+   "segment": "lan",
+   "first_seen": 1796469215,
+   "blocked": false,
+   "link": {
+    "type": "wifi",
+    "radio": "radio0",
+    "ifname": "phy0-ap0",
+    "ssid": "home-5G",
+    "band": "5",
+    "channel": 36,
+    "signal_dbm": -71,
+    "noise_dbm": null,
+    "tx_rate_bps": 1080600000,
+    "rx_rate_bps": 432300000,
+    "retry_pct": 0,
+    "inactive_ms": 490,
+    "connected_s": null,
+    "standard": null
+   },
+   "down_bps": 0,
+   "up_bps": 457,
+   "rate_src": "station",
+   "spark_down_mbps": [
+    0,
+    0
+   ],
+   "act": [],
+   "sig_hist": [],
+   "dns": {
+    "apps": [],
+    "blocked_today": null
+   },
+   "flows": [
+    [
+     "49.44.190.254",
+     "udp",
+     4500,
+     40775,
+     null
+    ]
+   ],
+   "mdns": null
+  },
+  {
+   "mac": "d6:23:7b:2e:d9:1e",
+   "ip4": "192.168.1.14",
+   "ip6": [],
+   "host": "OnePlus-Nord-CE5",
+   "name": null,
+   "segment": "lan",
+   "first_seen": 1796469215,
+   "blocked": false,
+   "link": {
+    "type": "wifi",
+    "radio": "radio0",
+    "ifname": "phy0-ap0",
+    "ssid": "home-5G",
+    "band": "5",
+    "channel": 36,
+    "signal_dbm": -65,
+    "noise_dbm": null,
+    "tx_rate_bps": 720600000,
+    "rx_rate_bps": 432300000,
+    "retry_pct": 0,
+    "inactive_ms": 7040,
+    "connected_s": null,
+    "standard": null
+   },
+   "down_bps": 0,
+   "up_bps": 0,
+   "rate_src": "station",
+   "spark_down_mbps": [
+    0,
+    0
+   ],
+   "act": [],
+   "sig_hist": [],
+   "dns": {
+    "apps": [],
+    "blocked_today": null
+   },
+   "flows": [
+    [
+     "192.178.158.188",
+     "tcp",
+     5228,
+     3959,
+     null
+    ],
+    [
+     "57.144.95.32",
+     "udp",
+     443,
+     2904,
+     null
+    ],
+    [
+     "129.227.192.34",
+     "tcp",
+     9080,
+     474,
+     null
+    ],
+    [
+     "57.144.40.3",
+     "tcp",
+     443,
+     261,
+     null
+    ],
+    [
+     "216.239.35.0",
+     "udp",
+     123,
+     152,
+     null
+    ]
+   ],
+   "mdns": null
+  },
+  {
+   "mac": "62:be:31:20:1e:69",
+   "ip4": "192.168.1.5",
+   "ip6": [],
+   "host": "Mac",
+   "name": null,
+   "segment": "lan",
+   "first_seen": 1796469215,
+   "blocked": false,
+   "link": {
+    "type": "wifi",
+    "radio": "radio0",
+    "ifname": "phy0-ap0",
+    "ssid": "home-5G",
+    "band": "5",
+    "channel": 36,
+    "signal_dbm": -60,
+    "noise_dbm": null,
+    "tx_rate_bps": 1200900000,
+    "rx_rate_bps": 8100000,
+    "retry_pct": 0,
+    "inactive_ms": 40,
+    "connected_s": null,
+    "standard": null
+   },
+   "down_bps": 51754,
+   "up_bps": 62859,
+   "rate_src": "station",
+   "spark_down_mbps": [
+    0,
+    0.05
+   ],
+   "act": [],
+   "sig_hist": [],
+   "dns": {
+    "apps": [],
+    "blocked_today": null
+   },
+   "flows": [
+    [
+     "17.242.13.4",
+     "tcp",
+     5223,
+     28773,
+     null
+    ],
+    [
+     "64.239.123.1",
+     "tcp",
+     443,
+     7771,
+     null
+    ],
+    [
+     "108.158.232.78",
+     "tcp",
+     443,
+     7530,
+     null
+    ],
+    [
+     "198.41.192.37",
+     "tcp",
+     7844,
+     7250,
+     null
+    ],
+    [
+     "15.197.213.252",
+     "tcp",
+     443,
+     6176,
+     null
+    ],
+    [
+     "3.33.235.18",
+     "tcp",
+     443,
+     6175,
+     null
+    ],
+    [
+     "15.197.213.252",
+     "tcp",
+     443,
+     6175,
+     null
+    ],
+    [
+     "15.197.213.252",
+     "tcp",
+     443,
+     6124,
+     null
+    ]
+   ],
+   "mdns": null
+  },
+  {
+   "mac": "fe:da:a0:ee:e8:b9",
+   "ip4": "192.168.1.15",
+   "ip6": [],
+   "host": null,
+   "name": null,
+   "segment": "lan",
+   "first_seen": 1796469215,
+   "blocked": false,
+   "link": {
+    "type": "wifi",
+    "radio": "radio0",
+    "ifname": "phy0-ap0",
+    "ssid": "home-5G",
+    "band": "5",
+    "channel": 36,
+    "signal_dbm": -62,
+    "noise_dbm": null,
+    "tx_rate_bps": 600400000,
+    "rx_rate_bps": 288200000,
+    "retry_pct": 0,
+    "inactive_ms": 910,
+    "connected_s": null,
+    "standard": null
+   },
+   "down_bps": 323,
+   "up_bps": 3074,
+   "rate_src": "station",
+   "spark_down_mbps": [
+    0,
+    0
+   ],
+   "act": [],
+   "sig_hist": [],
+   "dns": {
+    "apps": [],
+    "blocked_today": null
+   },
+   "flows": [
+    [
+     "17.242.13.4",
+     "tcp",
+     443,
+     7310,
+     null
+    ],
+    [
+     "2606:4700:90c0:02be:1f39:0000:d47d:0b9b",
+     "tcp",
+     443,
+     6914,
+     null
+    ],
+    [
+     "104.18.8.208",
+     "tcp",
+     443,
+     6493,
+     null
+    ],
+    [
+     "2001:4860:482a:9b00:0000:0000:0000:0000",
+     "udp",
+     443,
+     6155,
+     null
+    ],
+    [
+     "2606:4700:90c2:fa42:3139:0000:6812:5e29",
+     "tcp",
+     443,
+     6041,
+     null
+    ],
+    [
+     "2404:6800:4013:0804:0000:0000:0000:0084",
+     "udp",
+     443,
+     5807,
+     null
+    ],
+    [
+     "2001:4860:482a:9b00:0000:0000:0000:0000",
+     "udp",
+     443,
+     5664,
+     null
+    ],
+    [
+     "184.73.67.181",
+     "tcp",
+     443,
+     5224,
+     null
+    ]
+   ],
+   "mdns": null
+  },
+  {
+   "mac": "d8:d6:68:99:7f:5c",
+   "ip4": "192.168.1.2",
+   "ip6": [],
+   "host": null,
+   "name": null,
+   "segment": "lan",
+   "first_seen": 1796469215,
+   "blocked": false,
+   "link": {
+    "type": "wifi",
+    "radio": "radio1",
+    "ifname": "phy1-ap0",
+    "ssid": "home-2G",
+    "band": "2.4",
+    "channel": 11,
+    "signal_dbm": -58,
+    "noise_dbm": null,
+    "tx_rate_bps": 58500000,
+    "rx_rate_bps": 21700000,
+    "retry_pct": 0,
+    "inactive_ms": 4500,
+    "connected_s": null,
+    "standard": null
+   },
+   "down_bps": 0,
+   "up_bps": 0,
+   "rate_src": "station",
+   "spark_down_mbps": [
+    0,
+    0
+   ],
+   "act": [],
+   "sig_hist": [],
+   "dns": {
+    "apps": [],
+    "blocked_today": null
+   },
+   "flows": [
+    [
+     "255.255.255.255",
+     "udp",
+     6667,
+     197200,
+     null
+    ]
+   ],
+   "mdns": null
+  },
+  {
+   "mac": "ba:1d:6d:13:2c:de",
+   "ip4": "192.168.1.6",
+   "ip6": [],
+   "host": "iPhone",
+   "name": null,
+   "segment": "lan",
+   "first_seen": 1796469215,
+   "blocked": false,
+   "link": {
+    "type": "wifi",
+    "radio": "radio0",
+    "ifname": "phy0-ap0",
+    "ssid": "home-5G",
+    "band": "5",
+    "channel": 36,
+    "signal_dbm": -61,
+    "noise_dbm": null,
+    "tx_rate_bps": 540300000,
+    "rx_rate_bps": 720600000,
+    "retry_pct": 0,
+    "inactive_ms": 260,
+    "connected_s": null,
+    "standard": null
+   },
+   "down_bps": 3971,
+   "up_bps": 154,
+   "rate_src": "station",
+   "spark_down_mbps": [
+    0,
+    0
+   ],
+   "act": [],
+   "sig_hist": [],
+   "dns": {
+    "apps": [],
+    "blocked_today": null
+   },
+   "flows": [],
+   "mdns": null
+  },
+  {
+   "mac": "f8:ab:05:93:25:3c",
+   "ip4": "192.168.1.11",
+   "ip6": [],
+   "host": "DESKTOP-4K7M2QX",
+   "name": null,
+   "segment": "lan",
+   "first_seen": 1796469215,
+   "blocked": false,
+   "link": {
+    "type": "wifi",
+    "radio": "radio0",
+    "ifname": "phy0-ap0",
+    "ssid": "home-5G",
+    "band": "5",
+    "channel": 36,
+    "signal_dbm": -67,
+    "noise_dbm": null,
+    "tx_rate_bps": 864800000,
+    "rx_rate_bps": 1080600000,
+    "retry_pct": 3.8,
+    "inactive_ms": 20,
+    "connected_s": null,
+    "standard": null
+   },
+   "down_bps": 285351,
+   "up_bps": 266086,
+   "rate_src": "station",
+   "spark_down_mbps": [
+    0,
+    0.29
+   ],
+   "act": [],
+   "sig_hist": [],
+   "dns": {
+    "apps": [],
+    "blocked_today": null
+   },
+   "flows": [
+    [
+     "162.159.137.232",
+     "udp",
+     443,
+     5426,
+     null
+    ],
+    [
+     "104.18.125.108",
+     "udp",
+     443,
+     5120,
+     null
+    ],
+    [
+     "104.18.125.108",
+     "udp",
+     443,
+     5120,
+     null
+    ],
+    [
+     "104.18.125.108",
+     "udp",
+     443,
+     5120,
+     null
+    ],
+    [
+     "2604:2dc0:020c:6f01:0000:0000:0000:0001",
+     "udp",
+     11041,
+     880,
+     null
+    ],
+    [
+     "2604:2dc0:020c:6f00:0000:0000:0000:0001",
+     "udp",
+     13483,
+     880,
+     null
+    ],
+    [
+     "2400:adcc:013c:1400:0000:0000:0000:0005",
+     "udp",
+     6881,
+     619,
+     null
+    ],
+    [
+     "2400:2410:cfc0:ef00:d983:9b11:8fed:d0ad",
+     "udp",
+     6881,
+     619,
+     null
+    ]
+   ],
+   "mdns": null
+  },
+  {
+   "mac": "38:9b:73:a5:4d:ca",
+   "ip4": "192.168.1.8",
+   "ip6": [],
+   "host": "Living-room-TV",
+   "name": null,
+   "segment": "lan",
+   "first_seen": 1796469215,
+   "blocked": false,
+   "link": {
+    "type": "wifi",
+    "radio": "radio0",
+    "ifname": "phy0-ap0",
+    "ssid": "home-5G",
+    "band": "5",
+    "channel": 36,
+    "signal_dbm": -47,
+    "noise_dbm": null,
+    "tx_rate_bps": 433300000,
+    "rx_rate_bps": 585000000,
+    "retry_pct": 0,
+    "inactive_ms": 1010,
+    "connected_s": null,
+    "standard": null
+   },
+   "down_bps": 2310,
+   "up_bps": 13552,
+   "rate_src": "station",
+   "spark_down_mbps": [
+    0,
+    0
+   ],
+   "act": [],
+   "sig_hist": [],
+   "dns": {
+    "apps": [],
+    "blocked_today": null
+   },
+   "flows": [
+    [
+     "8.8.8.8",
+     "udp",
+     53,
+     658,
+     null
+    ],
+    [
+     "8.211.9.33",
+     "tcp",
+     6177,
+     580,
+     null
+    ],
+    [
+     "47.254.140.73",
+     "tcp",
+     6179,
+     176,
+     null
+    ],
+    [
+     "182.79.206.177",
+     "tcp",
+     443,
+     120,
+     null
+    ],
+    [
+     "2.23.210.83",
+     "tcp",
+     443,
+     120,
+     null
+    ],
+    [
+     "52.37.176.140",
+     "tcp",
+     443,
+     120,
+     null
+    ],
+    [
+     "182.79.206.177",
+     "tcp",
+     443,
+     120,
+     null
+    ],
+    [
+     "2.23.210.96",
+     "tcp",
+     443,
+     120,
+     null
+    ]
+   ],
+   "mdns": null
+  },
+  {
+   "mac": "3e:72:1f:cb:19:71",
+   "ip4": "192.168.1.12",
+   "ip6": [],
+   "host": null,
+   "name": null,
+   "segment": "lan",
+   "first_seen": 1796469215,
+   "blocked": false,
+   "link": {
+    "type": "wifi",
+    "radio": "radio0",
+    "ifname": "phy0-ap0",
+    "ssid": "home-5G",
+    "band": "5",
+    "channel": 36,
+    "signal_dbm": -77,
+    "noise_dbm": null,
+    "tx_rate_bps": 432400000,
+    "rx_rate_bps": 8100000,
+    "retry_pct": 0,
+    "inactive_ms": 910,
+    "connected_s": null,
+    "standard": null
+   },
+   "down_bps": 2993,
+   "up_bps": 3338,
+   "rate_src": "station",
+   "spark_down_mbps": [
+    0,
+    0
+   ],
+   "act": [],
+   "sig_hist": [],
+   "dns": {
+    "apps": [],
+    "blocked_today": null
+   },
+   "flows": [
+    [
+     "17.242.13.5",
+     "tcp",
+     5223,
+     18404,
+     null
+    ],
+    [
+     "2403:0300:136d:0000:0003:0000:0000:0001",
+     "udp",
+     443,
+     11390,
+     null
+    ],
+    [
+     "2603:1063:0000:0000:0000:0000:0000:007f",
+     "tcp",
+     443,
+     10284,
+     null
+    ],
+    [
+     "2403:0300:136d:0000:0003:0000:0000:0001",
+     "udp",
+     443,
+     9858,
+     null
+    ],
+    [
+     "2403:0300:136d:0000:0003:0000:0000:0001",
+     "udp",
+     443,
+     9155,
+     null
+    ],
+    [
+     "2403:0300:136d:0000:0003:0000:0000:0001",
+     "tcp",
+     443,
+     9143,
+     null
+    ],
+    [
+     "3.108.125.57",
+     "tcp",
+     443,
+     8513,
+     null
+    ],
+    [
+     "3.108.125.57",
+     "tcp",
+     443,
+     8481,
+     null
+    ]
+   ],
+   "mdns": null
+  },
+  {
+   "mac": "d6:54:af:4d:fa:d7",
+   "ip4": "192.168.1.13",
+   "ip6": [],
+   "host": "iPhone",
+   "name": null,
+   "segment": "lan",
+   "first_seen": 1796469215,
+   "blocked": false,
+   "link": {
+    "type": "wifi",
+    "radio": "radio0",
+    "ifname": "phy0-ap0",
+    "ssid": "home-5G",
+    "band": "5",
+    "channel": 36,
+    "signal_dbm": -72,
+    "noise_dbm": null,
+    "tx_rate_bps": 626900000,
+    "rx_rate_bps": 432300000,
+    "retry_pct": 12.7,
+    "inactive_ms": 310,
+    "connected_s": null,
+    "standard": null
+   },
+   "down_bps": 502677,
+   "up_bps": 26007,
+   "rate_src": "station",
+   "spark_down_mbps": [
+    0,
+    0.5
+   ],
+   "act": [],
+   "sig_hist": [],
+   "dns": {
+    "apps": [],
+    "blocked_today": null
+   },
+   "flows": [
+    [
+     "2404:a800:0006:0181:face:b00c:3333:7020",
+     "udp",
+     443,
+     7772,
+     null
+    ],
+    [
+     "2403:0300:0986:0000:0000:0000:0000:0008",
+     "tcp",
+     5223,
+     6831,
+     null
+    ],
+    [
+     "2600:1417:0056:0180:0000:0000:0000:02a1",
+     "tcp",
+     443,
+     6620,
+     null
+    ],
+    [
+     "2600:1417:0056:0180:0000:0000:0000:02a1",
+     "tcp",
+     443,
+     6620,
+     null
+    ],
+    [
+     "116.119.200.164",
+     "udp",
+     443,
+     5445,
+     null
+    ],
+    [
+     "116.119.201.98",
+     "udp",
+     443,
+     5445,
+     null
+    ],
+    [
+     "116.119.65.99",
+     "udp",
+     443,
+     5445,
+     null
+    ],
+    [
+     "2600:140f:0e00:0000:0000:0000:1730:f559",
+     "udp",
+     443,
+     3919,
+     null
+    ]
+   ],
+   "mdns": null
+  },
+  {
+   "mac": "d6:49:3c:9d:5c:34",
+   "ip4": "192.168.1.10",
+   "ip6": [],
+   "host": "iPad",
+   "name": null,
+   "segment": "lan",
+   "first_seen": 1796469215,
+   "blocked": false,
+   "link": {
+    "type": "wifi",
+    "radio": "radio0",
+    "ifname": "phy0-ap0",
+    "ssid": "home-5G",
+    "band": "5",
+    "channel": 36,
+    "signal_dbm": -70,
+    "noise_dbm": null,
+    "tx_rate_bps": 1200900000,
+    "rx_rate_bps": 1361200000,
+    "retry_pct": 0,
+    "inactive_ms": 12250,
+    "connected_s": null,
+    "standard": null
+   },
+   "down_bps": 0,
+   "up_bps": 0,
+   "rate_src": "station",
+   "spark_down_mbps": [
+    0,
+    0
+   ],
+   "act": [],
+   "sig_hist": [],
+   "dns": {
+    "apps": [],
+    "blocked_today": null
+   },
+   "flows": [
+    [
+     "2403:0300:0986:0000:0000:0000:0000:0008",
+     "tcp",
+     5223,
+     6831,
+     null
+    ]
+   ],
+   "mdns": null
+  },
+  {
+   "mac": "00:11:32:a7:41:0e",
+   "ip4": "192.168.1.20",
+   "ip6": [],
+   "host": "nas",
+   "name": null,
+   "segment": "lan",
+   "first_seen": 1795691617,
+   "blocked": false,
+   "link": {
+    "type": "wired"
+   },
+   "down_bps": null,
+   "up_bps": null,
+   "rate_src": null,
+   "dns": {
+    "apps": [],
+    "blocked_today": null
+   },
+   "flows": [],
+   "mdns": null
+  },
+  {
+   "mac": "b4:0a:d8:5e:19:62",
+   "ip4": "192.168.1.21",
+   "ip6": [],
+   "host": "PS5-123",
+   "name": null,
+   "segment": "lan",
+   "first_seen": 1796210017,
+   "blocked": false,
+   "link": {
+    "type": "wired"
+   },
+   "down_bps": null,
+   "up_bps": null,
+   "rate_src": null,
+   "dns": {
+    "apps": [],
+    "blocked_today": null
+   },
+   "flows": [],
+   "mdns": null
+  }
+ ],
+ "offline": [],
+ "wifi_health": {
+  "retry_hist": {
+   "5": [
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    9
+   ],
+   "2.4": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1
+   ]
+  }
+ },
+ "dns": {
+  "source": "dnsmasq",
+  "logging": true,
+  "today": {
+   "queries": 0,
+   "cached": 0,
+   "forwarded": 0,
+   "failed": 0,
+   "blocked": 0
+  },
+  "apps": []
+ },
+ "adblock": {
+  "on": false,
+  "managed": true,
+  "count": 0,
+  "updated": null,
+  "busy": false,
+  "msg": null,
+  "allow": [],
+  "blocked_today": 0,
+  "top": []
+ },
+ "feed": [],
+ "history": {
+  "h1": {
+   "d": [],
+   "u": [],
+   "w": [],
+   "c": []
+  },
+  "d1": {
+   "d": [],
+   "u": [],
+   "w": [],
+   "c": []
+  },
+  "w1": {
+   "d": [],
+   "u": [],
+   "w": [],
+   "c": []
+  },
+  "m1": {
+   "d": [],
+   "u": [],
+   "w": [],
+   "c": []
+  },
+  "totals": {}
+ },
+ "days": [],
+ "events": [
+  [
+   1796469215,
+   "3e:72:1f:cb:19:71",
+   "warn",
+   "Weak signal: -76 dBm. Link rate 540.3 Mbps."
+  ]
+ ],
+ "sync": {
+  "sinks": []
+ },
+ "setup": {
+  "state": "complete",
+  "topology": "router",
+  "tier": "full"
+ },
+ "health": [],
+ "vendor": {},
+ "features": {
+  "per_device_domains": false
+ }
+}

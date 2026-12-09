@@ -1,0 +1,5 @@
+IP address       HW type     Flags       HW address            Mask     Device
+192.168.1.21      0x1         0x2         02:00:5e:20:00:01     *        br-lan
+192.168.1.22      0x1         0x2         02:00:5e:20:00:02     *        br-lan
+192.168.1.23      0x1         0x2         02:00:5e:20:00:03     *        br-lan
+192.168.1.30     0x1         0x2         02:00:5e:20:00:30     *        br-lan

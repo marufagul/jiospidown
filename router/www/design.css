@@ -1,0 +1,153 @@
+/* jiospidown: the New design layer (Settings → This browser → New design, beta). Every rule hangs off data-redesign on
+   <html>, so the classic look is untouched. Loaded last by index.html and setup.html. */
+/* t3code's design language (pingdotgg/t3code apps/web/src/index.css and components/ui): zinc neutrals on a near-white
+   canvas, a true-black canvas in dark with cards one step up; borders instead of soft lifts; 8 px controls and 12 px cards;
+   one blue primary; status as quiet tinted badges; switches and focus rings in the primary blue. */
+:root[data-redesign]{
+  --page:#FCFCFC; --card:#FFFFFF; --soft:#F4F4F5; --hover:#F4F4F5;
+  --line:#E4E4E7; --line-2:#D4D4D8;
+  --t1:#18181B; --t2:#52525B; --t3:#71717A;
+  --blue:#1B4ED8; --blue-soft:rgba(27,78,216,.08); --blue-fill:rgba(27,78,216,.24);
+  --green:#10B981; --green-t:#047857; --red:#EF4444; --red-t:#B91C1C; --yellow:#F59E0B; --yellow-t:#B45309;
+  --shade:rgba(0,0,0,.32);
+}
+:root[data-redesign][data-theme="dark"]{
+  --page:#000000; --card:#111111; --soft:#1A1A1A; --hover:#1F1F1F;
+  --line:rgba(255,255,255,.08); --line-2:rgba(255,255,255,.14);
+  --t1:#F5F5F5; --t2:#A3A3A3; --t3:#8F8F8F;
+  --blue:#346BF1; --blue-soft:rgba(52,107,241,.16); --blue-fill:rgba(52,107,241,.36);
+  --green:#10B981; --green-t:#34D399; --red:#F05A5A; --red-t:#F87171; --yellow:#F59E0B; --yellow-t:#FBBF24;
+  --shade:rgba(0,0,0,.72);
+}
+:root[data-redesign] .nv{
+  --page:#FCFCFC; --tile:#FFFFFF; --inset:#FAFAFA; --hair:#E4E4E7; --hair-2:#D4D4D8;
+  --lift:0 0 0 1px var(--hair), 0 1px 2px rgba(0,0,0,.04); --lift-h:0 0 0 1px var(--hair-2), 0 1px 2px rgba(0,0,0,.05);
+  --pop:0 0 0 1px var(--hair), 0 8px 24px -6px rgba(0,0,0,.12);
+  --track:#F4F4F5; --dot-idle:#E4E4E7; --ok:var(--green); --slow:var(--yellow); --drop:var(--red); --off:#A1A1AA;
+  --tip-bg:#FFFFFF; --tip-t:#18181B;
+  --r-card:12px; --r-in:8px; --r-ctl:8px; --r-pill:8px; --ctl:32px;
+}
+:root[data-redesign][data-theme="dark"] .nv{
+  --page:#000000; --tile:#111111; --inset:#181818; --hair:rgba(255,255,255,.08); --hair-2:rgba(255,255,255,.14);
+  --lift:0 0 0 1px var(--hair); --lift-h:0 0 0 1px var(--hair-2); --pop:0 0 0 1px var(--hair-2), 0 16px 40px -8px rgba(0,0,0,.8);
+  --track:#1F1F1F; --dot-idle:#1F1F1F; --off:#525252;
+  --tip-bg:#111111; --tip-t:#F5F5F5;
+}
+@media (max-width:760px){ :root[data-redesign] .nv{--ctl:36px} }
+
+/* surfaces: cards are a 1 px border on the card tone, 12 px corners */
+[data-redesign] .card,[data-redesign] :is(#v-clients,#v-topo,#v-flows) .card,[data-redesign] .keycard,[data-redesign] .dlgc{border-radius:12px}
+[data-redesign] :is(#v-clients,#v-topo,#v-flows) .card{box-shadow:0 0 0 1px var(--line), 0 1px 2px rgba(0,0,0,.04)}
+[data-redesign][data-theme="dark"] :is(#v-clients,#v-topo,#v-flows) .card{box-shadow:0 0 0 1px var(--line)}
+[data-redesign] .nv .kv > div,[data-redesign] .nv .hb2 > div{border-top:0}
+[data-redesign] .nv .kv > div{min-height:36px}
+
+/* chrome: top bar on the canvas tone; the rail is t3's sidebar (zinc-50, rows 8 px, selected row on the card tone) */
+[data-redesign] .top{background:var(--page)}
+[data-redesign] .rail{background:#FAFAFA}
+[data-redesign][data-theme="dark"] .rail{background:#0A0A0A; border-color:var(--line)}
+[data-redesign] .rail button{border-radius:8px; color:var(--t3)}
+[data-redesign] .rail button:hover{background:var(--soft); color:var(--t1)}
+[data-redesign] .rail button.on{background:var(--card); color:var(--t1); box-shadow:0 0 0 1px var(--line), 0 1px 2px rgba(0,0,0,.04)}
+[data-redesign][data-theme="dark"] .rail button.on{background:rgba(255,255,255,.07); box-shadow:none}
+
+/* buttons: outline is the default (border-input, card fill, a hairline of shadow); primary is the one blue fill */
+[data-redesign] .btn,[data-redesign] .nv .btn2.ghost,[data-redesign] .nv .icbtn,[data-redesign] .nv .xpill{border-radius:8px; border:1px solid var(--line-2); background:var(--card); color:var(--t1);
+  box-shadow:0 1px 2px rgba(0,0,0,.05); font-weight:500}
+[data-redesign] .nv :is(.btn2.ghost,.icbtn,.xpill){border:0; background:var(--tile); box-shadow:inset 0 0 0 1px var(--hair-2), 0 1px 2px rgba(0,0,0,.05)}
+[data-redesign][data-theme="dark"] .btn,[data-redesign][data-theme="dark"] .nv :is(.btn2.ghost,.icbtn,.xpill){background:rgba(255,255,255,.035); box-shadow:inset 0 0 0 1px var(--hair-2)}
+[data-redesign][data-theme="dark"] .btn{box-shadow:none}
+[data-redesign] .btn:hover,[data-redesign] .nv :is(.btn2.ghost,.icbtn,.xpill):hover{background:var(--soft)}
+[data-redesign][data-theme="dark"] .btn:hover,[data-redesign][data-theme="dark"] .nv :is(.btn2.ghost,.icbtn,.xpill):hover{background:rgba(255,255,255,.07)}
+[data-redesign] .btn.pri,[data-redesign] .nv .btn2:not(.ghost){border-radius:8px; border:1px solid var(--blue); background:var(--blue); color:#fff;
+  box-shadow:inset 0 1px rgba(255,255,255,.16), 0 1px 2px rgba(27,78,216,.24)}
+[data-redesign] .btn.pri:hover,[data-redesign] .nv .btn2:not(.ghost):hover{background:color-mix(in srgb, var(--blue) 90%, var(--page)); opacity:1}
+[data-redesign] .btn.pri{height:32px}
+[data-redesign] .nv .btn2:not(.ghost){border:0}
+[data-redesign] .btn.dng,[data-redesign] .nv .btn2.ghost.dng{color:var(--red-t)}
+[data-redesign] .btn.dngf{background:var(--red); border-color:var(--red); color:#fff; box-shadow:none} [data-redesign] .btn.dngf:hover{background:var(--red)}
+[data-redesign] .btn.dng:hover,[data-redesign] .nv .btn2.ghost.dng:hover{background:color-mix(in srgb, var(--red) 6%, var(--card))}
+[data-redesign] .btn:disabled,[data-redesign] .nv .btn2:disabled{opacity:.64}
+[data-redesign] :is(.btn,.nv .btn2,.nv .icbtn,.nv .xpill,.nv .chip,.rail button):focus-visible{outline:2px solid var(--blue); outline-offset:1px}
+
+/* toggle groups: filter chips and tabs sit plain; the selected one is the card tone with a border, as t3's pressed toggle */
+[data-redesign] .nv .chip,[data-redesign] .nv .fw .card2 .chip{height:32px; border-radius:8px; background:none; box-shadow:none; color:var(--t2); font-weight:500}
+[data-redesign] .nv .chip:hover,[data-redesign] .nv .fw .card2 .chip:hover{background:var(--soft); box-shadow:none; color:var(--t1)}
+[data-redesign] .nv .chip.on,[data-redesign] .nv .fw .card2 .chip.on{background:var(--tile); color:var(--t1); font-weight:500; box-shadow:inset 0 0 0 1px var(--hair-2), 0 1px 2px rgba(0,0,0,.05)}
+[data-redesign][data-theme="dark"] .nv .chip.on,[data-redesign][data-theme="dark"] .nv .fw .card2 .chip.on{background:rgba(255,255,255,.07); box-shadow:inset 0 0 0 1px var(--hair-2)}
+[data-redesign] .nv :is(.seg2,.wsel,.ptabs){border-radius:8px; background:var(--soft); padding:2px}
+[data-redesign] .nv :is(.seg2 button,.wsel span,.ptabs button){border-radius:6px}
+[data-redesign] .nv .seg2 button[aria-pressed="true"]{background:var(--tile); box-shadow:0 0 0 1px var(--hair), 0 1px 2px rgba(0,0,0,.06)}
+[data-redesign][data-theme="dark"] .nv .seg2 button[aria-pressed="true"]{background:#2A2A2A; box-shadow:none}
+[data-redesign] #v-clients .tabsx button{border-radius:8px}
+[data-redesign] #v-clients .tabsx button.on{background:var(--card); box-shadow:0 0 0 1px var(--line-2), 0 1px 2px rgba(0,0,0,.05); font-weight:500; color:var(--t1)}
+[data-redesign][data-theme="dark"] #v-clients .tabsx button.on{background:rgba(255,255,255,.07); box-shadow:none}
+
+/* switches: primary blue when on, the input tone when off */
+[data-redesign] .sw i,[data-redesign] .nv .sw i{background:var(--line-2)}
+[data-redesign] .sw input:checked+i,[data-redesign] .nv .sw input:checked+i{background:var(--blue)}
+[data-redesign][data-theme="dark"] .sw i{background:rgba(255,255,255,.18)}
+
+/* inputs: 8 px, border-input, card fill; focus is the blue border plus a soft blue ring */
+[data-redesign] :is(.field,.search,.nv .xin,.nv .chipin,#v-logs .srch){border-radius:8px; border:1px solid var(--line-2); background:var(--card); box-shadow:0 1px 2px rgba(0,0,0,.04); color:var(--t1)}
+[data-redesign][data-theme="dark"] :is(.field,.search,.nv .xin,.nv .chipin,#v-logs .srch){background:rgba(255,255,255,.035); box-shadow:none}
+[data-redesign] :is(.field,.nv .xin,.nv .chipin):focus-visible,[data-redesign] :is(.search,#v-logs .srch):focus-within{outline:none; border-color:var(--blue); box-shadow:0 0 0 3px var(--blue-fill)}
+[data-redesign] .nv .xin[aria-invalid="true"]{border-color:var(--red)}
+
+/* badges: 6 px, tinted fill at 8 % (16 % dark) with the stronger text tone */
+[data-redesign] :is(.tag,.nv .beta,#v-logs .tagx,#v-sync .lv){border-radius:6px; font-weight:500}
+[data-redesign] .nv .beta{background:var(--blue-soft); color:var(--blue)}
+[data-redesign] .tag{background:var(--soft); color:var(--t2); box-shadow:inset 0 0 0 1px var(--line)}
+
+/* tables: 12 px medium heads in the foreground tone, a border under every row, a muted hover */
+[data-redesign] th,[data-redesign] .nv th{font-size:12px; font-weight:500; color:var(--t3)}
+[data-redesign] tbody tr:hover > td{background:color-mix(in srgb, var(--soft) 60%, transparent)}
+
+/* popovers: tooltips and menus are the card tone with a border, not an inverted slab */
+[data-redesign] .nv.xtip{border-radius:6px; box-shadow:0 0 0 1px var(--hair-2), 0 6px 16px -6px rgba(0,0,0,.18); font-size:12px}
+[data-redesign] .nv.menu{border-radius:8px}
+
+/* the older pages' pills: buttons, search and chips are 8 px; tags and the You marker are badges */
+[data-redesign] :is(#v-clients,#v-topo,#v-flows) :is(.btn,.chipx,.search){border-radius:8px}
+[data-redesign] :is(#v-clients,#v-topo,#v-flows) .tag{border-radius:6px}
+[data-redesign] .pill{border-radius:6px}
+[data-redesign] .you{border-radius:6px; padding:3px 5px; background:var(--blue-soft); color:var(--blue)}
+
+/* Devices, Topology and Live set their own surface tokens; give them the same ones */
+:root[data-redesign] :is(#v-clients,#v-topo,#v-flows){--card:#FFFFFF; --soft:#F4F4F5; --line:#E4E4E7; --line-2:#D4D4D8;
+  --lift:0 0 0 1px var(--line), 0 1px 2px rgba(0,0,0,.04); background:var(--page)}
+:root[data-redesign][data-theme="dark"] :is(#v-clients,#v-topo,#v-flows){--card:#111111; --soft:#1A1A1A; --line:rgba(255,255,255,.08); --line-2:rgba(255,255,255,.14);
+  --lift:0 0 0 1px var(--line); background:var(--page)}
+/* the dark primary on the newer pages was a light grey slab; it is the blue fill here too */
+:root[data-redesign] .nv .btn2:not(.ghost){background:var(--blue); color:#fff}
+:root[data-redesign] .nv .btn2:not(.ghost):hover{background:color-mix(in srgb, var(--blue) 90%, var(--page))}
+
+/* phone bottom bar: the selected tab is the foreground tone, no box (t3 marks selection by tone, not by the brand colour) */
+@media (max-width:600px){
+  [data-redesign] .rail button.on,[data-redesign][data-theme="dark"] .rail button.on{background:none; box-shadow:none; color:var(--t1)}
+  [data-redesign] .rail button.on span{font-weight:600}
+}
+
+/* data: one blue family for charts, maps and ramps (--viz), a lighter step of the primary; --blue stays for actions */
+:root[data-redesign] .nv,:root[data-redesign] #v-dash{--viz:#3B82F6; --pin:var(--viz); --pin-soft:#BFDBFE; --cat-1:var(--viz);
+  --seq-1:#DBEAFE; --seq-2:#93C5FD; --seq-3:#3B82F6; --seq-4:#1D4ED8}
+:root[data-redesign][data-theme="dark"] .nv,:root[data-redesign][data-theme="dark"] #v-dash{--viz:#60A5FA; --pin-soft:#1E3A8A; --seq-1:#172554; --seq-2:#1E3A8A; --seq-3:#2563EB; --seq-4:#60A5FA}
+[data-redesign] .nv :focus-visible{outline-color:var(--blue) !important}   /* focus is an action colour, not the data blue */
+
+/* one checkbox colour, the primary */
+[data-redesign] input[type=checkbox],[data-redesign] #v-remote :is(.ck,.rck) input{accent-color:var(--blue)}
+
+/* disabled is one opacity everywhere */
+[data-redesign] .nv .meas .btn2:disabled,[data-redesign] #v-sync .acts .btn2[disabled],[data-redesign] #v-remote .btn2:disabled{opacity:.64}
+
+/* Sync: a chosen destination or level is the selected toggle item (border + quiet fill), not a blue slab */
+[data-redesign] #v-sync :is(.sk,.lvl).on{background:var(--soft); box-shadow:inset 0 0 0 1px var(--line-2)}
+
+/* Devices: secondary actions (Rename, Connections...) are standard outline buttons */
+[data-redesign] #v-clients .btn:not(.pri):not(.dngf){border:1px solid var(--line-2); background:var(--card); box-shadow:0 1px 2px rgba(0,0,0,.05)}
+[data-redesign][data-theme="dark"] #v-clients .btn:not(.pri):not(.dngf){background:rgba(255,255,255,.035); box-shadow:none}
+[data-redesign] #v-clients .btn:not(.pri):not(.dngf):not([disabled]):hover{background:var(--soft); box-shadow:none}
+[data-redesign] #v-clients .tabsx button:not(.on){border-color:transparent; background:none; box-shadow:none}
+
+/* the You marker floating on a tile is a solid primary badge (a tint would sink into the icon) */
+[data-redesign] .nv .tile .you{border-radius:6px; background:var(--blue); color:#fff}

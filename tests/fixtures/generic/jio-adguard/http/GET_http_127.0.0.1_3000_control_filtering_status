@@ -1,0 +1,28 @@
+{
+ "enabled": true,
+ "interval": 24,
+ "filters": [
+  {
+   "enabled": true,
+   "id": 1,
+   "last_updated": "2026-12-04T06:00:00+05:30",
+   "name": "AdGuard DNS filter",
+   "rules_count": 61534,
+   "url": "https://adguardteam.github.io/HostlistsRegistry/assets/filter_1.txt"
+  },
+  {
+   "enabled": false,
+   "id": 2,
+   "last_updated": "2026-12-01T06:00:00+05:30",
+   "name": "AdAway Default Blocklist",
+   "rules_count": 6540,
+   "url": "https://adguardteam.github.io/HostlistsRegistry/assets/filter_2.txt"
+  }
+ ],
+ "whitelist_filters": [],
+ "user_rules": [
+  "@@||cdn.example-shop.com^",
+  "||annoying.example.org^",
+  "# a comment"
+ ]
+}

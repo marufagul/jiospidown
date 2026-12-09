@@ -1,0 +1,13 @@
+{
+  "name": "jiospidown-history",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "cf deploy --secrets-file ../secrets/worker.env"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.0-rc.9",
+    "cf": "^1.0.0-rc.7",
+    "vite": "^8.4.1"
+  }
+}

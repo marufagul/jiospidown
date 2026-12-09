@@ -1,0 +1,19 @@
+{
+	"dhcp_leases": [
+		{
+			"expires": 43182,
+			"hostname": "Host-1",
+			"macaddr": "02:00:5e:10:00:03",
+			"ipaddr": "192.168.1.30"
+		},
+		{
+			"expires": 43182,
+			"hostname": "Host-2",
+			"macaddr": "02:00:5e:10:00:02",
+			"ipaddr": "192.168.1.229"
+		}
+	],
+	"dhcp6_leases": [
+		
+	]
+}

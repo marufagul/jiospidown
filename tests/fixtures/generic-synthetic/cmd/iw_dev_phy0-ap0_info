@@ -1,0 +1,9 @@
+Interface phy0-ap0
+	ifindex 12
+	wdev 0x1
+	addr 02:00:5e:20:ff:00
+	ssid ExampleNet
+	type AP
+	wiphy 0
+	channel 6 (2437 MHz), width: 20 MHz, center1: 2437 MHz
+	txpower 20.00 dBm

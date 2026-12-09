@@ -1,0 +1,4 @@
+[!] Hardware flow offloading unavailable, falling back to software offloading
+	flowtable ft {
+		hook ingress priority 0;
+		devices = { "br-guest", "br-lan", "eth1.100", "wan" };

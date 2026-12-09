@@ -1,0 +1,11 @@
+{
+	"model": {
+		
+	},
+	"network": {
+		"lan": {
+			"device": "eth0",
+			"protocol": "static"
+		}
+	}
+}

@@ -1,0 +1,3 @@
+#!/bin/sh
+# sandbox: `uname -m` from $FAKE_ROOT/var/fake/uname
+if [ "$1" = -m ]; then cat "$FAKE_ROOT/var/fake/uname" 2>/dev/null || echo aarch64; else exec /bin/uname "$@"; fi

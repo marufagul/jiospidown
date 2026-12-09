@@ -1,0 +1,20 @@
+{
+	"phy0-sta0": {
+		"external": false,
+		"present": true,
+		"type": "Network device",
+		"up": true,
+		"carrier": true,
+		"auth_status": false,
+		"mtu": 1500,
+		"macaddr": "02:00:5e:20:ff:26",
+		"txqueuelen": 1000,
+		"statistics": {
+			"rx_bytes": 0,
+			"tx_bytes": 0,
+			"rx_packets": 0,
+			"tx_packets": 0
+		},
+		"devtype": "wlan"
+	}
+}

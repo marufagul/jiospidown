@@ -1,0 +1,7 @@
+eth0      Link encap:Ethernet  HWaddr 02:00:5e:10:00:08  
+          BROADCAST MULTICAST  MTU:1500  Metric:1
+          RX packets:27 errors:0 dropped:0 overruns:0 frame:0
+          TX packets:15 errors:0 dropped:0 overruns:0 carrier:0
+          collisions:0 txqueuelen:0 
+          RX bytes:7026 (6.8 KiB)  TX bytes:5462 (5.3 KiB)
+

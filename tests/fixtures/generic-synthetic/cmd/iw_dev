@@ -1,0 +1,19 @@
+phy#1
+	Interface phy1-ap0
+		ifindex 12
+		wdev 0x100000002
+		addr 02:00:5e:20:ff:01
+		ssid ExampleNet
+		type AP
+		channel 36 (5180 MHz), width: 80 MHz, center1: 5210 MHz
+		txpower 23.00 dBm
+		multicast TXQ:
+phy#0
+	Interface phy0-ap0
+		ifindex 11
+		wdev 0x2
+		addr 02:00:5e:20:ff:00
+		ssid ExampleNet
+		type AP
+		channel 6 (2437 MHz), width: 20 MHz, center1: 2437 MHz
+		txpower 20.00 dBm

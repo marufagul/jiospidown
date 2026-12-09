@@ -1,0 +1,6 @@
+default via 100.64.0.5 dev wan proto static metric 10 
+default via 100.64.0.6 dev eth1.100 proto static metric 20 
+100.64.0.7/24 dev wan proto static scope link metric 10 
+100.64.0.8/24 dev eth1.100 proto static scope link metric 20 
+192.168.1.0/24 dev br-lan proto kernel scope link src 192.168.1.1 
+192.168.5.0/24 dev br-guest proto kernel scope link src 192.168.5.1 

@@ -1,0 +1,62 @@
+{
+	"device": {
+		"br-lan": {
+			"leases": [
+				{
+					"duid": "0001000130a1b2c302005e200001",
+					"iaid": 1,
+					"hostname": "Laptop-1",
+					"accept-reconf": false,
+					"assigned": 1659,
+					"flags": [
+						"bound"
+					],
+					"ipv6-addr": [
+						{
+							"address": "2001:db8:aa:10::67b",
+							"preferred-lifetime": 3000,
+							"valid-lifetime": 7000
+						}
+					],
+					"valid": 7000
+				},
+				{
+					"duid": "0003000102005e200030",
+					"iaid": -1901907732,
+					"hostname": "",
+					"accept-reconf": false,
+					"assigned": 3026,
+					"flags": [
+						"bound"
+					],
+					"ipv6-addr": [
+						{
+							"address": "2001:db8:aa:10::bd2",
+							"preferred-lifetime": 3000,
+							"valid-lifetime": 7000
+						}
+					],
+					"valid": 7000
+				},
+				{
+					"duid": "00040123456789abcdef0123456789abcdef",
+					"iaid": 7,
+					"hostname": "tv",
+					"accept-reconf": false,
+					"assigned": 77,
+					"flags": [
+						"bound"
+					],
+					"ipv6-addr": [
+						{
+							"address": "2001:db8:aa:10::4d",
+							"preferred-lifetime": 3000,
+							"valid-lifetime": 7000
+						}
+					],
+					"valid": 7000
+				}
+			]
+		}
+	}
+}

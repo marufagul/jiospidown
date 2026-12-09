@@ -1,0 +1,10 @@
+{
+	"luci-app-jiospidown": {
+		"description": "Open the jiospidown dashboard signed in (one-time code from jiospidown _handoff)",
+		"write": {
+			"ubus": {
+				"jiospidown": [ "handoff" ]
+			}
+		}
+	}
+}

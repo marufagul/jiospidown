@@ -1,0 +1,8 @@
+lan3      Link encap:Ethernet  HWaddr 02:00:5e:10:00:06  
+          inet6 addr: fe80::5eff:fe10:7/64 Scope:Link
+          UP BROADCAST RUNNING MULTICAST  MTU:1500  Metric:1
+          RX packets:21 errors:0 dropped:0 overruns:0 frame:0
+          TX packets:74 errors:0 dropped:0 overruns:0 carrier:0
+          collisions:0 txqueuelen:1000 
+          RX bytes:2753 (2.6 KiB)  TX bytes:8218 (8.0 KiB)
+

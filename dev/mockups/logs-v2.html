@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>jiospidown Logs v2, mockup</title>
+<!-- Mockup of the redesigned Logs page: Daily usage and Events side by side, the Events card as tall as
+     Daily usage and scrolling inside. The two draw functions follow drawDays() / drawEvents() in router/www/app.js.
+     Query flags: ?dark ?light, ?shot, ?only=crash|warn|router|conn (what Home's "Logs" button would open),
+     ?q=text, ?day=YYYY-MM-DD, ?pane=ev (phone: start on Events). -->
+<script>(()=>{const q=location.search,r=document.documentElement;r.dataset.theme=/[?&]dark/.test(q)?'dark':/[?&]light/.test(q)?'light':matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';if(/[?&]shot/.test(q))r.classList.add('shot')})()</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="../../router/www/views.css" rel="stylesheet">
+<style>
+/* ---------- shell, copied from router/www/index.html (unchanged chrome) ---------- */
+:root{
+  color-scheme:light;
+  --page:#F4F5F7; --card:#FFFFFF; --soft:#F3F4F7; --hover:#EEF1F6;
+  --line:#E9EBEF; --line-2:#D5D9E0;
+  --t1:#212327; --t2:#5B626C; --t3:#70767F;
+  --blue:#006FFF; --blue-soft:#E5F0FF;
+  --green-t:#1A8544; --red-t:#D23535; --yellow-t:#96610F;
+  --font:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --sab:env(safe-area-inset-bottom,0px); --sal:env(safe-area-inset-left,0px); --sar:env(safe-area-inset-right,0px);
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --page:#121315; --card:#1B1C1F; --soft:#232428; --hover:#292B30;
+  --line:#2A2C31; --line-2:#3A3D45;
+  --t1:#E8E9EB; --t2:#A9AFB7; --t3:#8A9099;
+  --blue:#4A95FF; --blue-soft:rgba(74,149,255,.16);
+  --green-t:#4FD883; --red-t:#FF7F7F; --yellow-t:#F2B33D;
+}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none !important}
+html,body{margin:0; height:100%; background:var(--page)}
+body{font-family:var(--font); font-size:13px; line-height:1.4; color:var(--t1); font-variant-numeric:tabular-nums; -webkit-font-smoothing:antialiased; -webkit-text-size-adjust:100%; overflow:hidden}
+button,input{font:inherit; color:inherit}
+button{-webkit-tap-highlight-color:transparent; touch-action:manipulation}
+:focus-visible{outline:2px solid var(--blue); outline-offset:2px}
+:focus:not(:focus-visible){outline:none}
+.app{height:100vh; height:100dvh; display:grid; grid-template-rows:auto minmax(0,1fr); background:var(--page)}
+.top{display:flex; align-items:stretch; min-height:48px; background:var(--card); border-bottom:1px solid var(--line); padding:env(safe-area-inset-top,0px) var(--sar) 0 var(--sal)}
+.logo{margin:0; padding:0 16px; align-self:center; font:600 6.4px/1.02 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; color:var(--t1); white-space:pre; letter-spacing:0; user-select:none}
+.brand{flex:1; min-width:0; display:flex; align-items:center; justify-content:center; color:var(--t3); font-weight:600; letter-spacing:.01em; white-space:nowrap; overflow:hidden}
+.tright{display:flex; align-items:center; gap:8px; padding:0 12px; margin-left:auto}
+.iconbtn{width:32px; height:32px; border-radius:50%; border:0; background:none; color:var(--t2); display:grid; place-items:center; cursor:pointer; flex:none}
+.iconbtn:hover{background:var(--hover)}
+#redact .eye-off,.redact #redact .eye-on{display:none}
+.redact #redact .eye-off{display:block}
+.redact #redact{color:var(--blue); background:var(--hover)}
+.sen{transition:filter .15s} .redact .sen{filter:blur(5px); user-select:none}
+.mocktag{align-self:center; font-size:11px; padding:2px 8px; border-radius:999px; background:rgba(242,179,61,.18); color:var(--yellow-t); white-space:nowrap}
+.body{display:grid; grid-template-columns:52px minmax(0,1fr); min-height:0}
+.rail{background:var(--card); border-right:1px solid var(--line); display:flex; flex-direction:column; align-items:center; padding:10px 0; gap:2px; padding-left:var(--sal)}
+.rail button{width:38px; height:38px; border-radius:9px; border:0; background:none; color:var(--t3); display:grid; place-items:center; cursor:pointer; position:relative; flex:none}
+.rail button span{display:none}
+.rail button:hover{color:var(--t1); background:var(--hover)}
+.rail button.on{color:var(--blue); background:var(--blue-soft)}
+.rail svg{width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round}
+.rail .sp{flex:1}
+.rail button:hover::after,.rail button:focus-visible::after{content:attr(data-tip); position:absolute; left:46px; top:50%; transform:translateY(-50%); background:var(--t1); color:var(--card); padding:5px 8px; border-radius:6px; font-size:12px; white-space:nowrap; z-index:40; pointer-events:none}
+main{overflow:auto; min-height:0; min-width:0; overscroll-behavior:contain; padding-right:var(--sar)}
+.view{display:none; min-width:0} .view.on{display:grid}
+svg.li{fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; display:block}
+svg.brand{stroke:none; display:block} img.bimg{display:block; border-radius:4px}
+.atile{display:grid; place-items:center; border-radius:9px; overflow:hidden; flex:none}
+.atile.bd,:root[data-theme="dark"] .atile{box-shadow:inset 0 0 0 1px var(--line-2)}
+.atile.md{width:28px; height:28px; border-radius:7px}
+.atile.mini{width:16px; height:16px; border-radius:4px}
+.atile .ltr{color:var(--t1); font-weight:700}
+.sw{position:relative; display:inline-flex; width:40px; height:22px; flex:none; cursor:pointer}
+.sw input{position:absolute; inset:0; margin:0; opacity:0; cursor:pointer}
+.sw i{width:100%; height:100%; border-radius:11px; background:var(--line-2); transition:background .15s}
+.sw i::after{content:""; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.25); transition:transform .15s}
+.sw input:checked+i{background:var(--blue)} .sw input:checked+i::after{transform:translateX(18px)}
+.sw input:focus-visible+i{outline:2px solid var(--blue); outline-offset:2px}
+.toast{position:fixed; left:50%; bottom:calc(24px + var(--sab)); transform:translate(-50%,20px); opacity:0; background:var(--t1); color:var(--card); padding:10px 14px; border-radius:9px; z-index:95; transition:opacity .2s, transform .2s; pointer-events:none; width:max-content; max-width:calc(100vw - 32px)}
+.toast.show{opacity:1; transform:translate(-50%,0)}
+@media (max-width:600px){
+  .brand{display:none} .logo{padding:0 14px; margin-right:auto}
+  .mocktag{display:none} .tright{margin-left:0}
+  .body{grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto}
+  .rail{order:2; flex-direction:row; align-items:stretch; gap:0; border-right:0; border-top:1px solid var(--line); padding:4px max(4px,var(--sar)) calc(4px + var(--sab)) max(4px,var(--sal))}
+  .rail button{flex:1 1 0; width:auto; min-width:0; height:48px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; padding:0}
+  .rail button span{display:block; font-size:10px; line-height:12px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .rail button.on,.rail button:hover{background:none}
+  .rail .sp{display:none}
+  .rail button::after{display:none}
+  .toast{bottom:calc(72px + var(--sab))}
+  .iconbtn{width:38px; height:38px}
+}
+@media (prefers-reduced-motion:reduce){ *,*::before,*::after{animation:none !important; transition:none !important; scroll-behavior:auto !important} }
+/* screenshots: let the page grow instead of scrolling inside <main> */
+.shot,.shot body{height:auto} .shot body{overflow:visible} .shot .app{height:auto; min-height:100vh} .shot main{overflow:visible}
+
+
+/* ---------- Logs v2 (everything else is the shared .nv language from views.css) ---------- */
+.nv.menu .ck{box-sizing:content-box}
+.nv.menu{max-height:min(440px, calc(100dvh - 120px)); overflow:auto; overscroll-behavior:contain}
+.nv .sr{position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap}
+.nv .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:11.5px}
+.nv .tagx{flex:none; display:inline-block; font-size:var(--fs-micro); line-height:16px; padding:0 6px; border-radius:var(--r-pill); background:var(--inset); color:var(--t2); font-weight:500; vertical-align:1px; margin-right:6px}
+.nv .tagx.red{background:color-mix(in srgb, var(--drop) 16%, transparent); color:var(--red-t)}
+.nv .tagx.yel{background:color-mix(in srgb, var(--slow) 20%, transparent); color:var(--yellow-t)}
+/* controls inside a card: flat on the inset tone, no second lift (same rule as Home) */
+.nv .card2 .chip,.nv .card2 .xpill,.nv .card2 .icbtn{height:32px; background:var(--inset); box-shadow:none}
+.nv .card2 .icbtn{width:32px}
+.nv .card2 .chip:hover,.nv .card2 .xpill:hover,.nv .card2 .xpill[aria-expanded="true"],.nv .card2 .icbtn:hover,.nv .card2 .icbtn[aria-expanded="true"]{box-shadow:0 0 0 1px var(--hair-2)}
+.nv .card2 .chip.on{background:var(--t1); color:var(--tile)}
+.nv .icbtn.ln svg{fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round}
+.nv .icbtn:disabled{opacity:.4; cursor:default; box-shadow:none !important}
+.nv .chip{display:inline-flex; align-items:center; gap:6px; padding:0 12px}
+.nv .chip .n{font-weight:400; opacity:.72; font-size:var(--fs-cap)}
+.nv .chip.z:not(.on){color:var(--t3)}
+
+/* the page: Daily usage | Events. Both cards fill the window height, so they always end level,
+   and each list scrolls inside its card. */
+.nv .lg2{--fill:calc(100dvh - 49px - var(--s4) * 2); display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:var(--s4); align-items:stretch; padding:var(--s4) var(--gut); font-size:var(--fs-body); line-height:20px}
+.nv .ptabs{display:none}
+.nv #cardD{container:dcard / inline-size; height:var(--fill)}
+.nv .evcell{position:relative; min-width:0}
+.nv #cardE{container:ecard / inline-size; position:absolute; inset:0}
+.nv .th .r{gap:6px}
+
+/* Daily usage */
+.nv .dsum{display:flex; flex-wrap:wrap; gap:var(--s3) var(--s10)}
+.nv .dsum .xstat{min-width:0}
+.nv .dsum .k{color:var(--t2); display:inline-flex; align-items:center; gap:6px; white-space:nowrap}
+.nv .dsum .k svg{width:12px; height:12px; fill:none; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round}
+.nv .dsum .xbig{font-size:var(--fs-stat); line-height:28px; letter-spacing:-.025em; white-space:nowrap}
+.nv .dtbl{position:relative; flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:contain; display:grid; align-content:start; column-gap:var(--s3);
+  grid-template-columns:28px minmax(96px,1fr) minmax(40px,.45fr) 64px auto minmax(0,1.5fr); margin:0 calc(var(--s2) * -1) calc(var(--s2) * -1); padding:0 var(--s2) var(--s2); border-radius:var(--r-in)}
+.nv .dtbl:focus-visible,.nv .evl:focus-visible{outline:2px solid var(--pin); outline-offset:2px}
+.nv .dtbl > div{display:grid; grid-template-columns:subgrid; grid-column:1 / -1; align-items:center; min-height:44px; border-top:1px solid var(--hair)}
+.nv .dtbl > .hd{position:sticky; top:0; z-index:1; min-height:28px; background:var(--tile); border-top:0; box-shadow:0 1px 0 var(--hair); font-size:var(--fs-micro); line-height:14px; color:var(--t3); white-space:nowrap}
+.nv .dtbl > .hd + div{border-top-color:transparent}
+.nv .dtbl > .hd > :first-child{grid-column:1 / span 2}
+.nv .dtbl > .hd .dv{grid-column:3 / span 2; text-align:right}
+.nv .dtbl > .full{display:block; grid-column:1 / -1; border-top:0}
+.nv .dvt{width:28px; height:28px; border-radius:8px; background:var(--inset); display:grid; place-items:center; color:var(--t2); flex:none}
+.nv .dtbl .nm{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500}
+.nv button.nm,.nv .who button{border:0; background:none; padding:0; font:inherit; color:inherit; cursor:pointer; text-align:left; border-radius:4px}
+.nv button.nm{font-weight:500} .nv button.nm:hover,.nv .who button:hover{text-decoration:underline; text-decoration-color:var(--hair-2); text-underline-offset:3px}
+.nv .dtbl .bar{height:6px; border-radius:999px; background:var(--track); overflow:hidden}
+.nv .dtbl .bar b{display:block; height:100%; min-width:3px; border-radius:999px; background:var(--pin)}
+.nv .dtbl .v{text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums}
+.nv .dapps{display:flex; flex-wrap:wrap; gap:4px var(--s3); min-width:0}
+.nv .dapps > span{display:inline-flex; align-items:center; gap:6px; white-space:nowrap; border-radius:6px}
+.nv .dapps .atile.mini{width:20px; height:20px; border-radius:6px}
+.nv .dsites{color:var(--t2); font-size:var(--fs-cap); line-height:18px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; border-radius:4px}
+.nv .dim{color:var(--t3)}
+@container dcard (max-width:900px){ .nv .dapps{flex-wrap:nowrap; gap:4px} .nv .dapps .an{display:none} }
+
+/* Events */
+.nv .srch{display:flex; align-items:center; gap:6px; height:32px; width:200px; min-width:0; padding:0 12px 0 10px; border-radius:var(--r-pill); background:var(--inset); color:var(--t3)}
+.nv .srch svg{width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; flex:none}
+.nv .srch input{flex:1; min-width:0; width:100%; border:0; outline:0; background:none; color:var(--t1); font:inherit; padding:0}
+.nv .srch input::placeholder{color:var(--t3)} .nv .srch input::-webkit-search-cancel-button{-webkit-appearance:none}
+.nv .srch:focus-within{box-shadow:0 0 0 2px var(--pin)}
+.nv .card2 .chips{flex:none}
+.nv .evl{position:relative; flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:contain; margin:0 calc(var(--s2) * -1) calc(var(--s2) * -1); padding:0 var(--s2) var(--s2); border-radius:var(--r-in)}
+.nv .evd{position:sticky; top:0; z-index:1; display:flex; justify-content:space-between; align-items:center; height:28px; background:var(--tile); box-shadow:0 1px 0 var(--hair); font-size:var(--fs-micro); line-height:14px; color:var(--t3)}
+.nv .evd b{font-weight:600; color:var(--t2)}
+.nv .ev{display:grid; grid-template-columns:14px 58px minmax(0,1fr); column-gap:var(--s2); align-items:start; padding:10px 0; border-top:1px solid var(--hair)}
+.nv .evd + .ev{border-top-color:transparent}
+.nv .ev > .si,.nv .ev > .kd{margin-top:3px}
+.nv .kd{width:14px; height:14px; display:grid; place-items:center}
+.nv .kd i{width:8px; height:8px; border-radius:50%; background:var(--ok)}
+.nv .kd.leave i{background:none; box-shadow:inset 0 0 0 1.5px var(--off)} .nv .kd.ip i{background:var(--off)}
+.nv .ev time{color:var(--t3); font-size:var(--fs-cap); white-space:nowrap; border-radius:4px}
+.nv .ev .bd{display:grid; grid-template-columns:minmax(0,1fr); gap:2px var(--s3); min-width:0}
+.nv .who{display:flex; align-items:center; gap:6px; min-width:0; font-weight:500; white-space:nowrap}
+.nv .who > span,.nv .who button{overflow:hidden; text-overflow:ellipsis; min-width:0}
+.nv .who > svg,.nv .who > img{flex:none; color:var(--t2)}
+.nv .msg{color:var(--t2); overflow-wrap:anywhere; text-wrap:pretty}
+.nv .ev.crash{background:color-mix(in srgb, var(--drop) 8%, var(--tile)); border-radius:var(--r-in); border-top-color:transparent; padding:10px var(--s2); margin:2px calc(var(--s2) * -1)}
+.nv .ev.crash + .ev{border-top-color:transparent}
+.nv .ev.crash .msg{color:var(--t1)}
+.nv .why{display:grid; grid-template-columns:72px minmax(0,1fr); gap:2px var(--s3); margin:6px 0 0; font-size:var(--fs-cap); line-height:18px}
+.nv .why dt{color:var(--t3)} .nv .why dd{margin:0; color:var(--t1); overflow-wrap:anywhere}
+.nv .ev .btn2.ghost{height:28px; padding:0 12px; font-size:var(--fs-cap); margin-top:var(--s2); background:none}
+.nv .ev .btn2.ghost:hover{background:var(--tile)}
+.nv .nod .note{max-width:36ch}
+@container ecard (min-width:680px){
+  .nv .ev .bd{grid-template-columns:168px minmax(0,1fr)}
+  .nv .ev .bd > *{grid-column:2} .nv .ev .bd > .who{grid-column:1; grid-row:1}
+}
+
+@container dcard (max-width:620px){ .nv .dtbl{grid-template-columns:28px minmax(84px,1fr) 0 64px auto minmax(0,1.5fr)} .nv .dtbl .bar{visibility:hidden} }
+/* narrower than two useful columns: one pane at a time, switched at the top; the page scrolls */
+@media (max-width:1180px){
+  .nv .lg2{grid-template-columns:minmax(0,1fr); padding-bottom:var(--s10)}
+  .nv .ptabs{display:grid; grid-template-columns:1fr 1fr; gap:2px; padding:2px; border-radius:var(--r-pill); background:var(--track); width:min(100%,360px)}
+  .nv .ptabs button{height:36px; border:0; border-radius:var(--r-pill); background:none; color:var(--t2); font:inherit; font-weight:500; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px}
+  .nv .ptabs button.on{background:var(--tile); color:var(--t1); box-shadow:var(--lift)}
+  .nv .ptabs .n{display:inline-flex; align-items:center; gap:4px; font-weight:400; color:var(--t2); font-size:var(--fs-cap)}
+  .nv .lg2[data-pane="ev"] #cardD,.nv .lg2[data-pane="day"] .evcell{display:none}
+  .nv #cardD{height:auto} .nv #cardE{position:static}
+  .nv .dtbl,.nv .evl{overflow:visible}
+}
+/* phone: the table becomes a list, nothing scrolls sideways */
+@media (max-width:760px){
+  .nv .lg2{padding:var(--s3) var(--s4) var(--s10); gap:var(--s3)}
+  .nv .ptabs{width:auto}
+  .nv .card2{padding:var(--s4)}
+  .nv .th .note{display:none}
+  .nv .srch{flex:1; width:auto} .nv .srch input{font-size:16px}
+  .nv #cardE .th .r{flex:1}
+  .nv #eChips{flex-wrap:wrap; overflow:visible; -webkit-mask-image:none; mask-image:none; padding:0; margin:0}
+  .nv .dsum{display:grid; grid-template-columns:repeat(3,auto); justify-content:space-between; gap:var(--s2)}
+  .nv .dsum .xbig{font-size:18px; line-height:24px}
+  .nv .dtbl{grid-template-columns:28px minmax(0,1fr) auto; column-gap:var(--s3)}
+  .nv .dtbl > .hd{display:none}
+  .nv .dtbl > div{align-items:center; padding:10px 0; row-gap:6px}
+  .nv .dtbl > div:nth-child(2){border-top:0}
+  .nv .dtbl .bar{visibility:visible; grid-column:2 / -1; grid-row:2} .nv .dtbl .v{grid-column:3; grid-row:1; font-weight:500}
+  .nv .dapps{grid-column:2 / -1; flex-wrap:wrap; gap:6px var(--s3)} .nv .dapps .an{display:inline; font-size:var(--fs-cap); color:var(--t2)}
+  .nv .dsites{grid-column:2 / -1}
+  .nv .dtbl .dash{display:none}
+  .nv .ev .btn2.ghost{height:32px}
+}
+@media (max-width:760px),(pointer:coarse){ .nv .card2 .chip,.nv .card2 .xpill,.nv .card2 .icbtn{height:36px} .nv .card2 .icbtn{width:36px} .nv .srch{height:36px} }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <pre class="logo" role="img" aria-label="jiospidown">    __            __               __
+   / /___  ____  / /______  __  __/ /_
+  / / __ \/ __ \/ //_/ __ \/ / / / __/
+ / / /_/ / /_/ / ,&lt; / /_/ / /_/ / /_
+/_/\____/\____/_/|_|\____/\__,_/\__/</pre>
+    <div class="brand" id="brandTitle">AOT5222ZY</div>
+    <div class="tright">
+      <span class="mocktag">Mockup, sample data</span>
+      <button class="iconbtn" id="redact" aria-pressed="false" aria-label="Hide sensitive details"><svg class="eye-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.9 3.9M6.6 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/></svg></button>
+      <button class="iconbtn" id="theme" aria-label="Switch theme"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button>
+    </div>
+  </header>
+
+  <div class="body">
+    <nav class="rail" aria-label="Sections">
+      <button data-tip="Dashboard" aria-label="Dashboard"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 12 16 8M7.5 15a5 5 0 0 1 8.5-5"/></svg><span aria-hidden="true">Home</span></button>
+      <button data-tip="Insights" aria-label="Insights"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span aria-hidden="true">Insights</span></button>
+      <button data-tip="Where your data goes" aria-label="Where your data goes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.8 3.9 5.8 3.9 9s-1.3 6.2-3.9 9c-2.6-2.8-3.9-5.8-3.9-9S9.4 5.8 12 3Z"/></svg><span aria-hidden="true">Map</span></button>
+      <button data-tip="Topology" aria-label="Topology"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="5" r="2"/><circle cx="18" cy="12" r="2"/><circle cx="18" cy="19" r="2"/><path d="M8.5 12H16M8 10.5 16 6M8 13.5l8 4.5"/></svg><span aria-hidden="true">Topology</span></button>
+      <button data-tip="Wi-Fi radios" aria-label="Wi-Fi radios"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/></svg><span aria-hidden="true">Radios</span></button>
+      <button data-tip="Client devices" aria-label="Client devices"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="13" height="10" rx="1.2"/><path d="M1.5 17h16"/><rect x="17.5" y="9" width="5" height="10" rx="1"/></svg><span aria-hidden="true">Devices</span></button>
+      <button data-tip="Live connections" aria-label="Live connections"><svg viewBox="0 0 24 24"><path d="M3 15c3-8 5 6 8-2s5 6 10-4"/></svg><span aria-hidden="true">Live</span></button>
+      <button class="on" aria-current="page" data-tip="Logs" aria-label="Logs"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></svg><span aria-hidden="true">Logs</span></button>
+      <div class="sp"></div>
+      <button data-tip="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><span aria-hidden="true">Settings</span></button>
+    </nav>
+
+    <main id="main">
+      <section class="view nv on" id="v-logs" aria-label="Logs"><div class="lg2" id="lg2" data-pane="day">
+        <div class="ptabs" role="tablist" aria-label="Logs">
+          <button role="tab" data-pane="day" class="on" aria-selected="true">Daily usage</button>
+          <button role="tab" data-pane="ev" aria-selected="false">Events<span id="tabN" style="display:contents"></span></button>
+        </div>
+
+        <div class="card2" id="cardD">
+          <div class="th"><h2>Daily usage</h2><span class="note" id="dNote"></span>
+            <div class="r">
+              <button class="icbtn ln" id="dPrev" aria-label="Previous day" data-tip="Previous day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></button>
+              <button class="xpill" data-menu="day" id="dPick" aria-haspopup="menu" aria-expanded="false" aria-label="Day to show"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/></svg><span id="dPickT"></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+              <button class="icbtn ln" id="dNext" aria-label="Next day" data-tip="Next day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></button>
+            </div></div>
+          <div class="dsum" id="dSum"></div>
+          <div class="dtbl" id="dTbl" role="table" aria-label="Daily usage by device" tabindex="0"></div>
+        </div>
+
+        <div class="evcell"><div class="card2" id="cardE">
+          <div class="th"><h2>Events</h2><span class="note" id="eNote" tabindex="0" data-tip="Joins, leaves, weak signal, heavy downloads, outages and router restarts. The newest 200 are listed."></span>
+            <div class="r">
+              <label class="srch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input id="eQ" type="search" placeholder="Search events" aria-label="Search events" autocomplete="off" spellcheck="false"></label>
+              <button class="icbtn" data-menu="evmore" aria-label="More" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+            </div></div>
+          <div class="chips" id="eChips" role="group" aria-label="Show"></div>
+          <div class="evl" id="eList" role="region" aria-label="Events, newest first" tabindex="0"></div>
+        </div></div>
+      </div></section>
+    </main>
+  </div>
+</div>
+<div class="nv xtip" id="xtip" role="tooltip"></div>
+<div class="nv menu" id="xmenu" role="menu"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="../../router/www/icons.js"></script>
+<script>
+(() => {
+const $ = id => document.getElementById(id), root = document.documentElement, q = new URLSearchParams(location.search);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ICON = {
+  pc:'<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>',
+  laptop:'<rect x="4" y="5" width="16" height="10" rx="1.5"/><path d="M2 19h20"/>',
+  phone:'<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+  tablet:'<rect x="4.5" y="2.5" width="15" height="19" rx="2"/><path d="M11 18.5h2"/>',
+  tv:'<rect x="2.5" y="4" width="19" height="13" rx="1.5"/><path d="M8 21h8"/>',
+  iot:'<rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/>',
+  radio:'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/>',
+  unknown:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/>' };
+const svgI = (k, s = 20) => `<svg class="li" viewBox="0 0 24 24" width="${s}" height="${s}">${ICON[k] || ICON.unknown}</svg>`;
+const APPS = window.JIOSPIDOWN_APPS || {}, BRAND = window.JIOSPIDOWN_BRAND || {};
+const brandSvg = (b, s) => { const x = BRAND[b]; if (!x) return '';
+  return x.img ? `<img src="${x.img}" width="${s}" height="${s}" alt="" class="bimg">` : `<svg class="brand" viewBox="0 0 24 24" width="${s}" height="${s}" style="fill:${x.c}"><path d="${x.p}"/></svg>`; };
+const appLogo = (n, s) => { const a = APPS[n];
+  if (!a) return `<span class="ltr" style="font-size:${Math.round(s * .6)}px">${esc(n.slice(0, 2))}</span>`;
+  if (a.g) return window.JIOSPIDOWN_GOOGLE_G.replace(/SZ/g, s);
+  if (a.img) return `<img src="${a.img}" width="${s}" height="${s}" alt="" class="bimg">`;
+  return `<svg class="brand" viewBox="0 0 24 24" width="${s}" height="${s}" style="fill:${a.fg || '#fff'}"><path d="${a.p}"/></svg>`; };
+const appTile = (n, s, cls = '') => { const a = APPS[n] || {}; const bg = a.img ? 'var(--card)' : (a.bg || 'var(--soft)');
+  return `<span class="atile ${cls} ${a.border || a.img ? 'bd' : ''}" style="background:${bg}">${appLogo(n, s)}</span>`; };
+const devIcon = (d, s = 20) => d.brand && BRAND[d.brand] ? brandSvg(d.brand, s) : svgI(d.ic, s);
+
+ICON.gw = '<rect x="2.5" y="8" width="19" height="8" rx="1.5"/><path d="M6 12h.01M9 12h.01"/>';
+const bytes = b => b >= 1e12 ? (b / 1e12).toFixed(2) + ' TB' : b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b >= 1e6 ? (b / 1e6).toFixed(1) + ' MB' : b >= 1e3 ? Math.round(b / 1e3) + ' KB' : b + ' B';
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const clock = ts => { const d = new Date(ts * 1000), h = d.getHours(), m = String(d.getMinutes()).padStart(2, '0'); return `${h % 12 || 12}:${m} ${h < 12 ? 'am' : 'pm'}`; };
+const SI = {
+  ok: '<svg class="si" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="var(--ok)"/><path d="M5 8.3l2 2 4-4.3" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  slow: '<svg class="si" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="var(--slow)"/><path d="M5 8h6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  drop: '<svg class="si" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="var(--drop)"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  off: '<svg class="si" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="var(--off)" stroke-width="1.6"/><path d="M8 4.8v3.4" stroke="var(--off)" stroke-width="1.6" stroke-linecap="round"/></svg>' };
+const put = (el, h) => { el = typeof el === 'string' ? $(el) : el; if (el.__h !== h) { el.innerHTML = h; el.__h = h; return true; } return false; };
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.className = 'toast show'; clearTimeout(toast.t); toast.t = setTimeout(() => t.className = 'toast', 2600); }
+
+/* ---------- sample state: the Home v2 devices, 30 saved days, and a few days of events ---------- */
+const NOW = new Date(2026, 11, 6, 21, 14, 0).getTime() / 1000;
+const seeded = s => () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+const dkey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const dev = (mac, ip, label, ic, brand, sig) => ({ mac, ip, label, ic, brand, sig, _c: { label } });
+const D = { router: { model: 'AOT5222ZY' },
+  devices: [
+    dev('f8:ab:05:93:25:3c', '192.168.1.11', 'DESKTOP 4K7M2QX', 'pc', 'windows', -67), dev('38:9b:73:a5:4d:ca', '192.168.1.8', 'Living room TV', 'tv', 'tcl', -47),
+    dev('d6:54:af:4d:fa:d7', '192.168.1.13', 'iPhone', 'phone', 'apple', -72), dev('62:be:31:20:1e:69', '192.168.1.5', 'Mac', 'laptop', 'apple', -60),
+    dev('d6:49:3c:9d:5c:34', '192.168.1.10', 'iPad', 'tablet', 'apple', -70), dev('d6:23:7b:2e:d9:1e', '192.168.1.14', 'OnePlus Nord CE5', 'phone', 'oneplus', -65),
+    dev('ba:1d:6d:13:2c:de', '192.168.1.6', 'iPhone', 'phone', 'apple', -61), dev('fe:da:a0:ee:e8:b9', '192.168.1.15', 'Apple device', 'phone', 'apple', -62),
+    dev('3e:72:1f:cb:19:71', '192.168.1.12', 'Device cb:19:71', 'unknown', null, -77), dev('7e:29:99:fd:af:e5', '192.168.1.9', 'iPhone', 'phone', 'apple', -71),
+    dev('d8:d6:68:99:7f:5c', '192.168.1.2', 'Tuya smart device', 'iot', 'tuya', -58)],
+  days: [], events: [] };
+D.byMac = Object.fromEntries(D.devices.map(d => [d.mac, d]));
+for (let i = 29; i >= 0; i--) D.days.push(dkey(new Date((NOW - i * 86400) * 1000)));
+{ const E = (s, mac, kind, text) => D.events.push([Math.round(NOW - s), mac, kind, text]), H = 3600, DAY = 86400, m = i => D.devices[i].mac;
+  const joins = (s, idx) => idx.forEach((i, k) => { const d = D.devices[i]; E(s - 70 - k * 9, d.mac, 'join', `Connected to ${i === 10 ? 'home-2G' : 'home-5G'} at ${d.sig} dBm on channel ${i === 10 ? 11 : 36}.`); });
+  E(190, m(9), 'join', 'Connected to home-5G at -71 dBm on channel 36.'); E(186, m(9), 'ip', 'Got IP address 192.168.1.9 from the router.');
+  E(900, m(8), 'warn', 'Weak signal: -76 dBm. Link rate 144 Mbps.'); E(1500, m(0), 'warn', 'Heavy download: 196 Mbps.');
+  E(2460, m(5), 'leave', 'Disconnected from Wi-Fi.'); E(2100, m(5), 'join', 'Connected to home-5G at -65 dBm on channel 36.');
+  E(4300, m(2), 'warn', 'Weak signal: -78 dBm. Link rate 86 Mbps.'); E(6100, m(9), 'leave', 'Disconnected from Wi-Fi.');
+  E(8863, 'router', 'crash', 'Router crashed and restarted. Kernel crash in the Wi-Fi driver (rtk_wifi6), function rtw_core_upd_txreq_ts. Just before: d6:54:af:4d:fa:d7 disconnected; 3e:72:1f:cb:19:71 at -82 dBm, quiet for 4 s.');
+  joins(8863, [1, 0, 3, 10, 2, 4, 6, 7, 8, 5]);
+  E(5.2 * H, m(4), 'leave', 'Disconnected from Wi-Fi.'); E(9.1 * H, m(1), 'warn', 'Heavy download: 212 Mbps.');
+  E(51240, 'router', 'crash', 'Router crashed and restarted. Kernel crash in the Wi-Fi driver (rtk_wifi6), function rtw_core_upd_txreq_ts.');
+  joins(51240, [1, 10, 0, 3, 6, 2]);
+  E(DAY + 1.2 * H, 'router', 'wan', 'Internet line dropped for 3 min.'); E(DAY + 2.5 * H, m(0), 'warn', 'Heavy download: 188 Mbps.');
+  E(DAY + 4 * H, m(7), 'join', 'Connected to home-5G at -62 dBm on channel 36.'); E(DAY + 4 * H - 5, m(7), 'ip', 'Got IP address 192.168.1.15 from the router.');
+  E(DAY + 9 * H, m(5), 'leave', 'Disconnected from Wi-Fi.');
+  E(2 * DAY + 3 * H, 'router', 'reboot', 'Router restarted after a power cut or a press of the power button.'); joins(2 * DAY + 3 * H, [1, 0, 10, 3]);
+  E(3 * DAY + 6 * H, 'router', 'ssh', 'SSH was switched off (setting was "Disable"). jiospidown switched it back on for the LAN.');
+  E(4 * DAY + 2 * H, 'router', 'crash', 'Router restarted by its watchdog after a system service stopped responding.');
+  E(5 * DAY + 7 * H, 'router', 'fw', 'Router firmware changed: V1.0.12 -> V1.0.14. Check SSH and the unlock still work.');
+  E(6 * DAY + 1 * H, 'f8:ab:05:17:44:94', 'leave', 'Disconnected from Wi-Fi.');
+  D.events.sort((a, b) => a[0] - b[0]); }
+/* op=day, the shape api.lua returns (and dev/mock.py fakes): { dev: { mac: { b, q, dom, app } }, rx, tx, dns } */
+const DOMS = { 'f8:ab:05:93:25:3c': [['steamcontent.com', 90, 'Steam'], ['discord.com', 44, 'Discord'], ['api.github.com', 30, 'GitHub'], ['api.anthropic.com', 22, 'Claude'], ['www.msftconnecttest.com', 12, 'Microsoft']],
+  '38:9b:73:a5:4d:ca': [['www.youtube.com', 80, 'YouTube'], ['rr3.googlevideo.com', 60, 'YouTube'], ['api.netflix.com', 34, 'Netflix']],
+  'd6:54:af:4d:fa:d7': [['i.instagram.com', 120, 'Instagram'], ['graph.whatsapp.net', 44, 'WhatsApp'], ['gateway.icloud.com', 20, 'iCloud']],
+  '62:be:31:20:1e:69': [['api.anthropic.com', 70, 'Claude'], ['github.com', 52, 'GitHub'], ['open.spotify.com', 30, 'Spotify'], ['www.google.com', 26, 'Google'], ['capi.grammarly.com', 9, 'Grammarly']],
+  'd6:49:3c:9d:5c:34': [['www.youtube.com', 40, 'YouTube'], ['gateway.icloud.com', 14, 'iCloud']],
+  'd6:23:7b:2e:d9:1e': [['graph.whatsapp.net', 38, 'WhatsApp'], ['www.youtube.com', 30, 'YouTube'], ['connectivitycheck.gstatic.com', 10, 'Google']],
+  'ba:1d:6d:13:2c:de': [['gateway.icloud.com', 20, 'iCloud'], ['open.spotify.com', 18, 'Spotify']], 'fe:da:a0:ee:e8:b9': [['gateway.icloud.com', 16, 'iCloud']],
+  '7e:29:99:fd:af:e5': [['i.instagram.com', 48, 'Instagram'], ['www.google.com', 20, 'Google']], 'd8:d6:68:99:7f:5c': [['a1.tuyain.com', 6, 'Tuya']] };
+const WEIGHT = [38, 24, 6, 9, 4, 2.2, 1.1, .5, .05, 1.6, .02];
+const api = op => new Promise((ok, no) => setTimeout(() => {
+  const d = new URLSearchParams(op).get('date'); if (d === D.days[D.days.length - 8]) return no(new Error('no data for that day'));
+  const part = d === D.days.at(-1) ? .82 : 1, r = seeded(+d.replace(/-/g, '')), devs = {}; let tot = 0, dns = 0;
+  D.devices.forEach((x, i) => { const f = .35 + r() * 1.3, dom = {}, app = {}, n = 5 + Math.floor(r() * 36);
+    (DOMS[x.mac] || []).forEach(([k, v, a]) => { const c = Math.round(v * n * (.6 + r() * .8) * part); dom[k] = c; app[a] = (app[a] || 0) + c; });
+    const b = Math.round(WEIGHT[i] * 1e9 * f * part), qn = Object.values(dom).reduce((s, v) => s + v, 0) + Math.floor(r() * 400); tot += b; dns += qn;
+    devs[x.mac] = { b, q: qn, dom: DOMS[x.mac] ? dom : [], app: DOMS[x.mac] ? app : [] }; });
+  devs['f8:ab:05:17:44:94'] = { b: 12_000_000, q: 40, dom: [], app: [] };
+  ok({ day: d, dev: devs, rx: Math.round(tot * .93), tx: Math.round(tot * .07 + 2e8), dns: dns + 6000 });
+}, 40));
+
+/* ---------- state ---------- */
+const FILTERS = [['all', 'All', () => true], ['crash', 'Crashes', e => e[2] === 'crash'], ['warn', 'Warnings', e => e[2] === 'warn'],
+  ['router', 'Router', e => e[1] === 'router' && e[2] !== 'crash'], ['conn', 'Joins and leaves', e => e[2] === 'join' || e[2] === 'leave' || e[2] === 'ip']];
+const S = { f: FILTERS.some(f => f[0] === q.get('only')) ? q.get('only') : 'all', q: q.get('q') || '', pane: q.get('pane') === 'ev' || q.get('only') || q.get('q') ? 'ev' : 'day' };
+
+/* ---------- Daily usage: drawDays() from app.js, same cache, same wording, new markup ---------- */
+const DAYC = {};
+let dayPick = D.days.includes(q.get('day')) ? q.get('day') : null, dayBusy = false;
+const dayName = d => { const t = new Date(NOW * 1000), y = new Date((NOW - 86400) * 1000);
+  return d === dkey(t) ? 'Today' : d === dkey(y) ? 'Yesterday' : new Date(d + 'T00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }); };
+const ARW = { dn: '<svg viewBox="0 0 24 24" aria-hidden="true" style="stroke:var(--cat-1)"><path d="M12 4v15M5.5 13l6.5 6.5 6.5-6.5"/></svg>', up: '<svg viewBox="0 0 24 24" aria-hidden="true" style="stroke:var(--cat-2)"><path d="M12 20V5M5.5 11 12 4.5l6.5 6.5"/></svg>' };
+async function drawDays() {
+  const days = D.days.slice().reverse();
+  if (!dayPick || !days.includes(dayPick)) dayPick = days[0] || null;
+  const i = days.indexOf(dayPick); $('dPrev').disabled = i < 0 || i >= days.length - 1; $('dNext').disabled = i <= 0;
+  put('dPickT', esc(dayPick ? dayName(dayPick) : 'No days yet'));
+  const show = (note, tip, sum, rows) => { const n = $('dNote'); put(n, esc(note)); if (tip) { n.dataset.tip = tip; n.tabIndex = 0; } else { delete n.dataset.tip; n.removeAttribute('tabindex'); } put('dSum', sum); $('dSum').hidden = !sum; put('dTbl', rows); };
+  const empty = t => `<div class="full"><div class="nod"><span class="note">${esc(t)}</span></div></div>`;
+  if (!dayPick) return show('', '', '', empty('History starts once the collector has run for a while.'));
+  let j = DAYC[dayPick];
+  if (!j || (dayPick === days[0] && Date.now() - j._at > 6e4)) {
+    if (dayBusy) return; dayBusy = true; const want = dayPick;
+    try { const r = await api('day&date=' + want); r._at = Date.now(); DAYC[want] = r; }
+    catch (e) { if (e.message !== 'key' && !DAYC[want]) DAYC[want] = { _at: Date.now(), _err: /no data/.test(e.message) ? (want === days[0] ? 'Nothing saved for today yet. The router writes it every 30 minutes.' : 'No usage was saved for this day.') : 'Could not load this day. Try again in a moment.' }; }
+    dayBusy = false; if (want !== dayPick) return drawDays(); j = DAYC[want]; if (!j) return;
+  }
+  if (j._err) return show('', '', '', empty(j._err));
+  const devs = Object.entries(j.dev || {}).filter(([, x]) => x && (x.b > 0 || x.q > 0)).sort((a, b) => (b[1].b || 0) - (a[1].b || 0));
+  const top = (o, n) => Object.entries(o && !Array.isArray(o) ? o : {}).filter(([k]) => k !== '(other)').sort((a, b) => b[1] - a[1]).slice(0, n);
+  const sum = `<div class="xstat"><div class="k">${ARW.dn}Downloaded</div><div class="xbig">${bytes(j.rx || 0)}</div></div>
+    <div class="xstat"><div class="k">${ARW.up}Uploaded</div><div class="xbig">${bytes(j.tx || 0)}</div></div>
+    <div class="xstat"><div class="k">DNS lookups</div><div class="xbig">${(j.dns || 0).toLocaleString()}</div></div>`;
+  const max = Math.max(1, ...devs.map(([, x]) => x.b || 0)), all = devs.reduce((s, [, x]) => s + (x.b || 0), 0) || 1;
+  const rows = `<div class="hd" role="row"><span role="columnheader">Device</span><span class="dv" role="columnheader">Data</span><span role="columnheader" tabindex="0" data-tip="The apps each device looked up most, by DNS lookups.">Apps</span><span role="columnheader" tabindex="0" data-tip="The sites each device looked up most.">Top sites</span></div>`
+    + (devs.map(([mac, x]) => { const d = D.byMac[mac], b = x.b || 0;
+      const who = d ? `<span class="dvt" aria-hidden="true">${devIcon(d, 16)}</span><button class="nm sen" data-dev="${esc(mac)}">${esc(d._c.label)}</button>` : `<span class="dvt" aria-hidden="true">${svgI('unknown', 16)}</span><span class="nm mono sen" style="font-weight:400">${esc(mac)}</span>`;
+      const apps = top(x.app, 4).map(([n, c]) => `<span tabindex="0" data-tip="<b>${esc(n)}</b>: ${c.toLocaleString()} lookups">${appTile(n, 12, 'mini')}<span class="an">${esc(n)}</span></span>`).join('');
+      const st = top(x.dom, 4), sites = st.map(([k]) => esc(k)).join(', ');
+      return `<div role="row">${who}<span class="bar" role="img" aria-label="${Math.round(b / all * 100)}% of the day's device data" data-tip="${Math.round(b / all * 100)}% of the data devices used that day"><b style="width:${(b / max * 100).toFixed(1)}%"></b></span><span class="v">${bytes(b)}</span>
+        <div class="dapps">${apps || '<span class="dim dash">—</span>'}</div>${sites ? `<span class="dsites sen" tabindex="0" data-tip="${st.map(([k, c]) => `${esc(k)}: ${c.toLocaleString()} lookups`).join('<br>')}">${sites}</span>` : '<span class="dsites dim dash">—</span>'}</div>`; }).join('')
+      || empty('No device traffic recorded for this day.'));
+  show(plural(devs.length, 'device'), dayPick === days[0] ? 'Today updates every 30 minutes. The router keeps the last 30 days.' : 'The router keeps the last 30 days.', sum, rows);
+}
+
+/* ---------- Events: drawEvents() from app.js (newest 200, MACs in the text shown as device names), as a filtered list ---------- */
+const KIND = { crash: ['drop', 'Crash', 'red'], warn: ['slow', 'Warning', 'yel'], reboot: ['off', 'Restart', ''], ssh: ['slow', 'SSH', 'red'], fw: ['slow', 'Firmware', 'red'], wan: ['drop', '', ''] };
+const KSR = { join: 'Joined', leave: 'Left', ip: 'Address', wan: 'Outage' };
+const names = t => String(t).replace(/\b([0-9a-f]{2}:){5}[0-9a-f]{2}\b/gi, m => (D.byMac[m.toLowerCase()] || {})._c?.label || m);
+const agoT = ts => { const s = NOW - ts; return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : `${Math.floor(s / 86400)} d ago`; };
+const whoName = e => e[1] === 'router' ? (D.router.model || 'Router') : D.byMac[e[1]] ? D.byMac[e[1]]._c.label : e[1];
+/* a crash entry reads "<what happened>. Kernel crash in <where>[, function <fn>]. [Just before: <what the Wi-Fi was doing>.]" (collector.lua);
+   each part gets its own line, and anything that does not parse is shown as written */
+function crashParts(text) {
+  const m = /^(.*?\.)\s+(.*)$/.exec(text), head = m ? m[1] : text; let rest = m ? m[2] : '';
+  const c = /(?:Kernel )?crash in (?:the )?(.+?)(?:, function ([\w.]+))?\.(?:\s|$)/i.exec(rest), jb = /Just before: (.+?)\.?$/i.exec(rest);
+  if (jb) rest = rest.replace(jb[0], ''); if (c) rest = rest.replace(c[0], '');
+  return { head, where: c && c[1], fn: c && c[2], before: jb && jb[1], rest: rest.trim() };
+}
+const evList = () => (D.events || []).slice().reverse().slice(0, 200);
+const evShown = () => { const f = FILTERS.find(x => x[0] === S.f)[2], s = S.q.trim().toLowerCase();
+  return evList().filter(e => f(e) && (!s || (whoName(e) + ' ' + names(e[3]) + ' ' + ((KIND[e[2]] || [])[1] || '')).toLowerCase().includes(s))); };
+function drawEvents() {
+  const all = evList(), ev = evShown();
+  put('eChips', FILTERS.map(([k, l, f]) => { const n = all.filter(f).length; return `<button class="chip${S.f === k ? ' on' : ''}${n ? '' : ' z'}" data-f="${k}" aria-pressed="${S.f === k}">${k === 'crash' && n ? SI.drop : ''}${l}<span class="n">${n}</span></button>`; }).join(''));
+  const nt = $('eNote'); put(nt, ev.length === all.length ? 'newest first' : `${ev.length} of ${all.length}`);
+  put('tabN', all.some(FILTERS[1][2]) ? `<span class="n">${SI.drop}${all.filter(FILTERS[1][2]).length}</span>` : '');
+  let h = '', day = '';
+  ev.forEach(e => { const dt = new Date(e[0] * 1000), k = dkey(dt), K = KIND[e[2]] || [], d = D.byMac[e[1]];
+    if (k !== day) { day = k; h += `<div class="evd" role="heading" aria-level="3"><b>${esc(dayName(k))}</b><span>${plural(ev.filter(x => dkey(new Date(x[0] * 1000)) === k).length, 'event')}</span></div>`; }
+    const gl = K[0] ? SI[K[0]] : `<span class="kd ${esc(e[2])}"><i></i></span>`, sr = `<span class="sr">${esc(K[1] || KSR[e[2]] || 'Event')}: </span>`;
+    const who = e[1] === 'router' ? `${svgI('gw', 14)}<span>${esc(D.router.model || 'Router')}</span>` : d ? `${devIcon(d, 14)}<button class="sen" data-dev="${esc(e[1])}">${esc(d._c.label)}</button>` : `<span class="mono sen" style="font-weight:400">${esc(e[1])}</span>`;
+    const tag = K[1] ? `<span class="tagx ${K[2]}" aria-hidden="true">${K[1]}</span>` : '';
+    let body;
+    if (e[2] === 'crash') { const p = crashParts(names(e[3]));
+      body = `<div class="msg">${sr}${tag}${esc(p.head)}${p.rest ? ' ' + esc(p.rest) : ''}</div><dl class="why"><dt>Cause</dt><dd>${p.where ? esc(p.where[0].toUpperCase() + p.where.slice(1)) : '<span class="dim">Not recorded</span>'}</dd>${p.fn ? `<dt>Function</dt><dd class="mono">${esc(p.fn)}</dd>` : ''}${p.before ? `<dt>Just before</dt><dd class="sen">${esc(p.before)}</dd>` : ''}</dl>
+        <button class="btn2 ghost" data-copy="${e[0]}">Copy details</button>`;
+    } else body = `<div class="msg">${sr}${tag}${esc(names(e[3]))}</div>`;
+    h += `<div class="ev${e[2] === 'crash' ? ' crash' : ''}">${gl}<time datetime="${dt.toISOString()}" tabindex="0" data-tip="${esc(dt.toLocaleString())}, ${agoT(e[0])}">${clock(e[0])}</time><div class="bd"><div class="who">${who}</div>${body}</div></div>`; });
+  const none = !all.length ? 'Events appear as devices join, leave, or have trouble.' : S.q.trim() ? `Nothing matches "${S.q.trim()}"${S.f === 'all' ? '' : ' in ' + FILTERS.find(x => x[0] === S.f)[1].toLowerCase()}.` : `No ${FILTERS.find(x => x[0] === S.f)[1].toLowerCase()} in the last ${plural(all.length, 'event')}.`;
+  if (put('eList', h || `<div class="nod"><span class="note">${esc(none)}</span></div>`)) $('eList').scrollTop = 0;
+}
+const evText = e => `${new Date(e[0] * 1000).toLocaleString()}  ${whoName(e)}  ${names(e[3])}`;
+const copy = async (t, ok) => { try { await navigator.clipboard.writeText(t); toast(ok); } catch (e) { toast('Could not copy. Select the text instead.'); } };
+function download() { const ev = evShown(), c = v => `"${String(v).replace(/"/g, '""')}"`;
+  const csv = 'time,device,mac,kind,text\n' + ev.map(e => [new Date(e[0] * 1000).toISOString(), whoName(e), e[1], e[2], names(e[3])].map(c).join(',')).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `jiospidown-events-${dkey(new Date(NOW * 1000))}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+
+/* ---------- tooltip + menu (same behaviour as insights.js) ---------- */
+const tipEl = $('xtip');
+const showTip = e => { const t = e.target.closest && e.target.closest('.view.nv [data-tip]'); if (!t || !t.dataset.tip) return; tipEl.innerHTML = t.dataset.tip; tipEl.classList.add('on');
+  const r = t.getBoundingClientRect(), w = tipEl.offsetWidth, vw = root.clientWidth; tipEl.style.left = Math.max(8, Math.min(vw - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; tipEl.style.top = Math.max(8, r.top - tipEl.offsetHeight - 8) + 'px'; };
+const hideTip = () => tipEl.classList.remove('on');
+document.addEventListener('pointerover', showTip); document.addEventListener('focusin', showTip);
+document.addEventListener('pointerout', e => { if (e.target.closest && e.target.closest('.view.nv [data-tip]')) hideTip(); });
+document.addEventListener('focusout', hideTip);
+const menu = $('xmenu'); let menuFor = null;
+const CK = '<svg class="ck" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+function closeMenu(back) { if (!menu.classList.contains('on')) return; menu.classList.remove('on'); if (menuFor) { menuFor.setAttribute('aria-expanded', 'false'); if (back) menuFor.focus(); } menuFor = null; }
+const setDay = d => { dayPick = d; $('dTbl').scrollTop = 0; drawDays(); };
+const MENUS = { day: () => D.days.slice().reverse().map(d => ({ t: dayName(d), on: d === dayPick, go: () => setDay(d) })),
+  evmore: () => [{ t: S.f === 'all' && !S.q.trim() ? 'Download events (CSV)' : `Download these ${evShown().length} (CSV)`, go: download },
+    { t: 'Copy as text', go: () => copy(evShown().map(evText).join('\n'), `${plural(evShown().length, 'event')} copied`) }] };
+['main', 'dTbl', 'eList'].forEach(id => $(id).addEventListener('scroll', () => { hideTip(); closeMenu(); }, { passive: true }));
+document.addEventListener('keydown', e => { if (!menu.classList.contains('on')) return; const bs = [...menu.querySelectorAll('button')], i = bs.indexOf(document.activeElement);
+  if (e.key === 'Escape') closeMenu(true); else if (e.key === 'ArrowDown') { e.preventDefault(); bs[(i + 1) % bs.length].focus(); } else if (e.key === 'ArrowUp') { e.preventDefault(); bs[(i - 1 + bs.length) % bs.length].focus(); } else if (e.key === 'Tab') closeMenu(); });
+function setPane(p) { S.pane = p; $('lg2').dataset.pane = p; document.querySelectorAll('.ptabs button').forEach(b => { const on = b.dataset.pane === p; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }); }
+document.addEventListener('click', e => {
+  const t = e.target; if (!t.closest) return;
+  const it = t.closest('#xmenu button'); if (it) { const f = menu._items[+it.dataset.i]; closeMenu(true); return f && f.go(); }
+  const b = t.closest('.view.nv [data-menu]');
+  if (b) { if (menuFor === b) return closeMenu(); closeMenu(); menuFor = b; b.setAttribute('aria-expanded', 'true');
+    const items = menu._items = MENUS[b.dataset.menu](), radio = items.some(x => x.on);
+    menu.innerHTML = items.map((x, i) => `<button role="${radio ? 'menuitemradio' : 'menuitem'}"${radio ? ` aria-checked="${!!x.on}"` : ''} class="${x.on ? 'on' : ''}" data-i="${i}"><span>${esc(x.t)}</span>${radio ? CK : ''}</button>`).join('');
+    menu.classList.add('on'); const r = b.getBoundingClientRect(), w = menu.offsetWidth; menu.style.position = 'fixed';
+    menu.style.left = Math.max(8, Math.min(root.clientWidth - w - 8, r.right - w)) + 'px'; menu.style.top = (r.bottom + 6) + 'px'; (menu.querySelector('.on') || menu.firstChild).focus(); return; }
+  closeMenu();
+  const pane = t.closest('.ptabs button'); if (pane) return setPane(pane.dataset.pane);
+  const chip = t.closest('#eChips .chip'); if (chip) { S.f = chip.dataset.f; return drawEvents(); }
+  const step = t.closest('#dPrev,#dNext'); if (step) { const days = D.days.slice().reverse(), i = days.indexOf(dayPick) + (step.id === 'dPrev' ? 1 : -1); if (days[i]) setDay(days[i]); return; }
+  const cp = t.closest('[data-copy]'); if (cp) { const ev = D.events.find(x => String(x[0]) === cp.dataset.copy && x[2] === 'crash'); return ev && copy(evText(ev), 'Crash details copied'); }
+  const d = t.closest('[data-dev]'); if (d) return toast(`Opens ${D.byMac[d.dataset.dev]._c.label} in Devices`);
+});
+$('eQ').value = S.q; $('eQ').addEventListener('input', e => { S.q = e.target.value; drawEvents(); });
+$('eQ').addEventListener('keydown', e => { if (e.key === 'Escape' && S.q) { e.target.value = S.q = ''; drawEvents(); } });
+$('theme').addEventListener('click', () => { root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark'; });
+$('redact').addEventListener('click', e => { const on = root.classList.toggle('redact'); e.currentTarget.setAttribute('aria-pressed', on); });
+
+setPane(S.pane); drawEvents(); drawDays();
+})();
+</script>
+</body>
+</html>

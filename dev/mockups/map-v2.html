@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>jiospidown Map v2, mockup</title>
+<!-- Full-width "Where your data goes". The last script is router/www/map.js with a handful of patches
+     (see scratchpad mkmap2.py for the exact replacements); router/www/insights.js is loaded untouched for LK_HIST,
+     the menus and the tooltips, exactly as in production.
+     Query flags: ?dark ?light, ?shot (full-height page), ?when=now|today|week|month|year, ?probe (location check in progress),
+     ?none (no insights yet), ?err (router not answering), ?empty (no traffic), ?lan (router's own address: no cloud copy, no 12 months). -->
+<script>(()=>{const q=location.search,r=document.documentElement;r.dataset.theme=/[?&]dark/.test(q)?'dark':/[?&]light/.test(q)?'light':matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';if(/[?&]shot/.test(q))r.classList.add('shot')})()</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="../../router/www/views.css" rel="stylesheet">
+<style>
+/* ---------- shell, copied from router/www/index.html (unchanged chrome) ---------- */
+:root{
+  color-scheme:light;
+  --page:#F4F5F7; --card:#FFFFFF; --soft:#F3F4F7; --hover:#EEF1F6;
+  --line:#E9EBEF; --line-2:#D5D9E0;
+  --t1:#212327; --t2:#5B626C; --t3:#70767F;
+  --blue:#006FFF; --blue-soft:#E5F0FF;
+  --green-t:#1A8544; --red-t:#D23535; --yellow-t:#96610F;
+  --font:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --sab:env(safe-area-inset-bottom,0px); --sal:env(safe-area-inset-left,0px); --sar:env(safe-area-inset-right,0px);
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --page:#121315; --card:#1B1C1F; --soft:#232428; --hover:#292B30;
+  --line:#2A2C31; --line-2:#3A3D45;
+  --t1:#E8E9EB; --t2:#A9AFB7; --t3:#8A9099;
+  --blue:#4A95FF; --blue-soft:rgba(74,149,255,.16);
+  --green-t:#4FD883; --red-t:#FF7F7F; --yellow-t:#F2B33D;
+}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none !important}
+html,body{margin:0; height:100%; background:var(--page)}
+body{font-family:var(--font); font-size:13px; line-height:1.4; color:var(--t1); font-variant-numeric:tabular-nums; -webkit-font-smoothing:antialiased; -webkit-text-size-adjust:100%; overflow:hidden}
+button,input{font:inherit; color:inherit}
+button{-webkit-tap-highlight-color:transparent; touch-action:manipulation}
+:focus-visible{outline:2px solid var(--blue); outline-offset:2px}
+:focus:not(:focus-visible){outline:none}
+.app{height:100vh; height:100dvh; display:grid; grid-template-rows:auto minmax(0,1fr); background:var(--page)}
+.top{display:flex; align-items:stretch; min-height:48px; background:var(--card); border-bottom:1px solid var(--line); padding:env(safe-area-inset-top,0px) var(--sar) 0 var(--sal)}
+.logo{margin:0; padding:0 16px; align-self:center; font:600 6.4px/1.02 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; color:var(--t1); white-space:pre; letter-spacing:0; user-select:none}
+.brand{flex:1; min-width:0; display:flex; align-items:center; justify-content:center; color:var(--t3); font-weight:600; letter-spacing:.01em; white-space:nowrap; overflow:hidden}
+.tright{display:flex; align-items:center; gap:8px; padding:0 12px; margin-left:auto}
+.iconbtn{width:32px; height:32px; border-radius:50%; border:0; background:none; color:var(--t2); display:grid; place-items:center; cursor:pointer; flex:none}
+.iconbtn:hover{background:var(--hover)}
+#redact .eye-off,.redact #redact .eye-on{display:none}
+.redact #redact .eye-off{display:block}
+.redact #redact{color:var(--blue); background:var(--hover)}
+.sen{transition:filter .15s} .redact .sen{filter:blur(5px); user-select:none}
+.mocktag{align-self:center; font-size:11px; padding:2px 8px; border-radius:999px; background:rgba(242,179,61,.18); color:var(--yellow-t); white-space:nowrap}
+.body{display:grid; grid-template-columns:52px minmax(0,1fr); min-height:0}
+.rail{background:var(--card); border-right:1px solid var(--line); display:flex; flex-direction:column; align-items:center; padding:10px 0; gap:2px; padding-left:var(--sal)}
+.rail button{width:38px; height:38px; border-radius:9px; border:0; background:none; color:var(--t3); display:grid; place-items:center; cursor:pointer; position:relative; flex:none}
+.rail button span{display:none}
+.rail button:hover{color:var(--t1); background:var(--hover)}
+.rail button.on{color:var(--blue); background:var(--blue-soft)}
+.rail svg{width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round}
+.rail .sp{flex:1}
+.rail button:hover::after,.rail button:focus-visible::after{content:attr(data-tip); position:absolute; left:46px; top:50%; transform:translateY(-50%); background:var(--t1); color:var(--card); padding:5px 8px; border-radius:6px; font-size:12px; white-space:nowrap; z-index:40; pointer-events:none}
+main{overflow:auto; min-height:0; min-width:0; overscroll-behavior:contain; padding-right:var(--sar)}
+.view{display:none; min-width:0} .view.on{display:grid}
+svg.li{fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; display:block}
+svg.brand{stroke:none; display:block} img.bimg{display:block; border-radius:4px}
+.atile{display:grid; place-items:center; border-radius:9px; overflow:hidden; flex:none}
+.atile.bd,:root[data-theme="dark"] .atile{box-shadow:inset 0 0 0 1px var(--line-2)}
+.atile.md{width:28px; height:28px; border-radius:7px}
+.atile.mini{width:16px; height:16px; border-radius:4px}
+.atile .ltr{color:var(--t1); font-weight:700}
+.sw{position:relative; display:inline-flex; width:40px; height:22px; flex:none; cursor:pointer}
+.sw input{position:absolute; inset:0; margin:0; opacity:0; cursor:pointer}
+.sw i{width:100%; height:100%; border-radius:11px; background:var(--line-2); transition:background .15s}
+.sw i::after{content:""; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.25); transition:transform .15s}
+.sw input:checked+i{background:var(--blue)} .sw input:checked+i::after{transform:translateX(18px)}
+.sw input:focus-visible+i{outline:2px solid var(--blue); outline-offset:2px}
+.toast{position:fixed; left:50%; bottom:calc(24px + var(--sab)); transform:translate(-50%,20px); opacity:0; background:var(--t1); color:var(--card); padding:10px 14px; border-radius:9px; z-index:95; transition:opacity .2s, transform .2s; pointer-events:none; width:max-content; max-width:calc(100vw - 32px)}
+.toast.show{opacity:1; transform:translate(-50%,0)}
+@media (max-width:600px){
+  .brand{display:none} .logo{padding:0 14px; margin-right:auto}
+  .mocktag{display:none} .tright{margin-left:0}
+  .body{grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto}
+  .rail{order:2; flex-direction:row; align-items:stretch; gap:0; border-right:0; border-top:1px solid var(--line); padding:4px max(4px,var(--sar)) calc(4px + var(--sab)) max(4px,var(--sal))}
+  .rail button{flex:1 1 0; width:auto; min-width:0; height:48px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; padding:0}
+  .rail button span{display:block; font-size:10px; line-height:12px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .rail button.on,.rail button:hover{background:none}
+  .rail .sp{display:none}
+  .rail button::after{display:none}
+  .toast{bottom:calc(72px + var(--sab))}
+  .iconbtn{width:38px; height:38px}
+}
+@media (prefers-reduced-motion:reduce){ *,*::before,*::after{animation:none !important; transition:none !important; scroll-behavior:auto !important} }
+/* screenshots: let the page grow instead of scrolling inside <main> */
+.shot,.shot body{height:auto} .shot body{overflow:visible} .shot .app{height:auto; min-height:100vh} .shot main{overflow:visible}
+
+
+.nv.menu .ck{box-sizing:content-box}
+/* ---------- Map v2: full width, a grid of rows so both columns end level.
+   left column = the answer and who carries/serves it; main area = the globe, the countries and the evidence. ---------- */
+.nv .col{max-width:none; padding:var(--s4) var(--gut) 64px; grid-template-columns:clamp(340px,24vw,380px) minmax(0,1fr) clamp(340px,26vw,440px);
+  grid-template-areas:"bar bar bar" "hero globe ctry" "who globe ctry" "own top top"}
+.nv .col > .fbar{grid-area:bar}
+.nv .col .g2{display:contents}
+.nv .a-hero{grid-area:hero} .nv .a-globe{grid-area:globe} .nv .a-who{grid-area:who} .nv .a-ctry{grid-area:ctry} .nv .a-own{grid-area:own} .nv .a-top{grid-area:top}
+.nv .col .wait{grid-column:1 / -1}
+.nv .a-hero .num{font-size:48px}
+.nv .a-hero .how{max-width:none; margin:0}
+.nv .facts{display:grid}
+.nv .facts > div{display:flex; justify-content:space-between; gap:var(--s3); align-items:center; min-height:32px; border-top:1px solid var(--hair)}
+.nv .facts > div:first-child{border-top:0}
+.nv .facts span{color:var(--t2)} .nv .facts b{font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+/* globe as a card: whole sphere, no fade, no bleed */
+.nv .a-globe.globe{height:auto; min-height:460px; margin:0; overflow:hidden}
+.nv .a-globe.globe canvas{-webkit-mask-image:none; mask-image:none}
+.nv .a-globe > .th,.nv .a-globe > .behind{position:relative; z-index:2; pointer-events:none}
+.nv .a-globe > .behind{margin-top:0; pointer-events:auto; align-self:flex-start}
+.nv .a-globe .ghint{left:var(--s5); bottom:var(--s5)}
+.nv .a-globe .credit{position:absolute; right:var(--s5); bottom:var(--s5); z-index:2; font-size:var(--fs-micro); line-height:14px; color:var(--t3); max-width:46%; text-align:right}
+.nv .a-globe .credit a{color:inherit}
+/* who carries it: one row per carrier, number and name beside its 100-dot waffle */
+.nv .a-who .waf,.nv .a-who .waf.n4{grid-template-columns:minmax(0,1fr); gap:var(--s4); flex:1; align-content:space-between}
+.nv .a-who .waf > div{display:grid; grid-template-columns:104px minmax(0,1fr); column-gap:var(--s3); align-items:center}
+.nv .a-who .waf .xbig{grid-column:1; grid-row:1; align-self:end}
+.nv .a-who .waf .k{grid-column:1; grid-row:2; margin:0; align-self:start}
+.nv .a-who .waf .dots{grid-column:2; grid-row:1 / span 2; --wr:5; --wd:7px; max-width:none; justify-self:stretch}
+.nv .a-own .xrows > div,.nv .a-ctry .xrows > div{grid-template-columns:minmax(0,1fr) 80px 44px}
+.nv .a-own .xrows,.nv .a-ctry .xrows{align-content:start}
+@media (max-width:1100px){
+  .nv .col{grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-areas:"bar bar" "hero who" "globe globe" "ctry own" "top top"}
+  .nv .a-globe.globe{height:520px}
+}
+@media (max-width:760px){
+  .nv .col{grid-template-columns:minmax(0,1fr); grid-template-areas:"bar" "hero" "globe" "who" "ctry" "own" "top"; padding-top:var(--s3); padding-bottom:var(--s10)}
+  .nv .a-globe.globe{height:min(118vw,480px); min-height:0}
+  .nv .a-globe .th .note{display:none}
+  .nv .a-globe .ghint{display:none}
+  .nv .a-globe .credit{left:var(--s4); right:var(--s4); bottom:var(--s3); max-width:none; text-align:left}
+  .nv .a-who .waf .dots{--wd:6px}
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <pre class="logo" role="img" aria-label="jiospidown">    __            __               __
+   / /___  ____  / /______  __  __/ /_
+  / / __ \/ __ \/ //_/ __ \/ / / / __/
+ / / /_/ / /_/ / ,&lt; / /_/ / /_/ / /_
+/_/\____/\____/_/|_|\____/\__,_/\__/</pre>
+    <div class="brand" id="brandTitle">AOT5222ZY</div>
+    <div class="tright">
+      <span class="mocktag">Mockup, sample data</span>
+      <button class="iconbtn" id="redact" aria-pressed="false" aria-label="Hide sensitive details"><svg class="eye-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.9 3.9M6.6 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/></svg></button>
+      <button class="iconbtn" id="theme" aria-label="Switch theme"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button>
+    </div>
+  </header>
+
+  <div class="body">
+    <nav class="rail" aria-label="Sections">
+      <button data-tip="Dashboard" aria-label="Dashboard"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 12 16 8M7.5 15a5 5 0 0 1 8.5-5"/></svg><span aria-hidden="true">Home</span></button>
+      <button data-tip="Insights" aria-label="Insights"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span aria-hidden="true">Insights</span></button>
+      <button class="on" aria-current="page" data-tip="Where your data goes" aria-label="Where your data goes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.8 3.9 5.8 3.9 9s-1.3 6.2-3.9 9c-2.6-2.8-3.9-5.8-3.9-9S9.4 5.8 12 3Z"/></svg><span aria-hidden="true">Map</span></button>
+      <button data-tip="Topology" aria-label="Topology"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="5" r="2"/><circle cx="18" cy="12" r="2"/><circle cx="18" cy="19" r="2"/><path d="M8.5 12H16M8 10.5 16 6M8 13.5l8 4.5"/></svg><span aria-hidden="true">Topology</span></button>
+      <button data-tip="Wi-Fi radios" aria-label="Wi-Fi radios"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/></svg><span aria-hidden="true">Radios</span></button>
+      <button data-tip="Client devices" aria-label="Client devices"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="13" height="10" rx="1.2"/><path d="M1.5 17h16"/><rect x="17.5" y="9" width="5" height="10" rx="1"/></svg><span aria-hidden="true">Devices</span></button>
+      <button data-tip="Live connections" aria-label="Live connections"><svg viewBox="0 0 24 24"><path d="M3 15c3-8 5 6 8-2s5 6 10-4"/></svg><span aria-hidden="true">Live</span></button>
+      <button data-tip="Logs" aria-label="Logs"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></svg><span aria-hidden="true">Logs</span></button>
+      <div class="sp"></div>
+      <button data-tip="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><span aria-hidden="true">Settings</span></button>
+    </nav>
+
+    <main id="main">
+      <section class="view nv on" id="v-map" aria-label="Where your data goes"><div class="col">
+        <div class="fbar">
+          <button class="xpill" data-menu="when" id="mWhen" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>Today</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+          <button class="xpill" data-menu="mdev" id="mDev" aria-haspopup="menu" aria-expanded="false"><span class="dic" aria-hidden="true" style="display:contents"></span><span>All devices</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+          <span class="sp"></span><span class="pqs" id="mPq" role="status" aria-live="polite" tabindex="0"></span>
+        </div>
+        <div id="mapBody" style="display:contents"></div>
+      </div></section>
+      <section class="view nv" id="v-ins" aria-label="Insights" hidden><div class="col"></div></section><!-- insights.js expects its view to exist -->
+    </main>
+  </div>
+</div>
+<div class="nv xtip" id="xtip" role="tooltip"></div>
+<div class="nv menu" id="xmenu" role="menu"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="../../router/www/icons.js"></script>
+<script src="map-v2.data.js"></script>
+<script>
+/* ---------- stand-ins for what app.js gives the page (window.LK), the router API and the cloud copy ---------- */
+(() => {
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ICON = {
+  pc:'<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>',
+  laptop:'<rect x="4" y="5" width="16" height="10" rx="1.5"/><path d="M2 19h20"/>',
+  phone:'<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+  tablet:'<rect x="4.5" y="2.5" width="15" height="19" rx="2"/><path d="M11 18.5h2"/>',
+  tv:'<rect x="2.5" y="4" width="19" height="13" rx="1.5"/><path d="M8 21h8"/>',
+  iot:'<rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/>',
+  radio:'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/>',
+  unknown:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/>' };
+const svgI = (k, s = 20) => `<svg class="li" viewBox="0 0 24 24" width="${s}" height="${s}">${ICON[k] || ICON.unknown}</svg>`;
+const APPS = window.JIOSPIDOWN_APPS || {}, BRAND = window.JIOSPIDOWN_BRAND || {};
+const brandSvg = (b, s) => { const x = BRAND[b]; if (!x) return '';
+  return x.img ? `<img src="${x.img}" width="${s}" height="${s}" alt="" class="bimg">` : `<svg class="brand" viewBox="0 0 24 24" width="${s}" height="${s}" style="fill:${x.c}"><path d="${x.p}"/></svg>`; };
+const appLogo = (n, s) => { const a = APPS[n];
+  if (!a) return `<span class="ltr" style="font-size:${Math.round(s * .6)}px">${esc(n.slice(0, 2))}</span>`;
+  if (a.g) return window.JIOSPIDOWN_GOOGLE_G.replace(/SZ/g, s);
+  if (a.img) return `<img src="${a.img}" width="${s}" height="${s}" alt="" class="bimg">`;
+  return `<svg class="brand" viewBox="0 0 24 24" width="${s}" height="${s}" style="fill:${a.fg || '#fff'}"><path d="${a.p}"/></svg>`; };
+const appTile = (n, s, cls = '') => { const a = APPS[n] || {}; const bg = a.img ? 'var(--card)' : (a.bg || 'var(--soft)');
+  return `<span class="atile ${cls} ${a.border || a.img ? 'bd' : ''}" style="background:${bg}">${appLogo(n, s)}</span>`; };
+const devIcon = (d, s = 20) => d.brand && BRAND[d.brand] ? brandSvg(d.brand, s) : svgI(d.ic, s);
+
+const q = new URLSearchParams(location.search), M = window.MAP_MOCK, root = document.documentElement;
+const dk = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const g = M.gen.split('-').map(Number), t = new Date(), off = Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()) - new Date(g[0], g[1] - 1, g[2])) / 864e5);
+const slide = o => ({ ...o, days: Object.fromEntries(Object.entries(o.days).map(([k, v]) => { const p = k.split('-').map(Number); return [dk(new Date(p[0], p[1] - 1, p[2] + off)), v]; })) });
+const FULL = slide(M.full), CLOUD = slide(M.cloud);
+const dev = (label, ic, brand) => ({ _c: { label }, ic, brand });
+const byMac = { 'f8:ab:05:93:25:3c': dev('DESKTOP 4K7M2QX', 'pc', 'windows'), '62:be:31:20:1e:69': dev('Mac', 'laptop', 'apple'), '38:9b:73:a5:4d:ca': dev('Living room TV', 'tv', 'tcl'),
+  '7e:29:99:fd:af:e5': dev('iPhone', 'phone', 'apple'), 'd6:49:3c:9d:5c:34': dev('iPad', 'tablet', 'apple'), 'd8:d6:68:99:7f:5c': dev('Tuya smart device', 'iot', 'tuya') };
+function toast(msg) { const el = document.getElementById('toast'); el.textContent = msg; el.className = 'toast show'; clearTimeout(toast.t); toast.t = setTimeout(() => el.className = 'toast', 2600); }
+// the location check: 30 servers, one every 2 s from page load (?probe holds it part-way, ?shot shows it finished)
+const T0 = Date.now();
+const pq = () => { const k = q.has('probe') ? 12 : q.has('shot') ? 30 : Math.min(30, Math.floor((Date.now() - T0) / 2000)), now = Math.floor(Date.now() / 1000); return { todo: 30 - k, done: k, t: now, t0: Math.floor(T0 / 1000) }; };
+const api = op => new Promise((ok, no) => setTimeout(() => !/^ins/.test(op) ? no(new Error('op')) : q.has('none') ? no(new Error('no insights yet')) : q.has('err') ? no(new Error('Failed to fetch'))
+  : ok(q.has('empty') ? { v: 1, days: {}, now: { t: Math.floor(Date.now() / 1000) }, pq: pq() } : { ...FULL, now: { ...FULL.now, t: Math.floor(Date.now() / 1000) }, pq: pq() }), 60));
+window.LK = { api, esc, toast, appTile, svgI, devIcon, D: () => ({ byMac, router: { model: 'AOT5222ZY' } }) };
+const realFetch = window.fetch;
+window.fetch = (u, o) => { if (typeof u !== 'string' || !u.startsWith('/lt/')) return realFetch(u, o);
+  if (q.has('lan') || q.has('none')) return Promise.resolve(new Response('{}', { status: 404 }));
+  const ks = Object.keys(CLOUD.days).sort(), from = new URL(u, 'http://x').searchParams.get('from') || '';
+  const body = u.startsWith('/lt/hello') ? { n: ks.length, first: ks[0], last: ks.at(-1) } : { days: Object.fromEntries(ks.filter(k => k >= from).map(k => [k, CLOUD.days[k]])), out: [] };
+  return new Promise(ok => setTimeout(() => ok(new Response(JSON.stringify(body), { status: 200 })), u.startsWith('/lt/hello') ? 20 : 300)); };
+document.getElementById('theme').addEventListener('click', () => { root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark'; });
+document.getElementById('redact').addEventListener('click', e => { e.currentTarget.setAttribute('aria-pressed', root.classList.toggle('redact')); });
+})();
+</script>
+<script src="../../router/www/insights.js"></script>
+<script src="../../router/www/world.js"></script>
+<script>
+/* ===== router/www/map.js with the v2 patches ===== */
+/* jiospidown "Where your data goes": a dot globe with arcs from home to the countries the
+   home's traffic goes to, who carries it (inside Airtel / rest of the country / abroad),
+   and the network owners. Data: api/x?op=ins, days[].geo and now (see insx.geostep in
+   collector.lua). Shares are of estimated data: each device's bytes are split across the
+   services it has open. */
+(() => {
+const L = window.LK, W = typeof JIOSPIDOWN_WORLD !== 'undefined' ? JIOSPIDOWN_WORLD : null; if (!L || !W) return;
+const $ = id => document.getElementById(id), esc = L.esc;
+L.menus = L.menus || {};
+const M = { data: null, at: 0, busy: false, err: '', when: new URLSearchParams(location.search).get('when') || 'today', dev: null, sig: '', G: { lam: 78, phi: 18 }, cloud: null, hist: null, herr: '' };
+const WN = { today: 1, week: 7, month: 30, year: 365 }, WL = { now: 'Right now', today: 'Today', week: 'Last 7 days', month: 'Last 30 days', year: 'Last 12 months' };
+const HOME = 'IN', HOMENAME = 'India';
+const rad = Math.PI / 180;
+let names; try { names = new Intl.DisplayNames(['en'], { type: 'region' }); } catch (e) { names = null; }
+const cname = cc => cc === '--' ? 'Unknown' : (names && names.of(cc)) || cc;
+const flag = cc => /^[A-Z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc].map(c => 0x1F1E6 + c.charCodeAt(0) - 65)) : '🌐';
+const pct = (v, t) => t ? v / t * 100 : 0;
+const pf = p => p >= 10 ? Math.round(p) + '%' : p >= 1 ? p.toFixed(1).replace(/\.0$/, '') + '%' : p > 0 ? '<1%' : '0%';
+const obj = o => o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+const sum = o => Object.values(obj(o)).reduce((a, b) => a + (+b || 0), 0);
+const add = (a, b) => { Object.entries(obj(b)).forEach(([k, v]) => a[k] = (a[k] || 0) + (+v || 0)); return a; };
+const dkey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/* land dots, resampled so they keep the same ground spacing at every latitude */
+const LAND = [];
+W.rows.forEach((r, ri) => { const lat = W.lat0 - ri * W.step, bits = [...r].map(h => parseInt(h, 16).toString(2).padStart(4, '0')).join('');
+  const dl = W.step / Math.max(.2, Math.cos(lat * rad));
+  for (let lon = -180 + dl / 2; lon < 180; lon += dl) { const i = Math.floor((lon + 180) / W.step); if (bits[i] === '1') LAND.push([lon * rad, Math.sin(lat * rad), Math.cos(lat * rad)]); } });
+const cen = cc => W.c[cc];
+
+/* ---------- the numbers for the chosen time and device ---------- */
+function pick() {
+  const X = M.when === 'year' && M.hist && window.LK_HIST ? LK_HIST.merge(M.data, M.hist) : M.data, days = obj(X.days);
+  let c = {}, o = {}, ca = {}, sr = {}, ai = 0, label;
+  const take = g => { g = obj(g); if (g.v !== 2 && M.when !== 'now') return;
+    if (M.dev) { const d = obj(obj(g.dg)[M.dev]); add(c, d.c); add(o, d.o); ai += +d.ai || 0; } else { add(c, g.c); add(o, g.o); ai += +g.ai || 0; add(sr, g.sr); }
+    Object.entries(obj(g.ca)).forEach(([cc, a]) => { ca[cc] = add(ca[cc] || {}, a); }); };
+  if (M.when === 'now') { take(X.now); label = 'right now'; }
+  else { const n = WN[M.when] || 1, now = new Date();
+    for (let i = 0; i < n; i++) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i); const x = days[dkey(d)]; if (x) take(x.geo); }
+    label = n === 1 ? 'today' : `in the last ${n === 365 ? '12 months' : n + ' days'}`; }
+  return { c, o, ca, sr, ai, label, tot: sum(c) };
+}
+
+/* ---------- globe ---------- */
+let R, cx, cy, dpr, Wd, Ht, PINS = [], ARCS = [], pinEls = [], raf = 0;
+function size() { const box = $('mGlobe'); dpr = devicePixelRatio || 1; Wd = box.clientWidth; Ht = box.clientHeight;
+  const cv = $('mCv'); cv.width = Wd * dpr; cv.height = Ht * dpr; R = Math.max(60, Math.min(Wd / 2 - 24, Ht / 2 - 52)); cx = Wd / 2; cy = Ht / 2 + 14; }
+function proj(lon, lat, h = 1) { const G = M.G, l = lon * rad - G.lam * rad, p = lat * rad, f0 = G.phi * rad, cp = Math.cos(p), sp = Math.sin(p);
+  const X = cp * Math.sin(l), Y = Math.cos(f0) * sp - Math.sin(f0) * cp * Math.cos(l), Z = Math.sin(f0) * sp + Math.cos(f0) * cp * Math.cos(l);
+  return [cx + R * h * X, cy - R * h * Y, Z]; }
+const css = n => getComputedStyle($('v-map')).getPropertyValue(n).trim();
+function slerp(a, b, t) { const v = q => [Math.cos(q[1] * rad) * Math.cos(q[0] * rad), Math.cos(q[1] * rad) * Math.sin(q[0] * rad), Math.sin(q[1] * rad)], A = v(a), B = v(b);
+  const d = Math.acos(Math.min(1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2])), s = Math.sin(d) || 1, k1 = Math.sin((1 - t) * d) / s, k2 = Math.sin(t * d) / s;
+  const P = [k1 * A[0] + k2 * B[0], k1 * A[1] + k2 * B[1], k1 * A[2] + k2 * B[2]]; return [Math.atan2(P[1], P[0]) / rad, Math.asin(Math.max(-1, Math.min(1, P[2]))) / rad, d]; }
+function drawGlobe() {
+  const cv = $('mCv'); if (!cv || !R) return;
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, Wd, Ht);
+  const g = c.createRadialGradient(cx - R * .35, cy - R * .4, R * .1, cx, cy, R); g.addColorStop(0, css('--sea-2')); g.addColorStop(1, css('--sea'));
+  c.beginPath(); c.arc(cx, cy, R, 0, 7); c.fillStyle = g; c.fill(); c.strokeStyle = css('--hair'); c.lineWidth = 1; c.stroke();
+  c.fillStyle = css('--land'); const l0 = M.G.lam * rad, f0 = M.G.phi * rad, sf = Math.sin(f0), cf = Math.cos(f0), ds = R * W.step * rad * .28;
+  for (const [lon, sp, cp] of LAND) { const l = lon - l0, cl = Math.cos(l), Z = sf * sp + cf * cp * cl; if (Z <= 0) continue;
+    const X = cp * Math.sin(l), Y = cf * sp - sf * cp * cl; c.globalAlpha = .25 + .75 * Z; c.beginPath(); c.arc(cx + R * X, cy - R * Y, ds * (.55 + .45 * Z), 0, 7); c.fill(); }
+  c.globalAlpha = 1; c.strokeStyle = css('--pin'); c.lineCap = 'round';
+  const home = cen(HOME);
+  const homeUp = proj(home[0], home[1])[2] > .08;
+  if (homeUp) ARCS.forEach(([to, p]) => { const N = 64; if (proj(to[0], to[1])[2] <= .08) return; c.lineWidth = 1.2 + Math.min(4, p / 10); c.globalAlpha = .35 + Math.min(.6, p / 25); c.beginPath(); let pen = false;
+    for (let i = 0; i <= N; i++) { const t = i / N, [lo, la, d] = slerp(home, to, t), h = 1 + Math.sin(Math.PI * t) * Math.min(.1, d * .08), [x, y] = proj(lo, la, h);
+      if (proj(lo, la)[2] > .02) { pen ? c.lineTo(x, y) : c.moveTo(x, y); pen = true; } else pen = false; }
+    c.stroke(); });
+  c.globalAlpha = 1;
+  const hidden = [], boxes = [];
+  PINS.forEach((p, i) => { const [x, y, Z] = proj(p.ll[0], p.ll[1]), el = pinEls[i]; if (!el) return;
+    const vis = Z > .08;
+    el.classList.toggle('hid', !vis);
+    if (vis) { if (!el.classList.contains('nolab')) p.lw = el.offsetWidth; const w = p.lw || el.offsetWidth; let left = x > cx + R * .45 && !!p.lab;
+      if (left && x - w < 8) left = false; else if (!left && x + w > Wd - 8) left = true; el.classList.toggle('left', left);
+      const by = y - el.offsetHeight / 2, bh = el.offsetHeight; let bx = left ? x - w + 5 : x;
+      // a label that would sit on top of a bigger one keeps only its dot
+      const hit = p.lab && !p.home && boxes.some(b => bx < b[0] + b[2] && bx + w > b[0] && by < b[1] + b[3] && by + bh > b[1]);
+      el.classList.toggle('nolab', !!hit); if (p.lab && !hit) boxes.push([bx, by, w, bh]);
+      if (hit) { el.classList.remove('left'); bx = x; }
+      el.style.transform = `translate(${bx}px, ${by}px)`; }
+    else if (p.lab && !p.home) hidden.push(i); });
+  $('mBehind').innerHTML = hidden.length ? `<span>Behind the globe</span>` + hidden.map(i => `<button class="xpill sm" data-turn="${i}">${PINS[i].lab}</button>`).join('') : '';
+}
+const redraw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(drawGlobe); };
+function turnTo(ll) { const l0 = M.G.lam, p0 = M.G.phi, dl = ((ll[0] - l0 + 540) % 360) - 180, dp = Math.max(-35, Math.min(45, ll[1] * .7)) - p0, t0 = performance.now();
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const step = t => { const k = reduce ? 1 : Math.min(1, (t - t0) / 800), e = 1 - Math.pow(1 - k, 3); M.G.lam = l0 + dl * e; M.G.phi = p0 + dp * e; drawGlobe(); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step); }
+
+/* ---------- page ---------- */
+function devName(mac) { const D = L.D(), d = D && D.byMac[mac]; return d ? d._c.label : `Device ${mac.slice(-8)}`; }
+function devIco(mac, s) { const D = L.D(), d = D && D.byMac[mac]; return d ? L.devIcon(d, s) : L.svgI('unknown', s); }
+function paint(force) {
+  const body = $('mapBody'); if (!body || !$('v-map').classList.contains('on')) return;
+  const sig = [M.data ? obj(M.data.now).t + '/' + Object.keys(obj(M.data.days)).length : 0, M.when, M.dev, M.err, M.hist ? 1 : 0, M.herr].join('|');
+  if (!force && sig === M.sig) return;
+  M.sig = sig;
+  if (M.when === 'year' && M.cloud === false) M.when = 'month';
+  $('mWhen').querySelector('span').textContent = WL[M.when];
+  const pill = $('mDev'); pill.querySelector('.dic').innerHTML = M.dev ? devIco(M.dev, 16) : L.svgI('pc', 16); pill.querySelector('span:not(.dic)').textContent = M.dev ? devName(M.dev) : 'All devices';
+  if (!M.data) { body.innerHTML = M.err && M.err !== 'none' ? `<div class="wait"><div class="xbig">The map didn't load</div><div class="sub">${esc(M.err === 'Failed to fetch' ? 'The router is not answering.' : M.err)} Trying again in a minute.</div></div>`
+    : M.err === 'none' ? `<div class="wait"><div class="xbig">Collecting</div><div class="sub">The map fills in within a few minutes of the collector starting.</div></div>` : `<div class="wait"><div class="sub">Loading…</div></div>`; return; }
+  const P = pick(), T = P.tot;
+  const METHOD = "The router times how long each server takes to answer. Data can't travel faster than light in fibre, so a 5 ms answer must come from within about 500 km. Where timing alone can't decide, it uses the location the server reports (Cloudflare, CloudFront and Fastly name their site) or a city code in its host name, and the network's registered country only when timing allows it. This is the server that hands data to your home; a site's own back end may be elsewhere, and VPN or iCloud Private Relay traffic shows the relay. Shares are estimates: each device's traffic is split across the services it has open, because the router's hardware doesn't count bytes per connection.";
+  if (!T) { body.innerHTML = `<div class="wait"><div class="xbig">Nothing yet</div><div class="sub">No traffic measured ${P.label}${M.dev ? ' for ' + esc(devName(M.dev)) : ''}. ${X_GEO_HINT}</div></div>`; return; }
+  const real = cc => /^[A-Z]{2}$/.test(cc);
+  const ctry = Object.entries(P.c).filter(([cc, v]) => v > 0 && real(cc)).sort((a, b) => b[1] - a[1]);
+  const home = P.c[HOME] || 0, abroad = ctry.filter(([cc]) => cc !== HOME);
+  const nC = ctry.length;
+  const un = k => P.c[k] || 0, unA = un('?A'), unN = un('?N') + un('?U') + un('--'), unM = un('?M'), unT = unA + unN + unM;
+  // pins: home, the 4 biggest foreign countries with labels, the rest as small dots
+  PINS = [{ ll: cen(HOME), lab: `<span class="flag">${flag(HOME)}</span>Home<em>${pf(pct(home, T))}</em>`, home: true, tip: `<b>${HOMENAME}</b> · ${pf(pct(home, T))} of data` }];
+  ARCS = [];
+  abroad.forEach(([cc, v], i) => { const ll = cen(cc); if (!ll) return; const p = pct(v, T);
+    ARCS.push([ll, p]);
+    PINS.push({ ll, lab: i < 4 && p >= 1 ? `<span class="flag">${flag(cc)}</span>${esc(cname(cc))}<em>${pf(p)}</em>` : '', tip: `<b>${esc(cname(cc))}</b> · ${pf(p)} of data`, cc }); });
+  // who carries it
+  const air = Math.min(P.ai || 0, home), rest = Math.max(0, home - air), out = abroad.reduce((a, [, v]) => a + v, 0) + unA;
+  const W3 = [['Inside Airtel', air, 'var(--cat-1)', "servers in Airtel's own network. Netflix, YouTube and Hotstar often stream from cache servers there, so that traffic never leaves it"], [`Rest of ${HOMENAME}`, rest, 'var(--cat-3)', `other networks inside ${HOMENAME}`],
+    ['Abroad', out, 'var(--cat-2)', abroad.slice(0, 2).map(([cc]) => cname(cc)).join(' and ') || 'other countries']];
+  if (unN + unM > 0) W3.push(["Couldn't place", unN + unM, 'var(--cat-o)', unM ? 'still being measured, or the server doesn\'t answer' : "the server doesn't answer, or timing alone can't decide"]);
+  let pcs = W3.map(w => Math.round(pct(w[1], T))); const fix = 100 - pcs.reduce((a, b) => a + b, 0); pcs[pcs.indexOf(Math.max(...pcs))] += fix;
+  const own = Object.entries(P.o).filter(([k, v]) => v > 0 && k !== '~').sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const else_ = (P.o['~'] || 0) + Object.entries(P.o).filter(([k, v]) => k !== '~' && !own.find(x => x[0] === k)).reduce((a, [, v]) => a + v, 0);
+  const oMax = Math.max(own.length ? own[0][1] : 0, else_);
+  const cMax = ctry.length ? ctry[0][1] : 1;
+  const appsOf = cc => Object.entries(obj(P.ca[cc])).filter(([a]) => a[0] !== '~').sort((a, b) => b[1] - a[1]).slice(0, 3).map(([a]) => L.appTile(a, 11, 'mini')).join('');
+  body.innerHTML = `
+  <div class="card2 a-hero"><div class="hero"><div class="num">${pf(pct(home, T))}</div><div class="cap">of data stays in ${HOMENAME}</div></div>
+    <div class="facts end" tabindex="0" data-tip="${esc(METHOD)}"><div><span>Countries reached</span><b>${nC}</b></div><div><span>Period</span><b>${esc(WL[M.when])}</b></div>${M.dev ? `<div><span>Device</span><b>${esc(devName(M.dev))}</b></div>` : ''}</div>
+    ${HOW(P.sr)}${M.when === 'year' && (M.herr || !M.hist) ? `<div class="note">${M.herr ? esc(M.herr) + ' Showing the 35 days on the router.' : 'Loading older days from the cloud copy…'}</div>` : ''}</div>
+  <div class="card2 a-globe globe" id="mGlobe">
+    <canvas id="mCv" role="img" aria-label="Globe showing which countries this home's data goes to. Drag to turn it."></canvas>
+    <div class="th"><h2>Where it goes</h2><span class="note">arcs from home, thicker for more data</span></div><div class="behind" id="mBehind"></div>
+    <div class="gpins" id="mPins">${PINS.map((p, i) => `<div class="gp hid ${p.home ? 'home' : p.lab ? '' : 'sm2'}" tabindex="0" data-tip="${esc(p.tip)}"><span class="gdot"></span>${p.lab ? `<span class="lab">${p.lab}</span>` : ''}</div>`).join('')}</div>
+    <div class="ghint note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M7.5 8.5 4 12l3.5 3.5M16.5 8.5 20 12l-3.5 3.5"/></svg>Drag to turn</div>
+    <div class="credit"><a href="https://db-ip.com" target="_blank" rel="noopener">IP Geolocation by DB-IP</a> (CC BY 4.0)<br>Natural Earth · iptoasn.com · OurAirports</div>
+  </div>
+  <div class="card2 a-who">
+    <div class="th"><h2>Who carries it</h2><span class="note">share of data</span></div>
+    <div class="waf w100${W3.length > 3 ? ' n4' : ''}">${W3.map((w, i) => `<div><div class="xbig">${pcs[i]}%</div><div class="k">${w[0]}</div><div class="dots" tabindex="0" data-tip="${esc(`<b>${w[0]}</b> · ${pcs[i]}%: ${esc(w[3])}`)}">${Array.from({ length: 100 }, (_, j) => `<i${j < pcs[i] ? ` style="background:${w[2]}"` : ''}></i>`).join('')}</div></div>`).join('')}</div>
+  </div>
+  <div class="g2">
+    <div class="card2 a-ctry"><div class="th"><h2>Countries</h2><span class="note">tap one to turn the globe</span></div>
+      <div class="xrows tap" id="mCtry">${ctry.slice(0, unT ? 9 : 10).map(([cc, v]) => `<div data-cc="${esc(cc)}"><button class="nm"><span class="flag">${flag(cc)}</span><span>${esc(cname(cc))}</span><span class="icons">${M.dev ? '' : appsOf(cc)}</span></button><div class="bar" data-tip="${esc(`<b>${esc(cname(cc))}</b> · ${pf(pct(v, T))}`)}"><b style="width:${v / cMax * 100}%"></b></div><span class="v">${pf(pct(v, T))}</span></div>`).join('')}${unT ? `<div class="un"><span class="nm"><span class="flag">🌐</span><span>Couldn't place</span></span><div class="bar" data-tip="${esc(UNTIP(unA, unN, unM, T))}"><b style="width:${unT / cMax * 100}%;background:var(--cat-o)"></b></div><span class="v">${pf(pct(unT, T))}</span></div>` : ''}</div></div>
+    <div class="card2 a-own"><div class="th"><h2>Who runs the servers</h2><span class="note">share of data</span></div>
+      <div class="xrows">${own.map(([k, v]) => `<div><span class="nm"><span class="icons">${L.appTile(k, 11, 'mini')}</span><span>${esc(k)}</span></span><div class="bar" data-tip="${esc(`<b>${esc(k)}</b> · ${pf(pct(v, T))}`)}"><b style="width:${v / oMax * 100}%"></b></div><span class="v">${pf(pct(v, T))}</span></div>`).join('')}
+        ${else_ > 0 ? `<div><span class="nm"><span>Everyone else</span></span><div class="bar"><b style="width:${else_ / oMax * 100}%;background:var(--cat-o)"></b></div><span class="v">${pf(pct(else_, T))}</span></div>` : ''}</div></div>
+  </div>
+  ${TOP(obj(M.data.now).top)}`;
+  pinEls = [...$('mPins').children];
+  size(); drawGlobe(); bindGlobe();
+}
+const UNTIP = (a, n, m, T) => `<b>Couldn't place</b> · ${pf(pct(a + n + m, T))}` + (a ? `<br>Abroad, country unknown: ${pf(pct(a, T))}` : '') + (n ? `<br>Nearby, not confirmed: ${pf(pct(n, T))}` : '') + (m ? `<br>Still measuring: ${pf(pct(m, T))}` : '');
+function HOW(sr) {
+  sr = obj(sr); const t = sum(sr); if (!t) return '';
+  const g = [['by response time', (sr.lat || 0)], ['reported by the server', (sr.hdr || 0) + (sr.rdns || 0)], ['by registration, consistent with timing', sr.regl || 0], ['by registration only', sr.reg || 0], ['not placed yet', (sr.wait || 0) + (sr.none || 0)]]
+    .filter(x => x[1] / t >= .005).sort((a, b) => b[1] - a[1]);
+  return `<div class="note how">Placed ${g.map(x => `${pf(pct(x[1], t))} ${x[0]}`).join(', ')}</div>`;
+}
+const HOWK = { lat: 'response time', hdr: 'server says', rdns: 'host name says', regl: 'registration, timing agrees', reg: 'registration only', wait: 'measuring…', none: "doesn't answer" };
+function TOP(top) {
+  top = Array.isArray(top) ? top.filter(x => x && x.d) : []; if (!top.length) return '';
+  const T = top.reduce((a, x) => a + (+x.s || 0), 0) || 1;
+  const where = cc => /^[A-Z]{2}$/.test(cc) ? `<span class="flag">${flag(cc)}</span>${esc(cname(cc))}` : `<span class="flag">🌐</span>${cc === '?A' ? 'Abroad, country unknown' : cc === '?N' ? 'Nearby, not confirmed' : cc === '?M' ? 'Measuring…' : "Couldn't place"}`;
+  return `<div class="card2 a-top"><div class="th"><h2>Check the placements</h2><span class="note" tabindex="0" data-tip="Response time is the fastest of three pings (or a TCP connect) from the router. Under 35 ms rules out everywhere except ${HOMENAME} and its neighbours; light in fibre needs at least 40 ms to reach Singapore and 60 ms to reach Europe.">busiest servers right now, and how each was placed</span></div>
+    <div class="ctab">${top.map(x => `<div><span class="nm">${x.a ? L.appTile(x.a, 11, 'mini') : ''}<span class="dm">${esc(x.d)}</span></span><span class="wh">${where(x.cc)}</span><span class="ms">${x.ms != null ? `${x.ms < 10 ? (+x.ms).toFixed(1).replace(/\.0$/, '') : Math.round(x.ms)} ms` : '—'}</span><span class="hw">${esc(HOWK[x.h] || x.h)}${x.k && (x.h === 'hdr' || x.h === 'rdns') ? ` <b>${esc(x.k)}</b>` : ''}</span></div>`).join('')}</div></div>`;
+}
+const X_GEO_HINT = 'The map counts data while devices are online, from the next check (every 10 to 30 seconds).';
+
+let bound = null;
+function bindGlobe() {
+  const cv = $('mCv'), box = $('mGlobe'); if (!cv || bound === cv) return; bound = cv;
+  let drag = null;
+  cv.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY, M.G.lam, M.G.phi]; cv.setPointerCapture(e.pointerId); cv.classList.add('drag'); });
+  cv.addEventListener('pointermove', e => { if (!drag) return; const k = 180 / (Math.PI * R); M.G.lam = drag[2] - (e.clientX - drag[0]) * k; M.G.phi = Math.max(-60, Math.min(70, drag[3] + (e.clientY - drag[1]) * k)); redraw(); });
+  const end = () => { drag = null; cv.classList.remove('drag'); }; cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  box.addEventListener('click', e => { const b = e.target.closest('[data-turn]'); if (b) turnTo(PINS[+b.dataset.turn].ll); });
+}
+document.addEventListener('click', e => {
+  const r = e.target.closest && e.target.closest('#mCtry > div'); if (!r) return;
+  const ll = cen(r.dataset.cc); if (ll) { turnTo(ll); $('mGlobe').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }
+});
+
+/* ---------- menus ---------- */
+L.menus.when = () => Object.entries(WL).map(([k, t]) => { const off = k === 'year' && M.cloud === false;
+  return { t, on: M.when === k, off, sub: off && window.LK_HIST ? LK_HIST.off : '', go: () => { M.when = k; if (k === 'year' && !M.hist) { M.herr = ''; M.at = 0; draw(); } paint(true); } }; });
+L.menus.mdev = () => {
+  const tot = {}; if (M.data) Object.values(obj(M.data.days)).forEach(d => Object.entries(obj(obj(obj(d).geo).dg)).forEach(([m, v]) => tot[m] = (tot[m] || 0) + sum(obj(v).c)));
+  const macs = Object.keys(tot).filter(m => tot[m] > 0).sort((a, b) => tot[b] - tot[a]).slice(0, 14);
+  return [{ t: 'All devices', on: !M.dev, go: () => { M.dev = null; paint(true); } }, ...macs.map(m => ({ t: devName(m), ic: devIco(m, 16), on: M.dev === m, go: () => { M.dev = m; paint(true); } }))];
+};
+
+/* ---------- data ---------- */
+async function load() {
+  if (M.busy) return; M.busy = true;
+  try { M.data = await L.api('ins&map=1'); M.err = ''; }
+  catch (e) { if (e.message !== 'key') M.err = /no insights/.test(e.message) ? 'none' : e.message; }
+  if (window.LK_HIST) {   // 12 months needs the cloud copy (see LK_HIST in insights.js)
+    if (M.cloud == null) M.cloud = await LK_HIST.hello();
+    if (M.when === 'year' && M.cloud) { try { M.hist = await LK_HIST.days(365); M.herr = ''; } catch (e) { M.herr = e.message; } }
+  }
+  M.busy = false; M.at = Date.now(); paintPq(); paint(false);
+}
+/* location check status. The router only measures servers while this page is open (so it sends
+   nothing in the background); while it works, poll often so the progress moves. */
+const pqLive = () => { const q = M.data && M.data.pq; return q && Date.now() / 1000 - q.t < 20 ? q : null; };
+function paintPq() {
+  const el = $('mPq'); if (!el) return;
+  const q = pqLive(), working = !q || q.todo > 0;
+  const n = q ? q.todo + q.done : 0, pctDone = n ? q.done / n * 100 : 0;
+  el.className = 'pqs' + (working ? ' on' : ' ok');
+  el.setAttribute('data-tip', 'The router pings the servers your devices use, to see where they really are. It only does this while this page is open. The numbers update every minute as it goes.');
+  el.innerHTML = !M.data ? '' : working
+    ? `<span class="spin" aria-hidden="true"></span><span>${q && n ? `Checking server locations · ${q.done} of ${n}` : 'Starting the location check…'}</span>${q && n ? `<span class="pbar" aria-hidden="true"><b style="width:${pctDone}%"></b></span>` : ''}`
+    : `<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="var(--ok)"/><path d="M5 8.3l2 2 4-4.3" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Locations up to date</span>`;
+}
+const draw = () => { const q = pqLive(), wait = !q || q.todo > 0 ? 8000 : M.when === 'now' ? 20000 : 60000;
+  if (!M.busy && Date.now() - M.at > wait) load(); paint(false); };
+addEventListener('resize', () => { if ($('mCv') && $('v-map').classList.contains('on')) { size(); drawGlobe(); } });
+new MutationObserver(() => { if ($('mCv')) redraw(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+window.LK_MAP = { draw };
+})();
+
+</script>
+<script>
+window.LK_MAP.draw(); setInterval(() => window.LK_MAP.draw(), 1000);
+</script>
+</body>
+</html>

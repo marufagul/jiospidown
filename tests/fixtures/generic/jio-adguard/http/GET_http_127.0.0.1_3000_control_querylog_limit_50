@@ -1,0 +1,159 @@
+{
+ "data": [
+  {
+   "answer": [
+    {
+     "type": "CNAME",
+     "value": "youtube-ui.l.google.com.",
+     "ttl": 300
+    },
+    {
+     "type": "A",
+     "value": "142.250.183.14",
+     "ttl": 300
+    }
+   ],
+   "answer_dnssec": false,
+   "cached": false,
+   "client": "192.168.1.21",
+   "client_info": {
+    "whois": {},
+    "name": "",
+    "disallowed_rule": "",
+    "disallowed": false
+   },
+   "client_proto": "",
+   "elapsedMs": "12.5",
+   "question": {
+    "class": "IN",
+    "name": "www.youtube.com",
+    "type": "A"
+   },
+   "reason": "NotFilteredNotFound",
+   "rules": [],
+   "status": "NOERROR",
+   "time": "2026-12-05T16:40:48.123456Z",
+   "upstream": "https://dns10.quad9.net:443/dns-query"
+  },
+  {
+   "answer": [
+    {
+     "type": "A",
+     "value": "157.240.16.174",
+     "ttl": 300
+    }
+   ],
+   "answer_dnssec": false,
+   "cached": true,
+   "client": "192.168.1.22",
+   "client_info": {
+    "whois": {},
+    "name": "",
+    "disallowed_rule": "",
+    "disallowed": false
+   },
+   "client_proto": "",
+   "elapsedMs": "12.5",
+   "question": {
+    "class": "IN",
+    "name": "graph.instagram.com",
+    "type": "A"
+   },
+   "reason": "NotFilteredNotFound",
+   "rules": [],
+   "status": "NOERROR",
+   "time": "2026-12-05T16:40:45.123456Z",
+   "upstream": ""
+  },
+  {
+   "answer": [
+    {
+     "type": "A",
+     "value": "0.0.0.0",
+     "ttl": 300
+    }
+   ],
+   "answer_dnssec": false,
+   "cached": false,
+   "client": "192.168.1.22",
+   "client_info": {
+    "whois": {},
+    "name": "",
+    "disallowed_rule": "",
+    "disallowed": false
+   },
+   "client_proto": "",
+   "elapsedMs": "12.5",
+   "question": {
+    "class": "IN",
+    "name": "ads.example-tracker.com",
+    "type": "A"
+   },
+   "reason": "FilteredBlackList",
+   "rules": [
+    {
+     "filter_list_id": 1,
+     "text": "||ads.example-tracker.com^"
+    }
+   ],
+   "status": "NOERROR",
+   "time": "2026-12-05T16:40:41.123456Z",
+   "upstream": ""
+  },
+  {
+   "answer": [],
+   "answer_dnssec": false,
+   "cached": false,
+   "client": "192.168.1.23",
+   "client_info": {
+    "whois": {},
+    "name": "",
+    "disallowed_rule": "",
+    "disallowed": false
+   },
+   "client_proto": "",
+   "elapsedMs": "12.5",
+   "question": {
+    "class": "IN",
+    "name": "broken.example.net",
+    "type": "A"
+   },
+   "reason": "NotFilteredError",
+   "rules": [],
+   "status": "SERVFAIL",
+   "time": "2026-12-05T16:40:36.123456Z",
+   "upstream": "https://dns10.quad9.net:443/dns-query"
+  },
+  {
+   "answer": [
+    {
+     "type": "AAAA",
+     "value": "2404:6800:4009:82b::200e",
+     "ttl": 300
+    }
+   ],
+   "answer_dnssec": false,
+   "cached": false,
+   "client": "192.168.1.21",
+   "client_info": {
+    "whois": {},
+    "name": "",
+    "disallowed_rule": "",
+    "disallowed": false
+   },
+   "client_proto": "",
+   "elapsedMs": "12.5",
+   "question": {
+    "class": "IN",
+    "name": "www.youtube.com",
+    "type": "AAAA"
+   },
+   "reason": "NotFilteredNotFound",
+   "rules": [],
+   "status": "NOERROR",
+   "time": "2026-12-05T16:40:30.123456Z",
+   "upstream": "https://dns10.quad9.net:443/dns-query"
+  }
+ ],
+ "oldest": "2026-12-05T16:40:30.123456Z"
+}

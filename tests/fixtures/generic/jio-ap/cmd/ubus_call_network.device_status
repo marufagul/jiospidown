@@ -1,0 +1,171 @@
+{
+	"br-lan": {
+		"external": false,
+		"present": true,
+		"type": "bridge",
+		"up": true,
+		"carrier": true,
+		"auth_status": false,
+		"mtu": 1500,
+		"macaddr": "02:00:5e:20:ff:3c",
+		"txqueuelen": 1000,
+		"statistics": {
+			"rx_bytes": 0,
+			"tx_bytes": 0,
+			"rx_packets": 0,
+			"tx_packets": 0
+		},
+		"devtype": "bridge",
+		"bridge-members": [
+			"lan1",
+			"lan2",
+			"lan3",
+			"wan",
+			"phy0-ap0",
+			"phy1-ap0"
+		]
+	},
+	"eth0": {
+		"external": false,
+		"present": true,
+		"type": "Network device",
+		"up": true,
+		"carrier": true,
+		"auth_status": false,
+		"mtu": 1500,
+		"macaddr": "02:00:5e:20:ff:71",
+		"txqueuelen": 1000,
+		"statistics": {
+			"rx_bytes": 9100000000,
+			"tx_bytes": 820000000,
+			"rx_packets": 7583333,
+			"tx_packets": 683333
+		}
+	},
+	"lan1": {
+		"external": false,
+		"present": true,
+		"type": "Network device",
+		"up": true,
+		"carrier": true,
+		"auth_status": false,
+		"mtu": 1500,
+		"macaddr": "02:00:5e:20:ff:6c",
+		"txqueuelen": 1000,
+		"statistics": {
+			"rx_bytes": 0,
+			"tx_bytes": 0,
+			"rx_packets": 0,
+			"tx_packets": 0
+		},
+		"devtype": "dsa"
+	},
+	"lan2": {
+		"external": false,
+		"present": true,
+		"type": "Network device",
+		"up": true,
+		"carrier": true,
+		"auth_status": false,
+		"mtu": 1500,
+		"macaddr": "02:00:5e:20:ff:6d",
+		"txqueuelen": 1000,
+		"statistics": {
+			"rx_bytes": 0,
+			"tx_bytes": 0,
+			"rx_packets": 0,
+			"tx_packets": 0
+		},
+		"devtype": "dsa"
+	},
+	"lan3": {
+		"external": false,
+		"present": true,
+		"type": "Network device",
+		"up": true,
+		"carrier": true,
+		"auth_status": false,
+		"mtu": 1500,
+		"macaddr": "02:00:5e:20:ff:6e",
+		"txqueuelen": 1000,
+		"statistics": {
+			"rx_bytes": 0,
+			"tx_bytes": 0,
+			"rx_packets": 0,
+			"tx_packets": 0
+		},
+		"devtype": "dsa"
+	},
+	"wan": {
+		"external": false,
+		"present": true,
+		"type": "Network device",
+		"up": true,
+		"carrier": true,
+		"auth_status": false,
+		"mtu": 1500,
+		"macaddr": "02:00:5e:20:ff:46",
+		"txqueuelen": 1000,
+		"statistics": {
+			"rx_bytes": 9100000000,
+			"tx_bytes": 820000000,
+			"rx_packets": 7583333,
+			"tx_packets": 683333
+		},
+		"devtype": "dsa"
+	},
+	"phy0-ap0": {
+		"external": false,
+		"present": true,
+		"type": "Network device",
+		"up": true,
+		"carrier": true,
+		"auth_status": false,
+		"mtu": 1500,
+		"macaddr": "02:00:5e:20:ff:af",
+		"txqueuelen": 1000,
+		"statistics": {
+			"rx_bytes": 0,
+			"tx_bytes": 0,
+			"rx_packets": 0,
+			"tx_packets": 0
+		},
+		"devtype": "wlan"
+	},
+	"phy1-ap0": {
+		"external": false,
+		"present": true,
+		"type": "Network device",
+		"up": true,
+		"carrier": true,
+		"auth_status": false,
+		"mtu": 1500,
+		"macaddr": "02:00:5e:20:ff:b0",
+		"txqueuelen": 1000,
+		"statistics": {
+			"rx_bytes": 0,
+			"tx_bytes": 0,
+			"rx_packets": 0,
+			"tx_packets": 0
+		},
+		"devtype": "wlan"
+	},
+	"phy1-ap1": {
+		"external": false,
+		"present": true,
+		"type": "Network device",
+		"up": true,
+		"carrier": true,
+		"auth_status": false,
+		"mtu": 1500,
+		"macaddr": "02:00:5e:20:ff:b1",
+		"txqueuelen": 1000,
+		"statistics": {
+			"rx_bytes": 0,
+			"tx_bytes": 0,
+			"rx_packets": 0,
+			"tx_packets": 0
+		},
+		"devtype": "wlan"
+	}
+}

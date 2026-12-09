@@ -1,0 +1,837 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>jiospidown Home v2, mockup</title>
+<!-- Mockup of the redesigned Home page. Open with ?dark or ?light to force a theme, ?shot to let the page
+     grow to full height for screenshots (and freeze the 2 s tick). Data: dev/fixture.json plus the same
+     synthetic history, DNS, ad-block and health numbers dev/mock.py adds. -->
+<script>(()=>{const q=location.search,r=document.documentElement;r.dataset.theme=/[?&]dark/.test(q)?'dark':/[?&]light/.test(q)?'light':matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';if(/[?&]shot/.test(q))r.classList.add('shot')})()</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="../../router/www/views.css" rel="stylesheet">
+<style>
+/* ---------- shell, copied from router/www/index.html (unchanged chrome) ---------- */
+:root{
+  color-scheme:light;
+  --page:#F4F5F7; --card:#FFFFFF; --soft:#F3F4F7; --hover:#EEF1F6;
+  --line:#E9EBEF; --line-2:#D5D9E0;
+  --t1:#212327; --t2:#5B626C; --t3:#70767F;
+  --blue:#006FFF; --blue-soft:#E5F0FF;
+  --green-t:#1A8544; --red-t:#D23535; --yellow-t:#96610F;
+  --font:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --sab:env(safe-area-inset-bottom,0px); --sal:env(safe-area-inset-left,0px); --sar:env(safe-area-inset-right,0px);
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --page:#121315; --card:#1B1C1F; --soft:#232428; --hover:#292B30;
+  --line:#2A2C31; --line-2:#3A3D45;
+  --t1:#E8E9EB; --t2:#A9AFB7; --t3:#8A9099;
+  --blue:#4A95FF; --blue-soft:rgba(74,149,255,.16);
+  --green-t:#4FD883; --red-t:#FF7F7F; --yellow-t:#F2B33D;
+}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none !important}
+html,body{margin:0; height:100%; background:var(--page)}
+body{font-family:var(--font); font-size:13px; line-height:1.4; color:var(--t1); font-variant-numeric:tabular-nums; -webkit-font-smoothing:antialiased; -webkit-text-size-adjust:100%; overflow:hidden}
+button,input{font:inherit; color:inherit}
+button{-webkit-tap-highlight-color:transparent; touch-action:manipulation}
+:focus-visible{outline:2px solid var(--blue); outline-offset:2px}
+:focus:not(:focus-visible){outline:none}
+.app{height:100vh; height:100dvh; display:grid; grid-template-rows:auto minmax(0,1fr); background:var(--page)}
+.top{display:flex; align-items:stretch; min-height:48px; background:var(--card); border-bottom:1px solid var(--line); padding:env(safe-area-inset-top,0px) var(--sar) 0 var(--sal)}
+.logo{margin:0; padding:0 16px; align-self:center; font:600 6.4px/1.02 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; color:var(--t1); white-space:pre; letter-spacing:0; user-select:none}
+.brand{flex:1; min-width:0; display:flex; align-items:center; justify-content:center; color:var(--t3); font-weight:600; letter-spacing:.01em; white-space:nowrap; overflow:hidden}
+.tright{display:flex; align-items:center; gap:8px; padding:0 12px; margin-left:auto}
+.iconbtn{width:32px; height:32px; border-radius:50%; border:0; background:none; color:var(--t2); display:grid; place-items:center; cursor:pointer; flex:none}
+.iconbtn:hover{background:var(--hover)}
+#redact .eye-off,.redact #redact .eye-on{display:none}
+.redact #redact .eye-off{display:block}
+.redact #redact{color:var(--blue); background:var(--hover)}
+.sen{transition:filter .15s} .redact .sen{filter:blur(5px); user-select:none}
+.mocktag{align-self:center; font-size:11px; padding:2px 8px; border-radius:999px; background:rgba(242,179,61,.18); color:var(--yellow-t); white-space:nowrap}
+.body{display:grid; grid-template-columns:52px minmax(0,1fr); min-height:0}
+.rail{background:var(--card); border-right:1px solid var(--line); display:flex; flex-direction:column; align-items:center; padding:10px 0; gap:2px; padding-left:var(--sal)}
+.rail button{width:38px; height:38px; border-radius:9px; border:0; background:none; color:var(--t3); display:grid; place-items:center; cursor:pointer; position:relative; flex:none}
+.rail button span{display:none}
+.rail button:hover{color:var(--t1); background:var(--hover)}
+.rail button.on{color:var(--blue); background:var(--blue-soft)}
+.rail svg{width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round}
+.rail .sp{flex:1}
+.rail button:hover::after,.rail button:focus-visible::after{content:attr(data-tip); position:absolute; left:46px; top:50%; transform:translateY(-50%); background:var(--t1); color:var(--card); padding:5px 8px; border-radius:6px; font-size:12px; white-space:nowrap; z-index:40; pointer-events:none}
+main{overflow:auto; min-height:0; min-width:0; overscroll-behavior:contain; padding-right:var(--sar)}
+.view{display:none; min-width:0} .view.on{display:grid}
+svg.li{fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; display:block}
+svg.brand{stroke:none; display:block} img.bimg{display:block; border-radius:4px}
+.atile{display:grid; place-items:center; border-radius:9px; overflow:hidden; flex:none}
+.atile.bd,:root[data-theme="dark"] .atile{box-shadow:inset 0 0 0 1px var(--line-2)}
+.atile.md{width:28px; height:28px; border-radius:7px}
+.atile.mini{width:16px; height:16px; border-radius:4px}
+.atile .ltr{color:var(--t1); font-weight:700}
+.sw{position:relative; display:inline-flex; width:40px; height:22px; flex:none; cursor:pointer}
+.sw input{position:absolute; inset:0; margin:0; opacity:0; cursor:pointer}
+.sw i{width:100%; height:100%; border-radius:11px; background:var(--line-2); transition:background .15s}
+.sw i::after{content:""; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.25); transition:transform .15s}
+.sw input:checked+i{background:var(--blue)} .sw input:checked+i::after{transform:translateX(18px)}
+.sw input:focus-visible+i{outline:2px solid var(--blue); outline-offset:2px}
+.toast{position:fixed; left:50%; bottom:calc(24px + var(--sab)); transform:translate(-50%,20px); opacity:0; background:var(--t1); color:var(--card); padding:10px 14px; border-radius:9px; z-index:95; transition:opacity .2s, transform .2s; pointer-events:none; width:max-content; max-width:calc(100vw - 32px)}
+.toast.show{opacity:1; transform:translate(-50%,0)}
+@media (max-width:600px){
+  .brand{display:none} .logo{padding:0 14px; margin-right:auto}
+  .mocktag{display:none} .tright{margin-left:0}
+  .body{grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto}
+  .rail{order:2; flex-direction:row; align-items:stretch; gap:0; border-right:0; border-top:1px solid var(--line); padding:4px max(4px,var(--sar)) calc(4px + var(--sab)) max(4px,var(--sal))}
+  .rail button{flex:1 1 0; width:auto; min-width:0; height:48px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; padding:0}
+  .rail button span{display:block; font-size:10px; line-height:12px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .rail button.on,.rail button:hover{background:none}
+  .rail .sp{display:none}
+  .rail button::after{display:none}
+  .toast{bottom:calc(72px + var(--sab))}
+  .iconbtn{width:38px; height:38px}
+}
+@media (prefers-reduced-motion:reduce){ *,*::before,*::after{animation:none !important; transition:none !important; scroll-behavior:auto !important} }
+/* screenshots: let the page grow instead of scrolling inside <main> */
+.shot,.shot body{height:auto} .shot body{overflow:visible} .shot .app{height:auto; min-height:100vh} .shot main{overflow:visible}
+
+/* ---------- Home: additions to views.css (everything else is the shared .nv language) ---------- */
+.nv.menu .ck{box-sizing:content-box}
+.nv .sr{position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap}
+.nv .gl{display:inline-flex; vertical-align:-2px; margin-right:6px}
+.nv a{color:inherit}
+
+/* hero: the answer on the left, what the line is carrying this second on the right */
+.nv .hhero{display:flex; align-items:flex-end; justify-content:space-between; gap:var(--s6) var(--s10); flex-wrap:wrap; margin:var(--s2) 0 var(--s3)}
+.nv .hhero .hero{flex:1 1 420px; min-width:0}
+.nv .hlink{border:0; background:none; padding:0; font:inherit; color:var(--t1); font-weight:500; cursor:pointer; border-radius:4px; text-decoration:underline; text-decoration-color:var(--hair-2); text-underline-offset:3px}
+.nv .hlink:hover{text-decoration-color:currentColor}
+.nv .hpings{display:flex; flex-wrap:wrap; gap:var(--s2) var(--s5); margin-top:var(--s2)}
+.nv .hping{display:inline-flex; align-items:center; gap:var(--s2); color:var(--t2); white-space:nowrap; border-radius:6px}
+.nv .hping b{color:var(--t1); font-weight:500}
+.nv .hisp{display:flex; flex-wrap:wrap; align-items:center; gap:var(--s1) 0; color:var(--t3); font-size:var(--fs-body); line-height:20px}
+.nv .hisp .dt{margin:0 6px}
+.nv .hisp .who{display:inline-flex; align-items:center; gap:6px; color:var(--t2)}
+.nv .hisp a{color:var(--t1); font-weight:500; text-decoration:underline; text-decoration-color:var(--hair-2); text-underline-offset:3px; border-radius:4px; white-space:nowrap}
+.nv .hisp a:hover{text-decoration-color:currentColor}
+.nv .hnow{flex:0 1 392px; min-width:0; display:grid; gap:var(--s2)}
+.nv .hnow .row{display:flex; align-items:baseline; justify-content:space-between; gap:var(--s3)}
+.nv .hrate{display:flex; align-items:baseline; gap:var(--s5); font-size:var(--fs-head); line-height:32px; font-weight:600; letter-spacing:-.03em; white-space:nowrap}
+.nv .hrate span{display:inline-flex; align-items:baseline; gap:6px}
+.nv .hrate svg{width:16px; height:16px; align-self:center; fill:none; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round}
+.nv .hrate .dn svg{stroke:var(--cat-1)} .nv .hrate .up svg{stroke:var(--cat-2)}
+.nv .hrate small{font-size:var(--fs-title); font-weight:500; color:var(--t2); letter-spacing:0; margin-left:calc(var(--s3) * -1)}
+.nv .spk{position:relative; height:48px}
+.nv .spk svg{position:absolute; inset:0; width:100%; height:100%; overflow:visible}
+.nv .spk polyline{fill:none; stroke:var(--cat-1); stroke-width:1.5; stroke-linejoin:round; stroke-linecap:round; vector-effect:non-scaling-stroke}
+.nv .spk polygon{fill:var(--cat-1); opacity:.12}
+.nv .spk i{position:absolute; right:-4px; width:8px; height:8px; margin-top:-4px; border-radius:50%; background:var(--cat-1); box-shadow:0 0 0 2px var(--page)}
+.nv .spk.t i{box-shadow:0 0 0 2px var(--tile)}
+.nv .spk.sm{height:28px}
+.nv .spk.q polyline{stroke:var(--t2)} .nv .spk.q polygon{fill:var(--t2); opacity:.08} .nv .spk.q i{background:var(--t2); width:6px; height:6px; margin-top:-3px; right:-3px}
+
+/* controls that sit inside a card: flat on the inset tone, no second lift */
+.nv .card2 .chip,.nv .card2 .xpill{height:32px; background:var(--inset); box-shadow:none}
+.nv .card2 .chip:hover,.nv .card2 .xpill:hover,.nv .card2 .xpill[aria-expanded="true"]{box-shadow:0 0 0 1px var(--hair-2)}
+.nv .card2 .chip.on{background:var(--t1); color:var(--tile)}
+.nv .th .chips{flex:none; margin-left:var(--s2)}
+.nv .lead{display:flex; align-items:flex-end; justify-content:space-between; gap:var(--s3) var(--s5); flex-wrap:wrap}
+.nv .lgt{display:inline-flex; align-items:center; gap:6px; height:28px; padding:0 10px 0 8px; border:0; border-radius:var(--r-pill); background:none; color:var(--t1); font-size:var(--fs-cap); cursor:pointer; white-space:nowrap}
+.nv .lgt i{width:12px; height:3px; border-radius:2px; background:var(--c); flex:none}
+.nv .lgt i.bar{width:3px; height:10px; box-shadow:5px 0 0 var(--c), -5px 0 0 var(--c); margin:0 5px}
+.nv .lgt:hover{background:var(--inset)}
+.nv .lgt[aria-pressed="false"]{color:var(--t3); text-decoration:line-through}
+.nv .lgt[aria-pressed="false"] i{background:none; box-shadow:inset 0 0 0 1px var(--t3)}
+.nv .lgt[aria-pressed="false"] i.bar{box-shadow:inset 0 0 0 1px var(--t3), 5px 0 0 var(--track), -5px 0 0 var(--track)}
+.nv .lgs{display:flex; flex-wrap:wrap; gap:0 var(--s1); margin:0 -8px -4px 0}
+.nv .plot{position:relative; height:268px; margin-top:var(--s1)}
+.nv .plot canvas{position:absolute; inset:0; width:100%; height:100%; border-radius:8px; cursor:crosshair; touch-action:pan-y}
+.nv .plot canvas:focus-visible{outline:2px solid var(--pin); outline-offset:4px}
+.nv .mark{position:absolute; top:0; width:24px; height:24px; margin-left:-12px; padding:0; border:0; border-radius:50%; background:var(--tile); display:grid; place-items:center; cursor:pointer}
+
+/* lists */
+.nv .hl .xrow{grid-template-columns:28px minmax(0,1.1fr) minmax(0,1fr) 72px; width:100%; border:0; background:none; padding:0 var(--s2); margin:0 calc(var(--s2) * -1); width:calc(100% + var(--s4)); border-radius:var(--r-ctl); font:inherit; color:inherit; text-align:left; cursor:pointer; transition:background .12s}
+.nv .hl .xrow:hover{background:var(--inset)}
+.nv .hl .xrow .trk > b{background:var(--pin)}
+.nv .hl .xrow.idle .v{color:var(--t3)}
+.nv .hl .nm{display:flex; align-items:center; gap:var(--s2)}
+.nv .hl .nm > span{overflow:hidden; text-overflow:ellipsis}
+.nv .tagx{flex:none; font-size:var(--fs-micro); line-height:16px; padding:0 6px; border-radius:var(--r-pill); background:var(--inset); color:var(--t2); font-weight:500}
+.nv .morerow{display:flex; align-items:center; justify-content:space-between; gap:var(--s3); flex-wrap:wrap}
+
+/* Wi-Fi: four checks as router lights, devices along the signal axis */
+.nv .chk{display:grid; gap:0}
+.nv .chk > div{display:grid; grid-template-columns:18px minmax(0,1fr) auto; gap:var(--s2); align-items:center; min-height:32px; border-top:1px solid var(--hair); border-radius:4px}
+.nv .chk > div:first-child{border-top:0}
+.nv .chk .v{color:var(--t2); font-size:var(--fs-cap); white-space:nowrap}
+.nv .swarm{position:relative; margin-top:var(--s2)}
+.nv .swarm .far{position:absolute; left:0; top:0; bottom:0; border-right:1px dashed var(--line-2); background:linear-gradient(to right, transparent, color-mix(in srgb, var(--slow) 9%, transparent)); border-radius:8px 0 0 0; pointer-events:none}
+.nv .swarm .far span{position:absolute; left:0; top:0; font-size:var(--fs-micro); line-height:14px; color:var(--t3); white-space:nowrap}
+.nv .swarm .ax{position:absolute; left:0; right:0; bottom:0; height:2px; border-radius:2px; background:var(--track)}
+.nv .pt{position:absolute; width:var(--d,28px); height:var(--d,28px); margin-left:calc(var(--d,28px) / -2); padding:0; border-radius:50%; border:0; background:var(--tile); color:var(--t2); box-shadow:0 0 0 1.5px var(--hair-2); cursor:pointer; display:grid; place-items:center; transition:transform .12s}
+.nv .pt > *{width:14px; height:14px; pointer-events:none}
+.nv .pt.b24{box-shadow:none; outline:1.5px dashed var(--t3); outline-offset:-1px}
+.nv .pt.weak{box-shadow:0 0 0 2px var(--slow)}
+.nv .pt.b24.weak{outline-color:var(--slow)}
+.nv .pt.me::after{content:"You"; position:absolute; left:50%; top:-15px; transform:translateX(-50%); font-size:10px; line-height:12px; font-weight:600; color:var(--t1)}
+.nv .pt:hover,.nv .pt:focus-visible{transform:scale(1.14); z-index:2}
+.nv .pt:focus-visible{outline:2px solid var(--pin); outline-offset:2px}
+.nv .sticks{position:relative; height:16px; margin-top:var(--s2); font-size:var(--fs-micro); line-height:14px; color:var(--t3)}
+.nv .sticks span{position:absolute; top:0; transform:translateX(-50%); white-space:nowrap}
+.nv .sticks span.cur{color:var(--t1); font-weight:600}
+.nv .sticks span:first-child{left:0 !important; transform:none} .nv .sticks span:last-child{left:auto !important; right:0; transform:none}
+.nv .lg i.ring{background:none; box-shadow:inset 0 0 0 1.5px var(--t2)}
+.nv .lg i.dash{background:none; border:1.5px dashed var(--t2)}
+.nv .lg i.weak{background:none; box-shadow:inset 0 0 0 2px var(--slow)}
+
+/* radios: one panel per band, retries as one dot per device */
+.nv .bands{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:var(--s8)}
+.nv .band{display:grid; gap:var(--s4); grid-template-rows:auto 1fr auto; min-width:0}
+.nv .band + .band{border-left:1px solid var(--hair); padding-left:var(--s8)}
+.nv .bh{display:flex; align-items:flex-start; justify-content:space-between; gap:var(--s3)}
+.nv .wsel{display:inline-flex; gap:2px; padding:2px; border-radius:var(--r-pill); background:var(--inset); font-size:var(--fs-micro); line-height:16px; color:var(--t3); flex:none}
+.nv .wsel span{padding:1px 7px; border-radius:var(--r-pill)}
+.nv .wsel span.on{background:var(--tile); color:var(--t1); font-weight:600; box-shadow:0 0 0 1px var(--hair-2)}
+.nv .rt{display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:var(--s1)}
+.nv .rt .b{display:grid; grid-template-rows:minmax(52px,1fr) auto; gap:6px; min-width:0}
+.nv .rt .st{display:flex; flex-wrap:wrap-reverse; gap:4px; align-content:flex-start; justify-content:center; padding:0 2px 6px; border-bottom:2px solid var(--track)}
+.nv .rt .st i{width:12px; height:12px; border-radius:50%; background:var(--ok); display:block}
+.nv .rt .st i.s{background:var(--slow)} .nv .rt .st i.d{background:var(--drop)}
+.nv .rt .st i:hover,.nv .rt .st i:focus-visible{box-shadow:0 0 0 2px var(--tile), 0 0 0 3.5px var(--t1); outline:0}
+.nv .rt .lb{text-align:center; font-size:var(--fs-micro); line-height:14px; color:var(--t3); white-space:nowrap}
+.nv .rt .b.has .lb{color:var(--t1); font-weight:600}
+
+/* router + ad blocker */
+.nv .duo{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:var(--s5)}
+.nv .duo .xbig{font-size:var(--fs-stat); line-height:28px; letter-spacing:-.025em}
+.nv .duo .k{color:var(--t2); display:flex; justify-content:space-between; gap:var(--s2)}
+.nv .hbars{display:grid; grid-template-columns:104px minmax(0,1fr) auto; column-gap:var(--s3)}
+.nv .hbars > div{display:grid; grid-template-columns:subgrid; grid-column:1 / -1; align-items:center; min-height:36px; border-top:1px solid var(--hair)}
+.nv .hbars > div:first-child{border-top:0}
+.nv .hbars .bar{height:6px; border-radius:999px; background:var(--track); overflow:hidden}
+.nv .hbars .bar b{display:block; height:100%; min-width:3px; border-radius:999px; background:var(--t2)}
+.nv .hbars .bar b.y{background:var(--slow)} .nv .hbars .bar b.r{background:var(--drop)}
+.nv .hbars .v{color:var(--t2); font-size:var(--fs-cap); white-space:nowrap; text-align:right}
+.nv .inset.xr.act{grid-template-columns:18px minmax(0,1fr) auto; align-items:center}
+.nv .adl{display:grid}
+.nv .adl > div{display:grid; grid-template-columns:minmax(0,1fr) 44px auto; gap:var(--s3); align-items:center; min-height:36px; border-top:1px solid var(--hair)}
+.nv .adl > div:first-child{border-top:0}
+.nv .adl .dm{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.nv .adl .v{text-align:right; color:var(--t2); font-size:var(--fs-cap)}
+.nv .adl .btn2.ghost{height:28px; padding:0 12px; font-size:var(--fs-cap)}
+.nv .sw input:checked+i{background:var(--ok)}
+.nv .sw input:focus-visible+i{outline-color:var(--pin)}
+
+@media (max-width:760px){
+  .nv .hhero{gap:var(--s5); margin-bottom:var(--s2)}
+  .nv .hhero .hero,.nv .hnow{flex:1 1 100%}
+  .nv .th .chips{margin:0; order:3; flex:1 1 100%; flex-wrap:wrap; overflow:visible; -webkit-mask-image:none; mask-image:none; padding:0}
+  .nv .plot{height:224px}
+  .nv .hpings{gap:var(--s2) 10px} .nv .hping{gap:6px}
+  .nv .hisp .lastd{display:none} .nv .hisp a{flex-basis:100%}
+  .nv .th:has(.r) .note{order:3; flex-basis:100%}
+  .nv .duo .k .note{white-space:nowrap}
+  .nv .bands{grid-template-columns:minmax(0,1fr); gap:var(--s5)}
+  .nv .band + .band{border-left:0; padding-left:0; border-top:1px solid var(--hair); padding-top:var(--s5)}
+  .nv .hl .xrow{grid-template-columns:28px minmax(0,1.3fr) minmax(0,.7fr) 68px}
+  .nv .hbars{grid-template-columns:96px minmax(0,1fr) auto}
+  .nv .rt .st i{width:10px; height:10px}
+  .nv .pt{--d:24px} .nv .pt > *{width:12px; height:12px}
+}
+@media (max-width:760px),(pointer:coarse){
+  .nv .card2 .chip,.nv .card2 .xpill{height:36px}
+  .nv .lgt{height:36px}
+  .nv .adl .btn2.ghost{height:32px}
+}
+
+/* ---------- Home v2: full width. Left rail of cards (router, health, ad blocker), wide main area ---------- */
+.nv .hv2{display:grid; grid-template-columns:clamp(340px,24vw,380px) minmax(0,1fr); gap:var(--s4); align-items:stretch; padding:var(--s4) var(--gut) 64px; font-size:var(--fs-body); line-height:20px}
+.nv .side,.nv .mainc{display:grid; gap:var(--s4); min-width:0; align-content:start}
+.nv .hv2 .num{font-size:48px}
+.nv .hv2 .cap{display:flex; flex-wrap:wrap; gap:2px var(--s4)}
+.nv .hv2 .cap > span{display:inline-flex; align-items:center; white-space:nowrap}
+.nv .hv2 .gl{margin-right:6px; vertical-align:0}
+.nv .gwdev{width:28px; height:28px; border-radius:8px; background:var(--inset); display:grid; place-items:center; color:var(--t2); flex:none}
+.nv .lat3{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--s2)}
+.nv .lat3 > span{display:flex; align-items:center; justify-content:center; gap:6px; height:32px; border-radius:var(--r-ctl); background:var(--inset); color:var(--t1); font-weight:500; white-space:nowrap}
+.nv .hv2 .hnow{flex:none}
+.nv .hv2 .hrate{font-size:var(--fs-stat); line-height:28px}
+.nv .hv2 .spk{height:40px}
+.nv .kv{display:grid}
+.nv .kv > div{display:flex; justify-content:space-between; align-items:center; gap:var(--s3); min-height:32px; border-top:1px solid var(--hair)}
+.nv .kv > div:first-child{border-top:0}
+.nv .kv .k{color:var(--t2); display:inline-flex; align-items:center; gap:6px; white-space:nowrap}
+.nv .kv .v{text-align:right; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.nv .kv a{color:var(--t1); font-weight:500; text-decoration:underline; text-decoration-color:var(--hair-2); text-underline-offset:3px; border-radius:4px}
+.nv .bn2{display:flex; align-items:baseline; justify-content:space-between; gap:var(--s2); white-space:nowrap}
+.nv .hb2{display:grid}
+.nv .hb2 > div{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px var(--s3); padding:var(--s2) 0; border-top:1px solid var(--hair)}
+.nv .hb2 > div:first-child{border-top:0}
+.nv .hb2 .v{color:var(--t2); font-size:var(--fs-cap); white-space:nowrap}
+.nv .hb2 .bar{grid-column:1 / -1; height:6px; border-radius:999px; background:var(--track); overflow:hidden}
+.nv .hb2 .bar b{display:block; height:100%; min-width:3px; border-radius:999px; background:var(--t2)}
+.nv .hb2 .bar b.y{background:var(--slow)} .nv .hb2 .bar b.r{background:var(--drop)}
+/* the chart takes whatever height keeps both columns level (about 370 px at 1440 wide) */
+.nv .mainc{grid-template-rows:minmax(0,1fr) auto auto}
+.nv .hv2 .plot{flex:1 1 auto; height:auto; min-height:320px}
+.nv .pt.me::after{top:-7px; left:auto; right:-14px; transform:none; padding:0 5px; border-radius:999px; background:var(--t1); color:var(--tile); line-height:14px} .nv .pt.me{z-index:1}
+.nv .bn2 .note{white-space:nowrap}
+/* the glance row: radios, top devices, top apps */
+.nv .tops{display:grid; grid-template-columns:minmax(248px,.62fr) minmax(0,1fr) minmax(0,1fr); gap:var(--s6)}
+.nv .tg{display:flex; flex-direction:column; gap:var(--s3); min-width:0}
+.nv .tg + .tg{border-left:1px solid var(--hair); padding-left:var(--s6)}
+.nv .tiles{display:grid; grid-template-columns:repeat(var(--n,5),minmax(0,1fr)); gap:var(--s1)}
+.nv .tile{display:flex; flex-direction:column; align-items:center; gap:6px; min-width:0; padding:var(--s2) 2px; border:0; background:none; border-radius:var(--r-in); font:inherit; color:inherit; cursor:pointer; transition:background .12s}
+.nv .tile:hover{background:var(--inset)}
+.nv .tile .sq{position:relative; width:44px; height:44px; border-radius:12px; display:grid; place-items:center; background:var(--inset); color:var(--t2); flex:none}
+.nv .tile:hover .sq.dv{background:var(--track)}
+.nv .tile .atile.sq{box-shadow:none} :root[data-theme="dark"] .nv .tile .atile.sq,.nv .tile .atile.sq.bd{box-shadow:inset 0 0 0 1px var(--hair-2)}
+.nv .tile .you{position:absolute; top:-6px; right:-10px; font-size:10px; line-height:14px; padding:0 5px; border-radius:999px; background:var(--t1); color:var(--tile); font-weight:600}
+.nv .tile .badge{position:absolute; right:-7px; bottom:-5px; width:20px; height:20px; border-radius:6px; box-shadow:0 0 0 2px var(--tile) !important}
+.nv .tile:hover .badge{box-shadow:0 0 0 2px var(--inset) !important}
+.nv .tile .sq{margin-bottom:2px}
+.nv .tile .v{font-size:var(--fs-cap); line-height:16px; font-weight:500; white-space:nowrap}
+.nv .tile.idle .v{color:var(--t3); font-weight:400}
+.nv .tile .nm{font-size:var(--fs-micro); line-height:14px; color:var(--t2); text-align:center; max-width:100%; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; min-height:28px}
+.nv .rad{display:grid}
+.nv .rad > button{display:grid; grid-template-columns:36px minmax(0,1fr); gap:2px var(--s3); align-items:center; text-align:left; border:0; background:none; font:inherit; color:inherit; cursor:pointer; padding:var(--s3) var(--s2); margin:0 calc(var(--s2) * -1); border-radius:var(--r-in); transition:background .12s}
+.nv .rad > button:hover{background:var(--inset)}
+.nv .rad > button + button{margin-top:2px}
+.nv .rad .sq{grid-row:1 / span 3; align-self:start; width:36px; height:36px; border-radius:10px; background:var(--inset); display:grid; place-items:center; color:var(--t2)}
+.nv .rad > button:hover .sq{background:var(--track)}
+.nv .rad .l1{display:flex; justify-content:space-between; gap:var(--s2); white-space:nowrap}
+.nv .rad .l1 b{font-weight:600}
+.nv .rad .l1 span{color:var(--t2)}
+.nv .rad .l1,.nv .rad .l2{grid-column:2}
+.nv .rad .l2 + .l2{margin-top:6px}
+.nv .rad .l2{display:flex; align-items:center; justify-content:space-between; gap:var(--s2); color:var(--t3); font-size:var(--fs-cap); white-space:nowrap; min-width:0}
+.nv .rad .l2 > span:first-child{overflow:hidden; text-overflow:ellipsis}
+/* Wi-Fi row: retries | health, then the signal strip */
+.nv .wrow{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:var(--s8)}
+.nv .wcol{display:flex; flex-direction:column; gap:var(--s3); min-width:0}
+.nv .wcol + .wcol{border-left:1px solid var(--hair); padding-left:var(--s8)}
+.nv .rgrid{display:grid; grid-template-columns:52px repeat(7,minmax(0,1fr)); gap:var(--s1); align-items:center}
+.nv .rgrid .h{font-size:var(--fs-micro); line-height:14px; color:var(--t3); text-align:center; white-space:nowrap}
+.nv .rgrid .bn{font-size:var(--fs-cap); color:var(--t2); white-space:nowrap}
+.nv .rgrid .c{height:36px; border-radius:var(--r-ctl); background:var(--inset); display:flex; flex-wrap:wrap; align-items:center; align-content:center; justify-content:center; gap:3px; padding:0 4px; line-height:8px; min-width:0; font-size:var(--fs-micro); color:var(--t2)}
+.nv .rgrid .c.on{background:color-mix(in srgb, var(--ok) 14%, var(--inset))}
+.nv .rgrid .c.on.s{background:color-mix(in srgb, var(--slow) 18%, var(--inset))}
+.nv .rgrid .c.on.d{background:color-mix(in srgb, var(--drop) 18%, var(--inset))}
+.nv .rgrid .c i{width:8px; height:8px; border-radius:50%; background:var(--ok); flex:none}
+.nv .rgrid .c.s i{background:var(--slow)} .nv .rgrid .c.d i{background:var(--drop)}
+.nv .rgrid .c i:hover,.nv .rgrid .c i:focus-visible{box-shadow:0 0 0 2px var(--tile), 0 0 0 3.5px var(--t1); outline:0}
+.nv .hscore{display:flex; align-items:baseline; gap:var(--s3); flex-wrap:wrap}
+.nv .c4{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--s4)}
+.nv .c4 > div{display:grid; gap:6px; min-width:0; border-radius:6px}
+.nv .c4 .k{display:flex; align-items:center; gap:6px; color:var(--t2); font-size:var(--fs-cap); white-space:nowrap}
+.nv .c4 .k span{overflow:hidden; text-overflow:ellipsis; min-width:0}
+.nv .c4 .bar{height:6px; border-radius:999px; background:var(--track); overflow:hidden}
+.nv .c4 .bar b{display:block; height:100%; border-radius:999px}
+.nv .c4 .v{font-weight:500; display:flex; align-items:center; gap:6px; white-space:nowrap}
+.nv .sigh{display:flex; align-items:center; gap:var(--s1) var(--s4); flex-wrap:wrap; border-top:1px solid var(--hair); padding-top:var(--s4)}
+.nv .sigh h2{font-size:var(--fs-title); line-height:20px; font-weight:600; margin:0}
+@media (max-width:1180px){ .nv .tops{grid-template-columns:minmax(0,1fr) minmax(0,1fr)} .nv .tops .tg:first-child{grid-column:1 / -1} .nv .tops .tg:nth-child(2){border-left:0; padding-left:0} .nv .rad{grid-template-columns:1fr 1fr; column-gap:var(--s6)} .nv .rad > button + button{margin-top:0} }
+@media (max-width:900px){
+  .nv .hv2 .plot{flex:none; height:320px}
+  .nv .hv2{grid-template-columns:minmax(0,1fr); padding-bottom:var(--s10)}
+  .nv .side,.nv .mainc{display:contents}
+  #cardR{order:1} #cardT{order:2} #cardTop{order:3} #cardW{order:4} #cardH{order:5} #cardA{order:6}
+}
+@media (max-width:760px){
+  .nv .hv2{padding-top:var(--s3)}
+  .nv .hv2 .plot{min-height:224px; height:224px; flex:none}
+  .nv .tops{grid-template-columns:minmax(0,1fr); gap:var(--s4)}
+  .nv .tg + .tg,.nv .tops .tg:nth-child(2){border-left:0; padding-left:0; border-top:1px solid var(--hair); padding-top:var(--s4)}
+  .nv .rad{grid-template-columns:1fr}
+  .nv .wrow{grid-template-columns:minmax(0,1fr); gap:var(--s4)}
+  .nv .wcol + .wcol{border-left:0; padding-left:0; border-top:1px solid var(--hair); padding-top:var(--s4)}
+  .nv .c4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .nv .rgrid{grid-template-columns:44px repeat(7,minmax(0,1fr)); gap:3px}
+  .nv .rgrid .c{padding:0 2px; gap:2px} .nv .rgrid .c i{width:6px; height:6px}
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <pre class="logo" role="img" aria-label="jiospidown">    __            __               __
+   / /___  ____  / /______  __  __/ /_
+  / / __ \/ __ \/ //_/ __ \/ / / / __/
+ / / /_/ / /_/ / ,&lt; / /_/ / /_/ / /_
+/_/\____/\____/_/|_|\____/\__,_/\__/</pre>
+    <div class="brand" id="brandTitle">AOT5222ZY</div>
+    <div class="tright">
+      <span class="mocktag">Mockup, sample data</span>
+      <button class="iconbtn" id="redact" aria-pressed="false" aria-label="Hide sensitive details"><svg class="eye-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.9 3.9M6.6 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/></svg></button>
+      <button class="iconbtn" id="theme" aria-label="Switch theme"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button>
+    </div>
+  </header>
+
+  <div class="body">
+    <nav class="rail" aria-label="Sections">
+      <button class="on" aria-current="page" data-tip="Dashboard" aria-label="Dashboard"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 12 16 8M7.5 15a5 5 0 0 1 8.5-5"/></svg><span aria-hidden="true">Home</span></button>
+      <button data-tip="Insights" aria-label="Insights"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span aria-hidden="true">Insights</span></button>
+      <button data-tip="Where your data goes" aria-label="Where your data goes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.8 3.9 5.8 3.9 9s-1.3 6.2-3.9 9c-2.6-2.8-3.9-5.8-3.9-9S9.4 5.8 12 3Z"/></svg><span aria-hidden="true">Map</span></button>
+      <button data-tip="Topology" aria-label="Topology"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="5" r="2"/><circle cx="18" cy="12" r="2"/><circle cx="18" cy="19" r="2"/><path d="M8.5 12H16M8 10.5 16 6M8 13.5l8 4.5"/></svg><span aria-hidden="true">Topology</span></button>
+      <button data-tip="Wi-Fi radios" aria-label="Wi-Fi radios"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/></svg><span aria-hidden="true">Radios</span></button>
+      <button data-tip="Client devices" aria-label="Client devices"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="13" height="10" rx="1.2"/><path d="M1.5 17h16"/><rect x="17.5" y="9" width="5" height="10" rx="1"/></svg><span aria-hidden="true">Devices</span></button>
+      <button data-tip="Live connections" aria-label="Live connections"><svg viewBox="0 0 24 24"><path d="M3 15c3-8 5 6 8-2s5 6 10-4"/></svg><span aria-hidden="true">Live</span></button>
+      <button data-tip="Logs" aria-label="Logs"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></svg><span aria-hidden="true">Logs</span></button>
+      <div class="sp"></div>
+      <button data-tip="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><span aria-hidden="true">Settings</span></button>
+    </nav>
+
+    <main id="main">
+      <section class="view nv on" id="v-dash" aria-label="Dashboard"><div class="hv2">
+        <div class="side">
+          <!-- router: the answer first, then what the line is doing, then identity -->
+          <div class="card2" id="cardR">
+            <div class="th"><span class="gwdev" aria-hidden="true"><svg class="li" viewBox="0 0 24 24" width="16" height="16"><rect x="2.5" y="8" width="19" height="8" rx="1.5"/><path d="M6 12h.01M9 12h.01"/></svg></span><h2 id="gName"></h2><span class="note" id="gSub"></span></div>
+            <div class="hero">
+              <div class="num" id="hNum" tabindex="0"></div>
+              <div class="cap" id="hCap"></div>
+            </div>
+            <div class="lat3" id="hPings" aria-label="Ping times"></div>
+            <div class="hnow" role="group" aria-label="Throughput right now">
+              <div class="row"><span class="note">Right now</span>
+                <div class="hrate">
+                  <span class="dn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M5.5 13l6.5 6.5 6.5-6.5"/></svg><span class="sr">Download</span><b id="hDn"></b></span>
+                  <span class="up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5M5.5 11 12 4.5l6.5 6.5"/></svg><span class="sr">Upload</span><b id="hUp"></b></span>
+                  <small>Mbps</small>
+                </div></div>
+              <div class="spk t" id="hSpark" tabindex="0"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><polygon/><polyline/></svg><i></i></div>
+            </div>
+            <div class="kv" id="hKv"></div>
+            <p class="note" id="hFoot" style="margin:0"></p>
+          </div>
+          <div class="card2" id="cardH">
+            <div class="th"><h2>Router health</h2></div>
+            <div id="rWarn"></div>
+            <div class="duo" id="rDuo"></div>
+            <div class="hb2" id="rBars"></div>
+          </div>
+          <div class="card2" id="cardA">
+            <div class="th"><h2 id="adH">Ad blocker</h2><div class="r"><label class="sw"><input type="checkbox" id="adOn" role="switch" aria-labelledby="adH"><i aria-hidden="true"></i></label></div></div>
+            <div class="xstat"><div class="xbig" id="adBig"></div><div class="sub" id="adSub"></div></div>
+            <div class="adl" id="adList" aria-label="Most blocked today"></div>
+            <div class="duo" id="adDuo"></div>
+          </div>
+        </div>
+
+        <div class="mainc">
+          <div class="card2" id="cardT">
+            <div class="th">
+              <h2>Traffic</h2>
+              <div class="chips" id="cTab" role="group" aria-label="What to chart">
+                <button class="chip" data-s="wan">Internet</button><button class="chip" data-s="wifi">Wi-Fi</button><button class="chip" data-s="flows">Connections</button>
+              </div>
+              <div class="r"><button class="xpill" data-menu="range" id="cRange" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+            </div>
+            <div class="lead">
+              <div class="xstat"><div class="xbig" id="cBig"></div><div class="sub" id="cSub"></div></div>
+              <div class="lgs" id="cLeg" role="group" aria-label="Series shown"></div>
+            </div>
+            <div class="plot" id="cPlot"><canvas id="cCv" tabindex="0" role="img"></canvas></div>
+          </div>
+
+          <div class="card2" id="cardTop"><div class="tops">
+            <div class="tg"><div class="th"><h2>Radios</h2><span class="note" id="tRn"></span></div><div class="rad" id="tRad"></div></div>
+            <div class="tg"><div class="th"><h2>Top devices</h2><span class="note" id="tDn"></span></div><div class="tiles" id="tDev"></div></div>
+            <div class="tg"><div class="th"><h2>Top apps</h2><span class="note" id="tAn"></span></div><div class="tiles" id="tApp"></div></div>
+          </div></div>
+
+          <div class="card2" id="cardW">
+            <div class="wrow">
+              <div class="wcol">
+                <div class="th"><h2>Retries per device</h2><span class="note">share of packets resent</span></div>
+                <div class="rgrid" id="wRet"></div>
+                <div class="note" id="wRetN"></div>
+              </div>
+              <div class="wcol">
+                <div class="th"><h2>Wi-Fi health</h2><div class="r"><button class="btn2 ghost">Check coverage</button></div></div>
+                <div class="hscore"><div class="xbig" id="wBig"></div><div class="sub" id="wSub" style="flex:1 1 220px"></div></div>
+                <div class="c4" id="wChk"></div>
+              </div>
+            </div>
+            <div class="sigh"><h2>Signal</h2><span class="note">every device by signal strength, dBm</span>
+              <div class="legend" style="margin-left:auto"><span class="lg"><i class="ring"></i>5 GHz</span><span class="lg"><i class="dash"></i>2.4 GHz</span><span class="lg"><i class="weak"></i>Far from the router</span></div></div>
+            <div class="swrap">
+              <div class="swarm" id="wSwarm"><div class="far"><span>Far, below −70</span></div><div class="ax"></div></div>
+              <div class="sticks" id="wTicks" aria-hidden="true"></div>
+            </div>
+          </div>
+        </div>
+      </div></section>
+    </main>
+  </div>
+</div>
+<div class="nv xtip" id="xtip" role="tooltip"></div>
+<div class="nv menu" id="xmenu" role="menu"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="../../router/www/icons.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const root = document.documentElement, view = $('v-dash');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* ---------- helpers lifted from app.js / insights.js ---------- */
+const ICON = {
+  pc:'<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>',
+  laptop:'<rect x="4" y="5" width="16" height="10" rx="1.5"/><path d="M2 19h20"/>',
+  phone:'<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+  tablet:'<rect x="4.5" y="2.5" width="15" height="19" rx="2"/><path d="M11 18.5h2"/>',
+  tv:'<rect x="2.5" y="4" width="19" height="13" rx="1.5"/><path d="M8 21h8"/>',
+  iot:'<rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/>',
+  radio:'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/>',
+  unknown:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/>' };
+const svgI = (k, s = 20) => `<svg class="li" viewBox="0 0 24 24" width="${s}" height="${s}">${ICON[k] || ICON.unknown}</svg>`;
+const APPS = window.JIOSPIDOWN_APPS || {}, BRAND = window.JIOSPIDOWN_BRAND || {};
+const brandSvg = (b, s) => { const x = BRAND[b]; if (!x) return '';
+  return x.img ? `<img src="${x.img}" width="${s}" height="${s}" alt="" class="bimg">` : `<svg class="brand" viewBox="0 0 24 24" width="${s}" height="${s}" style="fill:${x.c}"><path d="${x.p}"/></svg>`; };
+const appLogo = (n, s) => { const a = APPS[n];
+  if (!a) return `<span class="ltr" style="font-size:${Math.round(s * .6)}px">${esc(n.slice(0, 2))}</span>`;
+  if (a.g) return window.JIOSPIDOWN_GOOGLE_G.replace(/SZ/g, s);
+  if (a.img) return `<img src="${a.img}" width="${s}" height="${s}" alt="" class="bimg">`;
+  return `<svg class="brand" viewBox="0 0 24 24" width="${s}" height="${s}" style="fill:${a.fg || '#fff'}"><path d="${a.p}"/></svg>`; };
+const appTile = (n, s, cls = '') => { const a = APPS[n] || {}; const bg = a.img ? 'var(--card)' : (a.bg || 'var(--soft)');
+  return `<span class="atile ${cls} ${a.border || a.img ? 'bd' : ''}" style="background:${bg}">${appLogo(n, s)}</span>`; };
+const devIcon = (d, s = 20) => d.brand && BRAND[d.brand] ? brandSvg(d.brand, s) : svgI(d.ic, s);
+const mbps = bps => { const v = bps / 1e6; return v >= 100 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : v >= .01 ? v.toFixed(2) : v > 0 ? '<0.01' : '0'; };
+const bytes = b => b >= 1e12 ? (b / 1e12).toFixed(2) + ' TB' : b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b >= 1e6 ? (b / 1e6).toFixed(1) + ' MB' : b >= 1e3 ? Math.round(b / 1e3) + ' KB' : b + ' B';
+const kb = k => { const v = k / 1000; return v >= 1000 ? (v / 1000).toFixed(1) + ' GB' : v >= 100 ? Math.round(v) + ' MB' : v >= 1 ? v.toFixed(1) + ' MB' : Math.round(k) + ' KB'; };
+const dur = s => { s = Math.max(0, Math.floor(s)); const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`; };
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const num = v => typeof v === 'number' && isFinite(v);
+const clock = ts => { const d = new Date(ts * 1000), h = d.getHours(), m = String(d.getMinutes()).padStart(2, '0'); return `${h % 12 || 12}:${m} ${h < 12 ? 'am' : 'pm'}`; };
+const hourLb = ts => { const h = new Date(ts * 1000).getHours(); return `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`; };
+const SI = {
+  ok: '<svg class="si" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="var(--ok)"/><path d="M5 8.3l2 2 4-4.3" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  slow: '<svg class="si" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="var(--slow)"/><path d="M5 8h6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  drop: '<svg class="si" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="var(--drop)"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  off: '<svg class="si" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="var(--off)" stroke-width="1.6"/><path d="M8 4.8v3.4" stroke="var(--off)" stroke-width="1.6" stroke-linecap="round"/></svg>' };
+const SW = { ok: 'OK', slow: 'Needs a look', drop: 'Problem', off: 'Off' };
+const gl = k => `<span class="gl">${SI[k]}<span class="sr">${SW[k]}: </span></span>`;
+/* write only when something changed, so a 2 s refresh touches a handful of text nodes */
+const put = (el, h) => { el = typeof el === 'string' ? $(el) : el; if (el.__h !== h) { el.innerHTML = h; el.__h = h; return true; } return false; };
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.className = 'toast show'; clearTimeout(toast.t); toast.t = setTimeout(() => t.className = 'toast', 2600); }
+
+/* ---------- sample state: dev/fixture.json, with the extras dev/mock.py adds ---------- */
+const NOW = new Date(2026, 11, 6, 21, 14, 0).getTime() / 1000;
+const seeded = s => () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+const RANGE = { h1: [60, 60, 'Last hour'], d1: [144, 600, 'Last 24 hours'], w1: [168, 3600, 'Last 7 days'], m1: [120, 21600, 'Last 30 days'] };
+const CRASH = [NOW - 8863, NOW - 51240];
+function gen(k, seed) {
+  const [N, step] = RANGE[k], r = seeded(seed), o = { d: [], u: [], w: [], c: [] }, soft = step >= 3600 ? .45 : 1; let burst = 0, lvl = 0;
+  for (let i = 0; i < N; i++) {
+    const t = NOW - (N - 1 - i) * step, dt = new Date(t * 1000), h = dt.getHours() + dt.getMinutes() / 60;
+    const peak = (h >= 19 && h < 23.6) || (h >= 7.5 && h < 10);
+    let b = h >= 1 && h < 6.5 ? .1 + r() * .5 : .5 + r() * 1.6;
+    if (burst > 0) { burst--; b += lvl * (.6 + r() * .5); }
+    else if (peak && r() < .17) { burst = 1 + Math.floor(r() * 4); lvl = (9 + r() * 24) * soft; b += lvl; }
+    else if (peak) b += (1.5 + r() * 5) * soft;
+    else if (r() < .04) b += (5 + r() * 12) * soft;
+    if (step <= 600 && CRASH.some(c => Math.abs(c - t) < step * .8)) b = 0;
+    o.d.push(+b.toFixed(1)); o.u.push(+(b * .055 + r() * .5 * (b ? 1 : 0)).toFixed(1)); o.w.push(+(b * 1.06).toFixed(1)); o.c.push(b ? Math.round(640 + b * 9 + r() * 170) : 0);
+  }
+  if (k === 'd1' || k === 'h1') { [[3, 14.2], [2, 22.6], [1, 27.9], [0, 31.4]].forEach(([j, v]) => { const i = N - 1 - j; o.d[i] = v; o.u[i] = +(v * .055 + .4).toFixed(1); o.w[i] = +(v * 1.06).toFixed(1); }); o.c[N - 1] = 929; }
+  return o;
+}
+const HIST = { h1: gen('h1', 11), d1: gen('d1', 7), w1: gen('w1', 5), m1: gen('m1', 3), tot: {} };
+const sumA = a => a.reduce((x, y) => x + y, 0);
+Object.keys(RANGE).forEach(k => { const h = HIST[k], f = 1e6 / 8 * RANGE[k][1]; HIST.tot[k] = { rx: sumA(h.d) * f, tx: sumA(h.u) * f, w: sumA(h.w) * f, span: RANGE[k][0] * RANGE[k][1] }; });
+const sinceMid = Math.ceil((new Date(NOW * 1000).getHours() * 3600 + new Date(NOW * 1000).getMinutes() * 60) / 600);
+const walk = (n, a, b, end, seed) => { const r = seeded(seed), o = []; let v = (a + b) / 2; for (let i = 0; i < n; i++) { v = Math.min(b, Math.max(a, v + (r() - .5) * (b - a) * .35)); o.push(+v.toFixed(1)); } o[n - 1] = end; return o; };
+const dev = (mac, ip, host, label, ic, brand, band, sig, retry, link, down, up, me) => ({ mac, ip, host, label, ic, brand, band, sig, retry, link_tx: link, down: down * 1e6, up: up * 1e6, me: !!me });
+const D = {
+  router: { lan_ip: '192.168.1.1', soc: 'Realtek RTL9607F', fw: 'OpenWrt 22.03', conntrack_max: 40960, conntrack: 929, uptime: 8863, model: 'AOT5222ZY', cpu: 16.9, mem_total: 476624, mem_avail: 213548, load: '5.02',
+    flash: { total: 169532, used: 19560, free: 145136 }, ramdisk: { total: 234572, used: 16010, free: 218562 }, nd: { collector_kb: 3420, httpd_kb: 1680, data_kb: 412, tmp_kb: 196 },
+    cpu_hist: walk(60, 7, 19, 16.9, 21), mem_hist: walk(60, 54, 56.4, 55.2, 22) },
+  wan: { ip: '203.0.113.42', lat: { cf: 4.209, g: 5.282, isp: 4.374 }, down: 38.4e6, up: 2.1e6, spark: walk(60, 22, 44, 38.4, 31),
+    today_rx: sumA(HIST.d1.d.slice(-sinceMid)) * 1e6 / 8 * 600, today_tx: sumA(HIST.d1.u.slice(-sinceMid)) * 1e6 / 8 * 600 },
+  radios: [{ band: 5, ssid: 'home-5G', channel: 36, width: 160 }, { band: 2.4, ssid: 'home-2G', channel: 11, width: 20 }],
+  devices: [
+    dev('f8:ab:05:93:25:3c', '192.168.1.11', 'DESKTOP-4K7M2QX', 'DESKTOP 4K7M2QX', 'pc', 'windows', '5', -67, 3.8, 864.8, 24.6, 1.3),
+    dev('38:9b:73:a5:4d:ca', '192.168.1.8', 'Living-room-TV', 'Living room TV', 'tv', 'tcl', '5', -47, 0, 433.3, 8.2, .3),
+    dev('d6:54:af:4d:fa:d7', '192.168.1.13', 'iPhone', 'iPhone', 'phone', 'apple', '5', -72, 12.7, 626.9, 3.9, .2),
+    dev('62:be:31:20:1e:69', '192.168.1.5', 'Mac', 'Mac', 'laptop', 'apple', '5', -60, 0, 1200.9, 1.4, .2, true),
+    dev('d6:49:3c:9d:5c:34', '192.168.1.10', 'iPad', 'iPad', 'tablet', 'apple', '5', -70, 0, 1200.9, .12, .02),
+    dev('d6:23:7b:2e:d9:1e', '192.168.1.14', 'OnePlus-Nord-CE5', 'OnePlus Nord CE5', 'phone', 'oneplus', '5', -65, 0, 720.6, .04, .01),
+    dev('ba:1d:6d:13:2c:de', '192.168.1.6', 'iPhone', 'iPhone', 'phone', 'apple', '5', -61, 0, 540.3, .004, .0002),
+    dev('fe:da:a0:ee:e8:b9', '192.168.1.15', '', 'Apple device', 'phone', 'apple', '5', -62, 0, 600.4, .003, .003),
+    dev('3e:72:1f:cb:19:71', '192.168.1.12', '', 'Device cb:19:71', 'unknown', null, '5', -77, 0, 432.4, .003, .003),
+    dev('7e:29:99:fd:af:e5', '192.168.1.9', 'iPhone', 'iPhone', 'phone', 'apple', '5', -71, 0, 1080.6, 0, .0005),
+    dev('d8:d6:68:99:7f:5c', '192.168.1.2', '', 'Tuya smart device', 'iot', 'tuya', '2.4', -58, 0, 58.5, 0, 0)],
+  dns: { today: 18402, cached: 9100, fwd: 6200, fail: 12, logging: true,
+    apps: [['YouTube', 214], ['Steam', 163], ['Instagram', 121], ['GitHub', 96], ['Claude', 74], ['WhatsApp', 58], ['Spotify', 41], ['Netflix', 33], ['Discord', 19]] },
+  adblock: { on: true, count: 80608, updated: NOW - 3 * 3600, today: 1873, allow: [],
+    top: [['googleads.g.doubleclick.net', 412], ['app-measurement.com', 298], ['ads.mopub.com', 141], ['analytics.tiktok.com', 96], ['securepubads.g.doubleclick.net', 77]] },
+  sync: { on: true, last_ok: NOW - 140 },
+  events: CRASH.map(t => [t, 'router', 'crash', 'Router crashed and restarted. Kernel crash in the Wi-Fi driver (rtk_wifi6).']),
+  hist: HIST };
+/* what each device has open: [app, open connections, last seen], the shape dev/mock.py gives d.using.apps */
+const USING = { 'f8:ab:05:93:25:3c': [['Steam', 4, 0], ['Discord', 2, 0]], '38:9b:73:a5:4d:ca': [['YouTube', 3, 0], ['Netflix', 0, 410]], 'd6:54:af:4d:fa:d7': [['Instagram', 5, 0], ['WhatsApp', 2, 0], ['iCloud', 0, 95]],
+  '62:be:31:20:1e:69': [['Claude', 3, 0], ['GitHub', 2, 0], ['Spotify', 1, 0]], 'd6:49:3c:9d:5c:34': [['YouTube', 1, 0]], 'd6:23:7b:2e:d9:1e': [['WhatsApp', 1, 0], ['YouTube', 0, 220]],
+  'ba:1d:6d:13:2c:de': [['iCloud', 1, 0], ['Spotify', 0, 300]], 'd8:d6:68:99:7f:5c': [['Tuya', 1, 0]] };
+D.devices.forEach(d => d.using = { apps: (USING[d.mac] || []).map(([n, c, back]) => [n, c, NOW - back]) });
+const S = { range: 'd1', series: 'wan', show: { d: true, u: true, c: true }, hi: null };
+const ago = ts => { const s = NOW - ts; return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)} min ago` : `${Math.floor(s / 3600)} h ago`; };
+
+/* ---------- 1. router card ---------- */
+function sparkInto(box, a, lo) {
+  const m = Math.max(...a, .001), mn = lo == null ? 0 : Math.min(...a, lo), W = 100, H = +box.querySelector('svg').getAttribute('viewBox').split(' ')[3];
+  const y = v => H - 2 - (v - mn) / (m - mn || 1) * (H - 6), p = a.map((v, i) => `${(i / (a.length - 1) * W).toFixed(2)},${y(v).toFixed(1)}`).join(' ');
+  box.querySelector('polyline').setAttribute('points', p); box.querySelector('polygon').setAttribute('points', `0,${H} ${p} ${W},${H}`);
+  box.querySelector('i').style.top = (y(a.at(-1)) / H * 100) + '%';
+}
+const crashList = () => D.events.filter(e => e[1] === 'router' && e[2] === 'crash' && NOW - e[0] < 86400).sort((a, b) => b[0] - a[0]);
+/* the cause is read out of the crash event's own text ("Kernel crash in the Wi-Fi driver (rtk_wifi6), function ..."); no match, no claim */
+const crashWhy = e => { const m = /crash in (?:the )?(.+?)(?:,| function\b|\.\s|\.$|$)/i.exec(e && e[3] || ''); return m && m[1] ? m[1].trim() : ''; };
+function drawHero() {
+  const w = D.wan, r = D.router, L = w.lat || {}, ls = [L.cf, L.g, L.isp].filter(num).sort((a, b) => a - b), med = ls.length ? ls[Math.floor(ls.length / 2)] : null;
+  const crashes = crashList(), st = med == null ? 'drop' : med > 60 ? 'slow' : 'ok';
+  put('gName', esc(r.model || 'Router')); put('gSub', `up ${esc(dur(r.uptime))}`);
+  put('hNum', med == null ? '—<small>no ping reply</small>' : `${Math.round(med)}<small>ms ping</small>`);
+  $('hNum').dataset.tip = 'The middle of the three ping times below, measured from the router every few seconds.';
+  put('hCap', `<span>${gl(st)}<b>${st === 'drop' ? 'Internet looks down' : st === 'slow' ? 'Internet is up, but slow to answer' : 'Internet is working'}</b></span>`
+    + (crashes.length ? `<span>${gl('drop')}<button class="hlink" data-go="logs" data-tip="Last crash ${esc(ago(crashes[0][0]))}, at ${clock(crashes[0][0])}. Details in Logs.">${crashes.length} ${crashes.length === 1 ? 'crash' : 'crashes'} in 24 h</button></span>` : ''));
+  const lt = v => v == null ? '—' : Math.round(v) + ' ms';
+  put('hPings', [['Cloudflare', '1.1.1.1', L.cf], ['Google', '8.8.8.8', L.g], ['Airtel', 'the first Airtel hop', L.isp]].map(([n, to, v]) =>
+    `<span tabindex="0" data-tip="${n}, ${to}: ${v == null ? 'no reply' : v.toFixed(1) + ' ms'}" aria-label="${n} ${lt(v)}">${appTile(n, 11, 'mini')}${lt(v)}</span>`).join(''));
+  put('hDn', mbps(w.down)); put('hUp', mbps(w.up));
+  sparkInto($('hSpark'), w.spark);
+  $('hSpark').dataset.tip = `Download over the last ${w.spark.length} samples, peak ${Math.max(...w.spark).toFixed(1)} Mbps`;
+  const c = r.conntrack;
+  put('hKv', `<div tabindex="0" data-tip="Since midnight: ↓ ${bytes(w.today_rx)} ↑ ${bytes(w.today_tx)}"><span class="k">Data used today</span><span class="v">${bytes(w.today_rx + w.today_tx)}</span></div>
+    <div><span class="k">Online</span><span class="v">${plural(D.devices.length, 'device')}, ${c >= 1e4 ? (c / 1e3).toFixed(1) + 'k' : c.toLocaleString()} connections</span></div>
+    <div><span class="k">${appTile('Airtel', 11, 'mini')}Airtel Fiber</span><span class="v"><a href="https://speed.cloudflare.com/" target="_blank" rel="noopener">Speed test ↗</a></span></div>
+    <div><span class="k">WAN IP</span><span class="v sen">${esc(w.ip)}</span></div>
+    <div><span class="k">Gateway IP</span><span class="v sen">${esc(r.lan_ip)}</span></div>`);
+  put('hFoot', `${esc(r.fw)} · ${esc(r.soc)}`);
+}
+
+/* ---------- 2. traffic chart (canvas) ---------- */
+const css = n => getComputedStyle(view).getPropertyValue(n).trim() || getComputedStyle(root).getPropertyValue(n).trim();
+const rgba = (hex, a) => { const m = hex.replace('#', ''); const n = parseInt(m.length === 3 ? m.replace(/./g, '$&$&') : m, 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
+const G = {};   // geometry of the last draw, for hover
+function series() {
+  const h = D.hist[S.range] || {}, s = S.series;
+  if (s === 'flows') return [{ k: 'd', a: h.c || [], col: '--cat-1', name: 'Open connections', unit: '', fill: true }];
+  if (s === 'wifi') return [{ k: 'd', a: h.w || [], col: '--cat-3', name: 'Wi-Fi to devices', unit: 'Mbps', fill: true }];
+  return [{ k: 'd', a: h.d || [], col: '--cat-1', name: 'Download', unit: 'Mbps', fill: true }, { k: 'u', a: h.u || [], col: '--cat-2', name: 'Upload', unit: 'Mbps' }];
+}
+function drawChartHead() {
+  const [N, step, name] = RANGE[S.range], tt = D.hist.tot[S.range], h = D.hist[S.range], low = name.toLowerCase();
+  $('cRange').children[1].textContent = name;
+  document.querySelectorAll('#cTab .chip').forEach(b => { const on = b.dataset.s === S.series; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  const pk = a => { const m = Math.max(...a), i = a.indexOf(m); return [m, NOW - (N - 1 - i) * step]; };
+  const when = t => S.range === 'h1' || S.range === 'd1' ? clock(t) : new Date(t * 1000).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  if (S.series === 'flows') { const [m, t] = pk(h.c); put('cBig', D.router.conntrack.toLocaleString()); put('cSub', `connections open now of ${D.router.conntrack_max.toLocaleString()} allowed<span class="dt"> · </span>peak ${m.toLocaleString()} at ${when(t)}`); }
+  else if (S.series === 'wifi') { const [m, t] = pk(h.w); put('cBig', bytes(tt.w)); put('cSub', `sent to Wi-Fi devices in the ${low}<span class="dt"> · </span>peak ${m} Mbps at ${when(t)}`); }
+  else { const [m, t] = pk(h.d); put('cBig', bytes(tt.rx + tt.tx)); put('cSub', `in the ${low}<span class="dt"> · </span>↓ ${bytes(tt.rx)} ↑ ${bytes(tt.tx)}<span class="dt"> · </span>peak ${m} Mbps at ${when(t)}`); }
+  const lg = series().map(s => [s.k, s.name, s.col, '']); if (S.series !== 'flows') lg.push(['c', 'Connections', '--cat-o', 'bar']);
+  put('cLeg', lg.map(([k, n, c, cls]) => `<button class="lgt" data-k="${k}" aria-pressed="${S.show[k]}" style="--c:var(${c})"><i class="${cls}"></i>${n}</button>`).join(''));
+}
+function drawChart() {
+  const cv = $('cCv'), box = $('cPlot'), W = box.clientWidth, H = box.clientHeight; if (!W) return;
+  const dpr = Math.min(3, window.devicePixelRatio || 1); if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+  const [N, step] = RANGE[S.range], h = D.hist[S.range] || {}, conn = S.series === 'flows', ser = series().filter(s => S.show[s.k]);
+  const strip = !conn && S.show.c && (h.c || []).length > 1, L = 0, R = 40, T = 28, B = 22, SH = strip ? 44 : 0, y0 = H - B - SH - (strip ? 14 : 0), x1 = W - R;
+  const t3 = css('--t3'), t1 = css('--t1'), hair = css('--hair'), tile = css('--tile'), font = css('--font') || 'Inter, sans-serif';
+  const max = Math.max(conn ? 10 : 10, ...ser.flatMap(s => s.a)) * 1.12, pow = 10 ** Math.floor(Math.log10(max / 4));
+  const stp = [1, 2, 5, 10].map(m => m * pow).find(s => max / s <= 4), top = Math.ceil(max / stp) * stp;
+  const x = i => L + 4 + (i / (N - 1)) * (x1 - L - 8), y = v => T + (y0 - T) * (1 - v / top);
+  Object.assign(G, { N, step, x, y, x1, y0, T, W, H, ser, strip, h });
+  c.font = `11px ${font}`; c.textBaseline = 'middle';
+  // one axis: hairline grid, labels in the right gutter
+  for (let v = 0; v <= top + stp / 2; v += stp) { const yy = Math.round(y(v)) + .5; c.strokeStyle = hair; c.lineWidth = 1; c.beginPath(); c.moveTo(L, yy); c.lineTo(x1, yy); c.stroke();
+    c.fillStyle = t3; c.textAlign = 'left'; c.fillText(v >= 1e4 ? v / 1e3 + 'k' : String(+v.toFixed(1)), x1 + 8, yy); }
+  c.textAlign = 'right'; c.fillStyle = t3; c.fillText(conn ? 'Open' : 'Mbps', W, 8);
+  // x labels
+  const xl = S.range === 'h1' ? ['60 min ago', '45', '30', '15', 'Now'] : S.range === 'd1' ? [0, 1, 2, 3].map(i => hourLb(NOW - (4 - i) * 21600)).concat('Now')
+    : S.range === 'w1' ? ['7 days ago', '5 d', '3.5 d', '2 d', 'Now'] : ['30 days ago', '22 d', '15 d', '7 d', 'Now'];
+  xl.forEach((t, i) => { c.textAlign = i === 0 ? 'left' : i === 4 ? 'right' : 'center'; c.fillStyle = i === 4 ? t1 : t3; c.fillText(t, i === 0 ? L : i === 4 ? x1 : x(i / 4 * (N - 1)), H - 8); });
+  // connections: its own small panel under the chart, sharing the time axis (no second y-axis on the main plot)
+  if (strip) { const cc = h.c, cm = Math.max(...cc, 1), sy = H - B, bw = Math.max(1.5, Math.min(4, (x1 - L) / N * .5)), col = css('--cat-o');
+    c.fillStyle = col; cc.forEach((v, i) => { if (!v) return; const hh = Math.max(2, (SH - 16) * v / cm); c.beginPath(); c.roundRect(x(i) - bw / 2, sy - hh, bw, hh, bw / 2); c.fill(); });
+    c.fillStyle = t3; c.textAlign = 'left'; c.fillText('Open connections', L, sy - SH + 6); c.fillText(cm >= 1e3 ? (cm / 1e3).toFixed(1) + 'k' : cm, x1 + 8, sy - (SH - 16)); }
+  // crash markers: a dashed line down the plot, glyph on top (the glyph is a real button over the canvas)
+  const span = N * step, marks = D.events.filter(e => e[1] === 'router' && e[2] === 'crash' && NOW - e[0] < span);
+  marks.forEach(e => { const xx = Math.round(x((N - 1) * (1 - (NOW - e[0]) / ((N - 1) * step)))) + .5; c.strokeStyle = rgba(css('--drop'), .7); c.setLineDash([3, 3]); c.beginPath(); c.moveTo(xx, 22); c.lineTo(xx, y0); c.stroke(); c.setLineDash([]); e._x = xx; });
+  const mh = marks.map(e => `<button class="mark" style="left:${e._x}px" data-go="logs" data-tip="<b>Router crashed</b> at ${clock(e[0])}, ${esc(ago(e[0]))}. Wi-Fi driver. Details in Logs." aria-label="Router crashed at ${clock(e[0])}">${SI.drop}</button>`).join('');
+  if (box.__m !== mh) { box.querySelectorAll('.mark').forEach(n => n.remove()); box.insertAdjacentHTML('beforeend', mh); box.__m = mh; }
+  // the series: thin lines, a soft fill under the main one
+  ser.forEach(s => { const a = s.a, o = N - a.length, col = css(s.col); if (a.length < 2) return;
+    c.beginPath(); a.forEach((v, i) => i ? c.lineTo(x(i + o), y(v)) : c.moveTo(x(i + o), y(v)));
+    if (s.fill) { const p = new Path2D(); a.forEach((v, i) => i ? p.lineTo(x(i + o), y(v)) : p.moveTo(x(i + o), y(v))); p.lineTo(x(N - 1), y0); p.lineTo(x(o), y0); p.closePath();
+      const g = c.createLinearGradient(0, T, 0, y0); g.addColorStop(0, rgba(col, .26)); g.addColorStop(1, rgba(col, .02)); c.fillStyle = g; c.fill(p); }
+    c.strokeStyle = col; c.lineWidth = 1.5; c.lineJoin = 'round'; c.lineCap = 'round'; c.stroke(); });
+  // direct label on the peak of the main series
+  const m = ser.find(s => s.k === 'd');
+  if (m && m.a.length > 1 && S.hi == null) { const mx = Math.max(...m.a), i = m.a.indexOf(mx), px = x(i + N - m.a.length), py = y(mx), tx = `${conn ? mx.toLocaleString() : mx + ' Mbps'}`;
+    c.fillStyle = css(m.col); c.strokeStyle = tile; c.lineWidth = 2; c.beginPath(); c.arc(px, py, 3.5, 0, 7); c.fill(); c.stroke();
+    c.font = `500 11px ${font}`; const tw = c.measureText(tx).width, lx = Math.min(x1 - tw / 2 - 2, Math.max(L + tw / 2 + 2, px)); c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = tile; c.strokeText(tx, lx, py - 12); c.fillStyle = t1; c.fillText(tx, lx, py - 12); }
+  // hover / keyboard cursor
+  if (S.hi != null) { const xx = Math.round(x(S.hi)) + .5; c.strokeStyle = css('--hair-2'); c.lineWidth = 1; c.beginPath(); c.moveTo(xx, T - 6); c.lineTo(xx, strip ? H - B : y0); c.stroke();
+    ser.forEach(s => { const v = s.a[S.hi - (N - s.a.length)]; if (v == null) return; c.fillStyle = css(s.col); c.strokeStyle = tile; c.lineWidth = 2; c.beginPath(); c.arc(x(S.hi), y(v), 4, 0, 7); c.fill(); c.stroke(); }); }
+  const tt = D.hist.tot[S.range];
+  cv.setAttribute('aria-label', conn ? `Open connections, ${RANGE[S.range][2].toLowerCase()}. Use the left and right arrow keys to read values.`
+    : `${S.series === 'wifi' ? 'Wi-Fi' : 'Internet'} traffic, ${RANGE[S.range][2].toLowerCase()}: ${bytes(tt.rx)} down, ${bytes(tt.tx)} up. Use the left and right arrow keys to read values.`);
+}
+const tipEl = $('xtip');
+function chartTip() {
+  if (S.hi == null) return tipEl.classList.remove('on');
+  const { N, step, x, y, ser, h } = G, t = NOW - (N - 1 - S.hi) * step, r = $('cCv').getBoundingClientRect();
+  const when = S.range === 'm1' || S.range === 'w1' ? new Date(t * 1000).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + hourLb(t) : clock(t);
+  tipEl.innerHTML = `<b>${when}</b><br>` + ser.map(s => `${s.name} ${(s.a[S.hi] ?? 0).toLocaleString()}${s.unit ? ' ' + s.unit : ''}`).join('<br>') + (G.strip ? `<br>${(h.c[S.hi] || 0).toLocaleString()} connections` : '');
+  tipEl.classList.add('on'); const w = tipEl.offsetWidth, vw = root.clientWidth, top = Math.min(...ser.map(s => y(s.a[S.hi] ?? 0)), G.y0);
+  tipEl.style.left = Math.max(8, Math.min(vw - w - 8, r.left + x(S.hi) - w / 2)) + 'px'; tipEl.style.top = Math.max(8, r.top + top - tipEl.offsetHeight - 12) + 'px';
+}
+const cv = $('cCv');
+const hover = i => { if (i === S.hi) return; S.hi = i; drawChart(); chartTip(); };
+cv.addEventListener('pointermove', e => { const r = cv.getBoundingClientRect(), f = (e.clientX - r.left - 4) / (G.x1 - 8); hover(f < -.01 || f > 1.02 ? null : Math.max(0, Math.min(G.N - 1, Math.round(f * (G.N - 1))))); });
+cv.addEventListener('pointerleave', () => hover(null));
+cv.addEventListener('blur', () => hover(null));
+cv.addEventListener('keydown', e => { const d = { ArrowLeft: -1, ArrowRight: 1, Home: -1e9, End: 1e9 }[e.key]; if (e.key === 'Escape') return hover(null); if (!d) return; e.preventDefault(); hover(Math.max(0, Math.min(G.N - 1, (S.hi ?? G.N - 1) + (S.hi == null && d === -1 ? 0 : d)))); });
+
+/* ---------- 3. radios, top devices, top apps ---------- */
+const tilesN = el => Math.max(3, Math.min(10, Math.floor((el.clientWidth + 4) / 74)));
+/* the same list and rule as usingNow() in app.js: name an app only when the device pulls 1 Mbps or more
+   and has one of these open (or seen in the last 5 minutes). Anything less makes no claim. */
+const HEAVY = [['Speedtest', 'Running a speed test on'], ['Netflix', 'Streaming'], ['YouTube', 'Watching'], ['Prime Video', 'Streaming'], ['JioHotstar', 'Streaming'],
+  ['Disney+', 'Streaming'], ['SonyLIV', 'Streaming'], ['ZEE5', 'Streaming'], ['Apple TV', 'Streaming'], ['Twitch', 'Watching'], ['Crunchyroll', 'Streaming'], ['Vimeo', 'Watching'],
+  ['Steam', 'Downloading from'], ['Epic Games', 'Downloading from'], ['Xbox', 'Downloading from'], ['PlayStation', 'Gaming on'], ['Battle.net', 'Downloading from'],
+  ['EA', 'Downloading from'], ['Ubisoft', 'Downloading from'], ['GeForce NOW', 'Cloud gaming on'], ['App Store', 'Downloading from'],
+  ['Riot Games', 'Playing'], ['BGMI', 'Playing'], ['Call of Duty', 'Playing'], ['Roblox', 'Playing'], ['Minecraft', 'Playing'], ['Free Fire', 'Playing'], ['Supercell', 'Playing'],
+  ['Spotify', 'Listening on'], ['Apple Music', 'Listening on'], ['JioSaavn', 'Listening on'], ['SoundCloud', 'Listening on'],
+  ['Zoom', 'On a call in'], ['Google Meet', 'On a call in'], ['Teams', 'On a call in'], ['Discord', 'On'], ['Instagram', 'Scrolling'], ['TikTok', 'Scrolling'],
+  ['iCloud', 'Syncing with'], ['OneDrive', 'Syncing with'], ['Google Drive', 'Syncing with'], ['Dropbox', 'Syncing with']];
+const likelyApp = d => { if (!(d.down >= 1e6)) return null; const apps = (d.using && d.using.apps) || [];
+  return HEAVY.find(([n]) => apps.some(a => a[0] === n && (a[1] > 0 || (!a[3] && NOW - a[2] < 300)))) || null; };
+const IDLE_BPS = 8e4;   // 10 KB/s
+function drawWho() {
+  const devs = D.devices;
+  put('tRn', `${plural(D.radios.length, 'radio')}`);
+  put('tRad', D.radios.map(x => { const b = x.band === 5 ? '5' : '2.4', n = devs.filter(d => d.band === b).length, opts = b === '5' ? [20, 40, 80, 160] : [20, 40];
+    return `<button data-go="radios" aria-label="${b} GHz, ${esc(x.ssid)}, channel ${x.channel}, ${x.width} MHz wide, ${plural(n, 'device')}"><span class="sq">${svgI('radio', 18)}</span>
+      <span class="l1"><b>${b} GHz</b><span>${plural(n, 'device')}</span></span>
+      <span class="l2"><span><span class="sen">${esc(x.ssid)}</span> · channel ${x.channel}</span></span>
+      <span class="l2" style="justify-content:flex-start"><span class="wsel" role="img" aria-label="Channel width ${x.width} MHz" data-tip="Channel width in use: ${x.width} MHz">${opts.map(v => `<span class="${v === x.width ? 'on' : ''}">${v}</span>`).join('')}<span style="padding-left:2px">MHz</span></span></span></button>`; }).join(''));
+  const nd = tilesN($('tDev')), top = [...devs].sort((a, b) => b.down - a.down || (b.down + b.up) - (a.down + a.up)).slice(0, nd * 2);
+  $('tDev').style.setProperty('--n', nd);
+  put('tDn', devs.length ? 'download speed now' : '');
+  put('tDev', top.map(d => { const idle = d.down < IDLE_BPS, lk = likelyApp(d);
+    return `<button class="tile${idle ? ' idle' : ''}" data-dev="${d.mac}" data-tip="<b>${esc(d.label)}</b>${d.me ? ' (this device)' : ''}<br>↓ ${mbps(d.down)} ↑ ${mbps(d.up)} Mbps${lk ? `<br>${lk[1]} ${esc(lk[0])}, probably` : ''}<br>${d.band} GHz, ${d.sig} dBm"><span class="sq dv">${devIcon(d, 22)}${d.me ? '<i class="you" style="font-style:normal">You</i>' : ''}${lk ? appTile(lk[0], 12, 'badge') : ''}</span><span class="v">${idle ? 'idle' : mbps(d.down) + ' Mbps'}</span><span class="nm">${esc(d.label)}</span></button>`; }).join('') || '<span class="note" style="grid-column:1 / -1">No devices online.</span>');
+  // apps: how many devices have a live connection to each (d.using.apps with open connections); the decayed lookup count only breaks ties
+  const q = D.dns, look = Object.fromEntries(q.apps), agg = {};
+  devs.forEach(d => ((d.using && d.using.apps) || []).forEach(([n, c]) => { if (c > 0) (agg[n] = agg[n] || []).push(d.label); }));
+  const na = tilesN($('tApp')), apps = Object.entries(agg).sort((a, b) => b[1].length - a[1].length || (look[b[0]] || 0) - (look[a[0]] || 0) || a[0].localeCompare(b[0])).slice(0, na * 2);
+  $('tApp').style.setProperty('--n', na);
+  put('tAn', apps.length ? 'devices connected to each' : '');
+  put('tApp', apps.map(([n, ds]) => `<button class="tile" data-app="${esc(n)}" data-tip="<b>${esc(n)}:</b> ${ds.map(esc).join(', ')}">${appTile(n, 24, 'sq')}<span class="v">${plural(ds.length, 'device')}</span><span class="nm">${esc(n)}</span></button>`).join('')
+    || `<span class="note" style="grid-column:1 / -1">${q.logging ? 'No device has a named app open right now.' : 'App names come from DNS logging, which is switched off.'}</span>`);
+}
+
+/* ---------- 4. Wi-Fi ---------- */
+function drawWifi() {
+  const devs = D.devices, q = D.dns, n = devs.length, pct = (a, b) => b ? a / b * 100 : 100;
+  const good = devs.filter(d => d.sig > -70).length, fast = devs.filter(d => (d.link_tx || 0) >= 100).length, ipok = devs.filter(d => d.ip).length, weak = n - good;
+  const dnsok = q.fwd + q.cached ? pct(q.fwd + q.cached - q.fail, q.fwd + q.cached) : 100;
+  const all = Math.round((pct(good, n) + pct(fast, n) + pct(ipok, n) + dnsok) / 4), g = v => v >= 90 ? 'ok' : v >= 50 ? 'slow' : 'drop';   // amber for partial, red only when under half
+  put('wBig', `${all}%<span class="sr"> Wi-Fi health</span>`);
+  put('wSub', weak ? `${gl('slow')}${weak} ${weak > 1 ? 'devices are' : 'device is'} far from the router (−70 dBm or weaker).` : `${gl('ok')}Every device has a good signal.`);
+  $('wBig').dataset.tip = 'Wi-Fi health: the average of the four checks below.'; $('wBig').tabIndex = 0;
+  put('wChk', [['Good signal', pct(good, n), `${good} of ${n}`, 'Stronger than −70 dBm'], ['Fast link', pct(fast, n), `${fast} of ${n}`, 'Linked at 100 Mbps or more'], ['Has IP', pct(ipok, n), `${ipok} of ${n}`, 'Got an address from the router'], ['DNS answered', dnsok, (dnsok >= 99.95 ? '100' : dnsok.toFixed(1)) + '%', `${q.fail} of ${(q.fwd + q.cached).toLocaleString()} lookups went unanswered`]]
+    .map(([k, v, t, tip]) => `<div tabindex="0" data-tip="${k}: ${Math.round(v)}%. ${tip}."><div class="k"><span>${k}</span></div><div class="bar"><b style="width:${v}%;background:var(--${g(v)})"></b></div><div class="v">${SI[g(v)]}<span class="sr">${SW[g(v)]}: </span>${t}</div></div>`).join(''));
+  // signal: one marker per device on a dBm axis; markers that would collide stack upwards
+  const tr = $('wSwarm'), TW = tr.clientWidth; if (!TW) return;
+  const dia = innerWidth <= 760 ? 24 : 28, PAD = dia / 2 + 2, GAP = dia + 4, f = s => Math.min(1, Math.max(0, (s + 90) / 60)), px = s => PAD + f(s) * (TW - 2 * PAD), end = [];
+  const pts = devs.filter(d => d.sig).sort((a, b) => a.sig - b.sig || a.mac.localeCompare(b.mac)).map(d => { const x = px(d.sig); let l = 0; while (end[l] != null && x - end[l] < GAP) l++; end[l] = x; return { d, x, l }; });
+  const lanes = Math.max(1, end.length), hgt = lanes * GAP + 40;
+  const ph = `${TW}|` + pts.map(({ d, x, l }) => { const tip = `<b>${esc(d.label)}</b>${d.me ? ' (you)' : ''}<br>${d.sig} dBm, ${d.band} GHz${d.sig <= -70 ? '<br>Far from the router' : ''}`;
+    return `<button class="pt${d.band === '2.4' ? ' b24' : ''}${d.sig <= -70 ? ' weak' : ''}${d.me ? ' me' : ''}" style="left:${x.toFixed(1)}px;bottom:${8 + l * GAP}px" data-dev="${d.mac}" data-tip="${esc(tip).replace(/&lt;(\/?b|br)&gt;/g, '<$1>')}" aria-label="${esc(d.label)}, ${d.sig} dBm, ${d.band} GHz${d.sig <= -70 ? ', far from the router' : ''}">${devIcon(d, 14)}</button>`; }).join('');
+  if (tr.__h !== ph) { tr.__h = ph; tr.querySelectorAll('.pt').forEach(x => x.remove()); tr.insertAdjacentHTML('beforeend', ph.slice(ph.indexOf('|') + 1));
+    tr.style.minHeight = hgt + 'px'; tr.querySelector('.far').style.width = px(-70) + 'px';
+    $('wTicks').innerHTML = [-90, -80, -70, -60, -50, -40, -30].map(s => `<span class="${s === -70 ? 'cur' : ''}" style="left:${px(s)}px">${s === -90 ? 'Weaker' : s === -30 ? 'Stronger' : String(s).replace('-', '−')}</span>`).join(''); }
+}
+function drawRadios() {
+  // one row per band on a shared scale; one dot per device, so one device still reads as a position on the scale
+  const TH = [0, 5, 10, 15, 20, 25, 35], LB = ['0%', '5%', '10%', '15%', '20%', '25%', '35%+'], devs = D.devices;
+  put('wRet', '<span></span>' + LB.map(l => `<span class="h">${l}</span>`).join('') + D.radios.map(x => { const b = x.band === 5 ? '5' : '2.4', ds = devs.filter(d => d.band === b);
+    return `<span class="bn">${b} GHz</span>` + TH.map((t, i) => { const a = ds.filter(d => (d.retry || 0) >= t && (i === 6 || (d.retry || 0) < TH[i + 1])), cls = i >= 5 ? ' d' : i >= 2 ? ' s' : '', show = a.slice(0, a.length > 8 ? 7 : 8);
+      return `<span class="c${a.length ? ' on' : ''}${cls}" role="img" aria-label="${b} GHz, ${LB[i]} retries: ${plural(a.length, 'device')}">${show.map(d => `<i tabindex="0" data-tip="<b>${esc(d.label)}</b><br>${(d.retry || 0).toFixed(1)}% of packets resent, ${b} GHz"></i>`).join('')}${a.length > show.length ? `<span style="font-size:8px">+${a.length - show.length}</span>` : ''}</span>`; }).join(''); }).join(''));
+  const bad = devs.filter(d => (d.retry || 0) >= 10).sort((a, b) => b.retry - a.retry), low = devs.filter(d => (d.retry || 0) < 5).length;
+  put('wRetN', !devs.length ? 'Nothing is connected.' : bad.length ? `${esc(bad[0].label)} resends ${Math.round(bad[0].retry)}% of its packets on ${bad[0].band} GHz${bad.length > 1 ? `, and ${plural(bad.length - 1, 'other')} 10% or more` : ''}. ${low} of ${devs.length} stay under 5%.` : `${low} of ${devs.length} devices resend under 5% of packets.`);
+}
+
+/* ---------- 5. router, ad blocker ---------- */
+function drawRouter() {
+  const r = D.router, f = r.flash || {}, t = r.ramdisk || {}, used = r.mem_total - r.mem_avail;
+  const crashes = crashList(), why = crashWhy(crashes[0]), part = (a, b) => b > 0 ? Math.min(100, Math.max(0, a / b * 100)) : null;
+  put('rWarn', crashes.length ? `<div class="inset xr act">${SI.drop}<div><b><span class="sr">Problem: </span>${crashes.length} ${crashes.length === 1 ? 'crash' : 'crashes'} in the last 24 h</b><small>Last at ${clock(crashes[0][0])}. ${why ? `Cause: ${esc(why)}.` : 'The cause was not recorded.'}</small></div><button class="btn2 ghost" data-go="logs">Logs</button></div>` : '');
+  $('rWarn').hidden = !crashes.length;
+  put('rDuo', `<div class="xstat"><div class="k"><span>CPU</span></div><div class="bn2"><span class="xbig">${Math.round(r.cpu)}%</span><span class="note" tabindex="0" data-tip="Load average. Above the number of cores means work is queueing.">load ${esc(r.load)}</span></div><div class="spk sm q t" id="rCpu" tabindex="0" data-tip="CPU, last ${r.cpu_hist.length} samples"><svg viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><polygon/><polyline/></svg><i></i></div></div>
+    <div class="xstat"><div class="k"><span>Memory</span></div><div class="bn2"><span class="xbig">${Math.round(used / r.mem_total * 100)}%</span><span class="note">${kb(used).replace(' MB', '')} of ${kb(r.mem_total)}</span></div><div class="spk sm q t" id="rMem" tabindex="0" data-tip="Memory, last ${r.mem_hist.length} samples"><svg viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><polygon/><polyline/></svg><i></i></div></div>`);
+  sparkInto($('rCpu'), r.cpu_hist); sparkInto($('rMem'), r.mem_hist, 50);
+  put('rBars', [['Connections', `${r.conntrack.toLocaleString()} of ${r.conntrack_max.toLocaleString()}`, part(r.conntrack, r.conntrack_max)], ['Flash storage', `${kb(f.free)} free of ${kb(f.total)}`, part(f.used, f.total)], ['RAM disk', `${kb(t.used)} of ${kb(t.total)}`, part(t.used, t.total)]]
+    .map(([k, v, p]) => `<div><span>${k}</span><span class="v">${v}</span><span class="bar" role="img" aria-label="${k} ${Math.round(p)}% used"><b style="width:${Math.max(1, p)}%" class="${p >= 90 ? 'r' : p >= 75 ? 'y' : ''}"></b></span></div>`).join(''));
+}
+function drawAd() {
+  const a = D.adblock, q = D.dns; $('adOn').checked = a.on;
+  const cache = q.cached + q.fwd ? Math.round(q.cached / (q.cached + q.fwd) * 100) + '%' : '—';
+  if (a.on) { const pct = q.today ? a.today / q.today * 100 : 0;
+    put('adBig', a.today.toLocaleString()); put('adSub', `ads and trackers blocked today${a.today && q.today ? `, ${pct < 10 ? pct.toFixed(1) : Math.round(pct)}% of all lookups` : ''}`);
+    put('adList', a.top.slice(0, 3).map(([d, c]) => `<div><span class="dm" data-tip="${esc(d)}">${esc(d)}</span><span class="v">${c.toLocaleString()}</span><button class="btn2 ghost" data-allow="${esc(d)}" aria-label="Allow ${esc(d)}">Allow</button></div>`).join('') || '<div><span class="note">Nothing blocked yet today.</span></div>');
+  } else { put('adBig', 'Off'); put('adSub', 'Blocks ads, trackers and malware sites for every device on your network.'); put('adList', ''); }
+  put('adDuo', `<div class="xstat"><div class="k">Lookups today</div><div class="xbig">${q.today.toLocaleString()}</div></div><div class="xstat"><div class="k">Answered from cache</div><div class="xbig">${cache}</div></div>`);
+}
+
+/* ---------- tooltip + menu (same behaviour as insights.js) ---------- */
+const showTip = e => { const t = e.target.closest && e.target.closest('.view.nv [data-tip]'); if (!t || !t.dataset.tip) return; tipEl.innerHTML = t.dataset.tip; tipEl.classList.add('on');
+  const r = t.getBoundingClientRect(), w = tipEl.offsetWidth, vw = root.clientWidth; tipEl.style.left = Math.max(8, Math.min(vw - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; tipEl.style.top = Math.max(8, r.top - tipEl.offsetHeight - 8) + 'px'; };
+const hideTip = () => { if (S.hi == null) tipEl.classList.remove('on'); };
+document.addEventListener('pointerover', showTip); document.addEventListener('focusin', showTip);
+document.addEventListener('pointerout', e => { if (e.target.closest && e.target.closest('.view.nv [data-tip]')) hideTip(); });
+document.addEventListener('focusout', hideTip);
+const menu = $('xmenu'); let menuFor = null;
+const CK = '<svg class="ck" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+function closeMenu(back) { if (!menu.classList.contains('on')) return; menu.classList.remove('on'); if (menuFor) { menuFor.setAttribute('aria-expanded', 'false'); if (back) menuFor.focus(); } menuFor = null; }
+const MENUS = { range: () => Object.keys(RANGE).map(k => ({ t: RANGE[k][2], on: S.range === k, go: () => { S.range = k; S.hi = null; drawChartHead(); drawChart(); } })) };
+$('main').addEventListener('scroll', () => { hideTip(); closeMenu(); }, { passive: true });
+document.addEventListener('keydown', e => { if (!menu.classList.contains('on')) return; const bs = [...menu.querySelectorAll('button')], i = bs.indexOf(document.activeElement);
+  if (e.key === 'Escape') closeMenu(true); else if (e.key === 'ArrowDown') { e.preventDefault(); bs[(i + 1) % bs.length].focus(); } else if (e.key === 'ArrowUp') { e.preventDefault(); bs[(i - 1 + bs.length) % bs.length].focus(); } else if (e.key === 'Tab') closeMenu(); });
+document.addEventListener('click', e => {
+  const t = e.target; if (!t.closest) return;
+  const it = t.closest('#xmenu button'); if (it) { const f = menu._items[+it.dataset.i]; closeMenu(true); return f && f.go(); }
+  const b = t.closest('.view.nv [data-menu]');
+  if (b) { if (menuFor === b) return closeMenu(); closeMenu(); menuFor = b; b.setAttribute('aria-expanded', 'true');
+    const items = menu._items = MENUS[b.dataset.menu]();
+    menu.innerHTML = items.map((x, i) => `<button role="menuitemradio" aria-checked="${!!x.on}" class="${x.on ? 'on' : ''}" data-i="${i}"><span>${esc(x.t)}</span>${CK}</button>`).join('');
+    menu.classList.add('on'); const r = b.getBoundingClientRect(), w = menu.offsetWidth; menu.style.position = 'fixed';
+    menu.style.left = Math.max(8, Math.min(root.clientWidth - w - 8, r.right - w)) + 'px'; menu.style.top = (r.bottom + 6) + 'px'; (menu.querySelector('.on') || menu.firstChild).focus(); return; }
+  closeMenu();
+  const tab = t.closest('#cTab .chip'); if (tab) { S.series = tab.dataset.s; S.hi = null; drawChartHead(); return drawChart(); }
+  const lg = t.closest('.lgt'); if (lg) { S.show[lg.dataset.k] = !S.show[lg.dataset.k]; drawChartHead(); return drawChart(); }
+  const al = t.closest('[data-allow]'); if (al) { D.adblock.top = D.adblock.top.filter(x => x[0] !== al.dataset.allow); drawAd(); return toast(`${al.dataset.allow} is allowed`); }
+  const d = t.closest('[data-dev]'); if (d) return toast(`Opens ${D.devices.find(x => x.mac === d.dataset.dev).label} in Devices`);
+  const a = t.closest('[data-app]'); if (a) return toast(`Shows the devices using ${a.dataset.app}`);
+  const go = t.closest('[data-go]'); if (go) return toast(go.dataset.go === 'radios' ? 'Opens Radios' : 'Opens Logs');
+});
+$('adOn').addEventListener('change', e => { D.adblock.on = e.target.checked; drawAd(); toast(e.target.checked ? 'Ad blocker turned on' : 'Ad blocker turned off'); });
+$('theme').addEventListener('click', () => { root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark'; drawChart(); });
+$('redact').addEventListener('click', e => { const on = root.classList.toggle('redact'); e.currentTarget.setAttribute('aria-pressed', on); });
+
+/* ---------- paint; the 2 s refresh only touches what changed ---------- */
+function paint() { drawHero(); drawChartHead(); drawChart(); drawWho(); drawWifi(); drawRadios(); drawRouter(); drawAd(); }
+paint();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { drawChart(); drawWifi(); });
+new ResizeObserver(() => { drawChart(); drawWifi(); drawWho(); }).observe($('cPlot'));
+if (!root.classList.contains('shot')) { const r = seeded(99);
+  setInterval(() => { if (document.hidden) return; const w = D.wan, v = Math.max(18, Math.min(46, w.down / 1e6 + (r() - .5) * 6));
+    w.down = v * 1e6; w.up = Math.max(.8, 2.1 + (r() - .5)) * 1e6; w.spark = w.spark.slice(1).concat(+v.toFixed(1)); w.today_rx += v * 1e6 / 8 * 2;
+    const d0 = D.devices[0]; d0.down = (v - 13.8) * 1e6; D.router.cpu = Math.max(6, Math.min(24, D.router.cpu + (r() - .5) * 4)); D.router.cpu_hist = D.router.cpu_hist.slice(1).concat(D.router.cpu);
+    drawHero(); drawWho(); drawRouter(); }, 2000); }
+</script>
+</body>
+</html>

@@ -1,0 +1,99 @@
+name: Router report
+description: Tell us how jiospidown runs on your router, so it can be listed as supported (or fixed).
+title: "Router report: <model>, <firmware>"
+labels: ["router report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing jiospidown on your router. A report lets a maintainer replay your router's
+        output in the test suite and add it to [docs/hardware.md](https://github.com/marufagul/jiospidown/blob/main/docs/hardware.md).
+
+        **Create the report on the router:**
+
+        ```
+        jiospidown doctor --report > /tmp/report.json
+        ```
+
+        (Standalone install: `./jiospidown doctor --report` in the folder you unpacked.) Copy the file to your
+        computer (`scp root@192.168.1.1:/tmp/report.json .`) and attach it below.
+
+        The report is **redacted by default**: MAC addresses keep only their vendor prefix, public IP
+        addresses, Wi-Fi names, device and router names and domains are replaced by tokens, and keys,
+        passwords and tokens are removed. jiospidown's own data (access key, device names, DNS logs) is
+        never included. Please open the file and read it before attaching it. Do **not** attach output
+        made with `--no-redact`.
+  - type: input
+    id: model
+    attributes:
+      label: Router model
+      description: As printed on the label, plus the hardware revision if there is one.
+      placeholder: JioRouter AX6000 JIDU6101
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware
+      description: "OpenWrt release (from `cat /etc/openwrt_release`), or the vendor firmware name and version."
+      placeholder: OpenWrt 25.12.6
+    validations:
+      required: true
+  - type: input
+    id: jiospidown
+    attributes:
+      label: jiospidown version
+      description: "`jiospidown version`"
+      placeholder: 0.9.4-r1
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install it?
+      options:
+        - apk package (OpenWrt 25.12)
+        - ipk package (OpenWrt 24.10)
+        - standalone install (no package manager)
+        - other (say below)
+    validations:
+      required: true
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What works?
+      description: Tick what you checked and saw working.
+      options:
+        - label: The dashboard loads and updates
+        - label: Wi-Fi devices with signal and speed
+        - label: Wired devices
+        - label: Apps and sites (DNS)
+        - label: Live connections and traffic per device
+        - label: Blocking a device
+        - label: History survives a restart of jiospidown
+        - label: Crash information after a router crash
+  - type: textarea
+    id: broken
+    attributes:
+      label: What does not work, or looks wrong?
+      description: What you expected and what you saw. Screenshots help (the dashboard's eye button hides names and addresses first).
+  - type: textarea
+    id: offload
+    attributes:
+      label: Offload and extras (optional)
+      description: "Software or hardware flow offload on? Wireless offload (WED)? AdGuard Home, nlbwmon, a USB stick?"
+  - type: textarea
+    id: report
+    attributes:
+      label: Router report
+      description: Attach report.json here (drag the file into this box).
+      placeholder: Drop report.json here.
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: I read the report before attaching it, and it is the redacted one.
+          required: true

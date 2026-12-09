@@ -1,0 +1,63 @@
+#!/bin/sh
+# fake tailscale CLI: status --json, up, serve, down, logout, version (see README.md)
+F="$FAKE_ROOT/var/fake"; mkdir -p "$F"
+st() { cat "$F/ts.state" 2>/dev/null || echo NoState; }
+log() { if [ -n "$FAKE_ROOT" ]; then echo "$(date) daemon.notice tailscale[$$]: $*" >> "$F/syslog"; else logger -t tailscale "$*"; fi; }
+running() { pidof tailscaled >/dev/null 2>&1; }
+cmd=$1; shift
+case "$cmd" in
+version) echo "1.80.3"; echo "  tailscale commit: fake" ;;
+status)
+  running || { echo "failed to connect to local tailscaled; it doesn't appear to be running" >&2; exit 1; }
+  s=$(st); auth=""; self='"DNSName": "", "HostName": "home-router", "TailscaleIPs": []'
+  [ "$s" = NeedsLogin ] && [ -f "$F/ts.authurl" ] && auth=$(cat "$F/ts.authurl")
+  if [ "$s" = Running ] || [ "$s" = NeedsMachineAuth ] || [ "$s" = Stopped ]; then
+    allowed='"100.101.102.103/32"'
+    [ -f "$F/ts.approved" ] && for r in $(cat "$F/ts.routes" 2>/dev/null | tr , ' '); do allowed="$allowed, \"$r\""; done
+    self="\"ID\": \"nFAKE\", \"HostName\": \"home-router\", \"DNSName\": \"home-router.tail1234.ts.net.\", \"TailscaleIPs\": [\"100.101.102.103\", \"fd7a:115c:a1e0::1\"], \"AllowedIPs\": [$allowed], \"Online\": true"
+  fi
+  printf '{ "Version": "1.80.3-tfake", "BackendState": "%s", "AuthURL": "%s", "Self": { %s }, "CurrentTailnet": { "Name": "someone@example.com" } }\n' "$s" "$auth" "$self"
+  ;;
+up)
+  running || { echo "failed to connect to local tailscaled" >&2; exit 1; }
+  echo "$*" > "$F/ts.up-args"
+  routes=""; key=""
+  for a in "$@"; do case "$a" in --advertise-routes=*) routes=${a#*=} ;; --auth-key=file:*) key=$(cat "${a#--auth-key=file:}") ;; --auth-key=*) echo "auth key on the command line" >&2; exit 3 ;; esac; done
+  echo "$routes" > "$F/ts.routes"
+  if [ -n "$key" ]; then
+    case "$key" in tskey-good*) echo Running > "$F/ts.state"; rm -f "$F/ts.authurl"; log "authenticated with an auth key"; exit 0 ;;
+      *) echo "backend error: invalid key: unable to validate API key" >&2; exit 1 ;; esac
+  fi
+  [ "$(st)" = Running ] && exit 0
+  [ "$(st)" = Stopped ] && { echo Running > "$F/ts.state"; exit 0; }   # signed in before: `down` then `up`
+  echo NeedsLogin > "$F/ts.state"
+  echo "https://login.tailscale.com/a/fake0123456789" > "$F/ts.authurl"
+  printf '\nTo authenticate, visit:\n\n\thttps://login.tailscale.com/a/fake0123456789\n\n' >&2
+  log "To authenticate, visit: https://login.tailscale.com/a/fake0123456789"
+  i=0
+  while [ $i -lt 600 ]; do
+    case "$(st)" in Running) rm -f "$F/ts.authurl"; echo "Success." >&2; exit 0 ;; NeedsMachineAuth) ;; esac
+    sleep 1; i=$((i + 1))
+  done
+  exit 1
+  ;;
+serve)
+  case "$1" in
+  status) [ -f "$F/ts.serve-config" ] && cat "$F/ts.serve-config" || echo '{}'; exit 0 ;;
+  reset) rm -f "$F/ts.serve-config"; exit 0 ;;
+  esac
+  target=""; for a in "$@"; do case "$a" in http://*) target=$a ;; esac; done
+  mode=$(cat "$F/ts.serve" 2>/dev/null || echo ok)
+  if [ "$mode" = fail ]; then echo "error: serve: this node is not allowed to use serve" >&2; exit 1; fi
+  if [ "$mode" = enable ]; then
+    printf 'Serve is not enabled on your tailnet.\nTo enable, visit:\n\n         https://login.tailscale.com/f/serve?node=nFAKE\n\n'
+    while [ "$(cat "$F/ts.serve" 2>/dev/null)" = enable ]; do sleep 1; done
+    [ "$(cat "$F/ts.serve" 2>/dev/null)" = ok ] || exit 1
+  fi
+  printf '{ "Web": { "home-router.tail1234.ts.net:443": { "Handlers": { "/": { "Proxy": "%s" } } } } }\n' "$target" > "$F/ts.serve-config"
+  echo "Available within your tailnet:"; echo; echo "https://home-router.tail1234.ts.net/"; echo "|-- proxy $target"
+  ;;
+down) echo Stopped > "$F/ts.state" ;;
+logout) echo NeedsLogin > "$F/ts.state"; rm -f "$F/ts.authurl" "$F/ts.serve-config" ;;
+*) echo "fake tailscale: unknown command $cmd" >&2; exit 2 ;;
+esac

@@ -1,0 +1,52 @@
+{
+	"radio0": {
+		"up": true,
+		"pending": false,
+		"autostart": true,
+		"disabled": false,
+		"retry_setup_failed": false,
+		"config": {
+			"channel": "6",
+			"band": "2g",
+			"htmode": "HE20"
+		},
+		"interfaces": [
+			{
+				"section": "default_radio0",
+				"ifname": "phy0-ap0",
+				"config": {
+					"mode": "ap",
+					"ssid": "ExampleNet",
+					"network": [
+						"lan"
+					]
+				}
+			}
+		]
+	},
+	"radio1": {
+		"up": true,
+		"pending": false,
+		"autostart": true,
+		"disabled": false,
+		"retry_setup_failed": false,
+		"config": {
+			"channel": "36",
+			"band": "5g",
+			"htmode": "HE80"
+		},
+		"interfaces": [
+			{
+				"section": "default_radio1",
+				"ifname": "phy1-ap0",
+				"config": {
+					"mode": "ap",
+					"ssid": "ExampleNet",
+					"network": [
+						"lan"
+					]
+				}
+			}
+		]
+	}
+}

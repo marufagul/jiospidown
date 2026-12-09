@@ -1,0 +1,722 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>jiospidown mockups</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/*DASHCSS*/
+body{overflow:auto}
+.app{height:auto; min-height:100vh; min-height:100dvh}
+main{overflow:visible; background:var(--page)}
+
+/* ---------- tokens ----------
+   Soft surfaces: the page is a pale sheet, tiles float on it with a hairline ring and a
+   barely-there lift. Status keeps its own four colours (+ an icon, never colour alone).
+   Categories: validated order, CVD-checked in both modes.
+   Space: 4px base (4 8 12 16 20 24 32 40). Radius: card 20 > inset 12 > control 10 > pill.
+   Type: hero 56 / headline 28 / stat 22 / title 14 / body 13 / caption 12 / micro 11. */
+:root{
+  --page:#F4F5F7; --tile:#FFFFFF; --inset:#F4F5F7; --hair:rgba(17,24,39,.06); --hair-2:rgba(17,24,39,.14);
+  --lift:0 0 0 1px var(--hair), 0 1px 2px rgba(17,24,39,.04), 0 8px 24px -12px rgba(17,24,39,.10);
+  --lift-h:0 0 0 1px var(--hair-2), 0 1px 2px rgba(17,24,39,.05), 0 8px 24px -12px rgba(17,24,39,.14);
+  --pop:0 0 0 1px var(--hair), 0 12px 32px -8px rgba(17,24,39,.22);
+  --track:#EEF0F3; --dot-idle:#E9EBEF;
+  --ok:#2FB65F; --slow:#E8A317; --drop:#E5484D; --off:#B3B9C2;
+  --pin:#3B8BF0; --pin-soft:#BFD8FA; --pin-halo:rgba(59,139,240,.18); --home:#2FB65F; --home-halo:rgba(47,182,95,.20);
+  --sea:#EDEFF2; --sea-2:#F7F8FA; --land:#B8BEC8;
+  --cat-1:#257de0; --cat-2:#f47230; --cat-3:#00b894; --cat-4:#f2a600; --cat-5:#ee7fac; --cat-o:#B9BEC7;
+  --seq-1:#D3E5FD; --seq-2:#9CC5FA; --seq-3:#4F96F2; --seq-4:#1767D6;
+  --tip-bg:#1D1F23; --tip-t:#fff;
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:20px; --s6:24px; --s8:32px; --s10:40px;
+  --r-card:20px; --r-in:12px; --r-ctl:10px; --r-pill:999px;
+  --fs-hero:56px; --fs-head:28px; --fs-stat:22px; --fs-title:14px; --fs-body:13px; --fs-cap:12px; --fs-micro:11px;
+  --ctl:36px; --gut:24px;
+}
+:root[data-theme="dark"]{
+  --page:#0E0F11; --tile:#18191C; --inset:#212327; --hair:rgba(255,255,255,.08); --hair-2:rgba(255,255,255,.18);
+  --lift:0 0 0 1px var(--hair), inset 0 1px 0 rgba(255,255,255,.03);
+  --lift-h:0 0 0 1px var(--hair-2), inset 0 1px 0 rgba(255,255,255,.03);
+  --pop:0 0 0 1px var(--hair-2), 0 16px 40px -8px rgba(0,0,0,.7);
+  --track:#26282D; --dot-idle:#26282D;
+  --ok:#3FD072; --slow:#F2B33D; --drop:#FF6B6B; --off:#5A6069;
+  --pin:#4C9BFF; --pin-soft:#22416E; --pin-halo:rgba(76,155,255,.22); --home:#3FD072; --home-halo:rgba(63,208,114,.22);
+  --sea:#16181C; --sea-2:#1B1D22; --land:#4A505A;
+  --cat-1:#338ced; --cat-2:#e76624; --cat-3:#00a888; --cat-4:#d28e05; --cat-5:#e24d8b; --cat-o:#5D636C;
+  --seq-1:#1D2C44; --seq-2:#22477F; --seq-3:#2F72D6; --seq-4:#63A6FF;
+  --tip-bg:#E8E9EB; --tip-t:#121315;
+}
+
+/* ---------- shell ---------- */
+.view{display:none; padding:0} .view.on{display:block}
+.col{max-width:1024px; margin:0 auto; padding:var(--s6) var(--gut) 80px; display:grid; grid-template-columns:minmax(0,1fr); gap:var(--s4); font-size:var(--fs-body); line-height:20px}
+.fbar{display:flex; gap:var(--s2); align-items:center; flex-wrap:wrap}
+.fbar .sp{flex:1} .chips + .sp{display:none}
+.xpill{height:var(--ctl); padding:0 14px 0 12px; border-radius:var(--r-pill); border:0; background:var(--tile); box-shadow:var(--lift); color:var(--t1); display:inline-flex; align-items:center; gap:var(--s2); font:inherit; font-weight:500; cursor:pointer; white-space:nowrap; transition:box-shadow .15s, transform .1s}
+.xpill svg{width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; flex:none; color:var(--t2)}
+.xpill .chev{width:12px; height:12px; color:var(--t3); margin-left:-2px}
+.xpill:hover,.xpill[aria-expanded="true"]{box-shadow:var(--lift-h)}
+.xpill:active,.chip:active,.btn2:active{transform:scale(.98)}
+.xpill.sm{height:28px; padding:0 10px 0 8px; font-size:var(--fs-cap); gap:6px}
+.icbtn{position:relative; width:var(--ctl); height:var(--ctl); border-radius:50%; border:0; background:var(--tile); box-shadow:var(--lift); color:var(--t2); display:grid; place-items:center; cursor:pointer; flex:none; transition:box-shadow .15s, color .15s, background .15s}
+.icbtn svg{width:16px; height:16px; fill:currentColor}
+.icbtn:hover,.icbtn[aria-expanded="true"]{color:var(--t1); box-shadow:var(--lift-h)}
+.icbtn.sm{width:28px; height:28px; box-shadow:none; background:none; color:var(--t3)}
+.icbtn.sm:hover,.icbtn.sm[aria-expanded="true"]{background:var(--inset); color:var(--t1); box-shadow:none}
+.icbtn.sm::after{content:""; position:absolute; inset:-6px}
+.xpill:focus-visible,.icbtn:focus-visible,.chip:focus-visible,.btn2:focus-visible,.menu button:focus-visible,[data-tip]:focus-visible{outline:2px solid var(--pin); outline-offset:2px}
+.menu{position:absolute; z-index:50; min-width:200px; background:var(--tile); border-radius:14px; box-shadow:var(--pop); padding:var(--s1); display:none; font-size:var(--fs-body)}
+.menu.on{display:block}
+.menu button{display:flex; align-items:center; gap:var(--s2); width:100%; min-height:36px; padding:0 10px; border:0; border-radius:var(--r-ctl); background:none; color:var(--t1); font:inherit; text-align:left; cursor:pointer}
+.menu button:hover{background:var(--inset)}
+.menu button.on{font-weight:500}
+.menu button .ck{margin-left:auto; color:var(--t1); visibility:hidden}
+.menu button.on .ck{visibility:visible}
+
+/* type levels */
+.hero{display:grid; gap:var(--s2); justify-items:start}
+.num{font-size:var(--fs-hero); line-height:1; font-weight:600; letter-spacing:-.045em; font-variant-numeric:proportional-nums; white-space:nowrap}
+.num small{font-size:20px; font-weight:500; color:var(--t2); letter-spacing:-.01em; margin-left:6px}
+.cap{color:var(--t2); font-size:14px; line-height:20px; text-wrap:pretty}
+.cap b{color:var(--t1); font-weight:500}
+.cap .dt{color:var(--t3); margin:0 6px}
+.cap .si{display:inline-block; vertical-align:-2px; margin-right:5px}
+.cap2{color:var(--t3); font-size:var(--fs-body); line-height:20px; margin-top:-6px}
+.xbig{font-size:var(--fs-head); line-height:32px; font-weight:600; letter-spacing:-.03em; font-variant-numeric:proportional-nums}
+.sub{font-size:var(--fs-body); line-height:20px; color:var(--t2); text-wrap:pretty}
+.xstat{display:grid; gap:2px}
+.note{font-size:var(--fs-cap); line-height:18px; color:var(--t3); text-wrap:pretty}
+.xhero{display:grid; gap:var(--s5); margin:var(--s2) 0 var(--s2)}
+
+/* cards */
+.card2{background:var(--tile); border-radius:var(--r-card); box-shadow:var(--lift); padding:var(--s5); display:flex; flex-direction:column; gap:var(--s4); min-width:0}
+.card2 > .end{margin-top:auto}
+.th{display:flex; align-items:center; gap:var(--s2); min-height:28px}
+.th h2{font-size:var(--fs-title); line-height:20px; font-weight:600; margin:0; letter-spacing:-.006em}
+.th .note{padding-top:1px}
+.th .r{margin-left:auto; display:flex; gap:var(--s2); align-items:center}
+.g2{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:var(--s4)}
+.g2.open{align-items:start}
+.xsplit{display:grid; grid-template-columns:260px minmax(0,1fr); gap:var(--s8); align-items:stretch}
+.xsplit > .lead{display:flex; flex-direction:column; justify-content:space-between; gap:var(--s4); min-width:0}
+.xbody{display:flex; flex-direction:column; gap:var(--s4); flex:1; min-width:0}
+.insets{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--s2)}
+.inset{background:var(--inset); border-radius:var(--r-in); padding:var(--s3); display:grid; gap:var(--s2); align-content:start; min-width:0}
+.inset b{font-weight:500; display:block}
+.inset small{color:var(--t3); font-size:var(--fs-cap); line-height:18px; display:block}
+.inset small.q{color:var(--t2)}
+.inset.xr{grid-template-columns:18px minmax(0,1fr); gap:var(--s3); padding:var(--s3) var(--s4) var(--s3) var(--s3)}
+.inset.xr .si{margin-top:1px}
+.inset.xr small{color:var(--t2); margin-top:2px}
+.legend{display:flex; gap:var(--s1) var(--s4); flex-wrap:wrap}
+.lg{display:inline-flex; align-items:center; gap:6px; color:var(--t2); font-size:var(--fs-cap); line-height:18px; white-space:nowrap}
+.lg i{width:8px; height:8px; border-radius:50%; display:inline-block; flex:none}
+.lg i.dsh{width:14px; height:0; border-radius:0; border-top:1.5px dashed var(--t3); opacity:.7}
+.xtip{position:fixed; z-index:99; pointer-events:none; background:var(--tip-bg); color:var(--tip-t); padding:6px 10px; border-radius:8px; font-size:var(--fs-cap); line-height:17px; white-space:nowrap; opacity:0; transform:translateY(2px); transition:opacity .12s, transform .12s; box-shadow:0 6px 16px -6px rgba(0,0,0,.3)}
+.xtip.on{opacity:1; transform:none}
+.xtip b{font-weight:600}
+.si{width:14px; height:14px; display:block; flex:none}
+.btn2{height:var(--ctl); padding:0 var(--s4); border-radius:var(--r-pill); border:0; background:var(--t1); color:var(--tile); font:inherit; font-weight:500; cursor:pointer; align-self:flex-start; justify-self:start; white-space:nowrap; transition:opacity .15s, transform .1s, background .15s}
+.btn2:hover{opacity:.86}
+.btn2.ghost{background:var(--tile); color:var(--t1); box-shadow:0 0 0 1px var(--hair-2); height:32px; padding:0 14px}
+.btn2.ghost:hover{opacity:1; background:var(--inset)}
+
+/* pill columns: the shared chart mark (thin rounded bars on a faint track).
+   The reference line sits behind the tracks and is labelled in a right gutter. */
+.pcols{position:relative; isolation:isolate; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); align-items:end; padding-right:var(--pg,0px)}
+.pc{position:relative; z-index:1; display:grid; justify-items:center; gap:var(--s2); min-width:0; border-radius:6px}
+.pc:focus-visible{outline:0}
+.pc .trk{position:relative; width:var(--pw,10px); height:var(--ph,110px); border-radius:999px; background:var(--track); overflow:hidden; transition:box-shadow .12s}
+.pc .trk.pair{background:none; overflow:visible; display:flex; gap:3px; width:auto}
+.pc .trk.pair > span{position:relative; width:var(--pw,8px); height:100%; border-radius:999px; background:var(--track); overflow:hidden; display:block}
+.pc .f{position:absolute; left:0; right:0; bottom:0; border-radius:999px; min-height:var(--pw,8px)}
+.pc .trk.gone{background:var(--bgc,var(--tile)); box-shadow:inset 0 0 0 1.5px var(--track)}
+.pc .lb{font-size:var(--fs-micro); color:var(--t3); white-space:nowrap; height:14px; line-height:14px}
+.pc.cur .lb{color:var(--t1); font-weight:600}
+.pc .vl{font-size:11px; font-weight:600; color:var(--t1); position:absolute; left:50%; transform:translate(-50%,-100%); white-space:nowrap; margin-top:-4px}
+.thr{position:absolute; z-index:0; left:0; right:0; border-top:1px dashed var(--line-2); pointer-events:none}
+.thr span{position:absolute; right:0; bottom:3px; font-size:var(--fs-micro); line-height:14px; color:var(--t3); white-space:nowrap}
+.pc:hover .trk:not(.pair),.pc:focus-visible .trk:not(.pair),.pc:hover .trk.pair > span,.pc:focus-visible .trk.pair > span{box-shadow:0 0 0 2px var(--bgc,var(--tile)), 0 0 0 3.5px var(--line-2)}
+.pc:hover .trk.gone,.pc:focus-visible .trk.gone{box-shadow:inset 0 0 0 1.5px var(--line-2)}
+
+/* dot matrices */
+.dots{display:grid; gap:4px}
+.dots i{display:block; width:100%; aspect-ratio:1; border-radius:50%; background:var(--dot-idle)}
+.xhm{display:grid; grid-template-columns:28px minmax(0,1fr); gap:var(--s2) var(--s2); align-items:center}
+.xhm > span{font-size:var(--fs-micro); line-height:14px; color:var(--t3)}
+.xhm .dots{grid-template-columns:repeat(24,minmax(0,1fr)); gap:6px}
+.xhm .dots i{max-width:16px; justify-self:center; transition:box-shadow .1s}
+.xhm .dots i.s1{background:var(--seq-1)} .xhm .dots i.s2{background:var(--seq-2)} .xhm .dots i.s3{background:var(--seq-3)} .xhm .dots i.s4{background:var(--seq-4)}
+.xhm .dots i:hover{box-shadow:0 0 0 2px var(--tile), 0 0 0 3.5px var(--t1)}
+.hmx{display:grid; grid-template-columns:repeat(24,minmax(0,1fr)); gap:6px; justify-items:center; font-size:var(--fs-micro); line-height:14px; color:var(--t3); white-space:nowrap; margin-top:2px}
+.hmx span{min-width:0; display:grid; justify-items:center}
+.scale{display:flex; gap:var(--s2); align-items:center}
+.scale .dots{grid-template-columns:repeat(5,10px); gap:4px}
+.waf{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--s8)}
+.waf .xbig{font-size:var(--fs-stat); line-height:28px; letter-spacing:-.025em}
+.waf .k{font-size:var(--fs-body); line-height:20px; color:var(--t2); margin-bottom:var(--s3)}
+.waf .dots{grid-auto-flow:column; grid-template-rows:repeat(var(--wr,5),var(--wd,10px)); grid-auto-columns:var(--wd,10px); justify-content:space-between; gap:4px 0; max-width:calc(100 / var(--wr,5) * (var(--wd,10px) + 5px))}
+.waf .dots i{width:var(--wd,10px); height:var(--wd,10px); aspect-ratio:auto}
+.waf.w50{gap:var(--s5)} .waf.w50 .dots{--wd:8px; max-width:calc(50 / var(--wr,5) * (var(--wd) + 5px))}
+
+/* lists: icon / name / bar / value on one shared grid */
+.xlist{display:grid}
+.xrow{display:grid; grid-template-columns:28px 112px minmax(0,1fr) 60px; column-gap:var(--s3); align-items:center; min-height:40px}
+.xrow .nm{white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.xrow .trk{height:8px; border-radius:999px; background:var(--track); overflow:hidden}
+.xrow .trk > b{display:block; height:100%; border-radius:999px}
+.xrow .v{text-align:right; color:var(--t2); font-size:var(--fs-cap); font-variant-numeric:tabular-nums; white-space:nowrap}
+.seg8{display:flex; gap:2px; height:100%; border-radius:999px; overflow:hidden}
+.seg8 b{display:block; height:100%; min-width:2px}
+.seg8 b:focus-visible{outline:0; filter:brightness(.82)}
+.xlist > .legend{min-height:40px; align-content:center; align-items:center}
+.xrows{display:grid}
+.xrows > div{display:grid; grid-template-columns:minmax(0,1fr) 120px 40px; gap:var(--s3); align-items:center; min-height:40px; padding:0 var(--s2); margin:0 calc(var(--s2) * -1); border-radius:var(--r-ctl)}
+.xrows.tap > div{cursor:pointer; transition:background .12s}
+.xrows.tap > div:hover{background:var(--inset)}
+.xrows .v{text-align:right; color:var(--t2); font-variant-numeric:tabular-nums; font-size:var(--fs-cap)}
+.xrows .bar{height:6px; border-radius:999px; background:var(--track); overflow:hidden}
+.xrows .bar b{display:block; height:100%; min-width:3px; border-radius:999px; background:var(--pin)}
+.xrows .nm{display:flex; align-items:center; gap:var(--s2); min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.xrows .nm small{color:var(--t3); font-size:var(--fs-cap); margin-left:2px}
+.xrows button.nm{border:0; background:none; font:inherit; color:inherit; padding:0; cursor:pointer; text-align:left; height:100%}
+.xrows .icons:empty{display:none}
+.flag{font-size:15px; line-height:1; width:20px; text-align:center; flex:none}
+.icons{display:flex; gap:3px; flex:none}
+
+/* ---------- insights ---------- */
+.days{--pg:44px; --bgc:var(--page)}
+.days .pc .trk{--pw:10px; --ph:128px}
+.days .pc .si{width:12px; height:12px}
+.days .pc{gap:6px}
+.days .pc .lb{margin-top:2px}
+.hrs{--pg:36px}
+.hrs .pc .trk{--pw:8px; --ph:96px}
+.mon .pc .trk.pair > span{--pw:10px}
+.mon .pc .trk{--ph:148px}
+.draft{background:var(--inset); border-radius:var(--r-in); padding:var(--s3) var(--s4) var(--s4); font-size:var(--fs-body); line-height:20px; color:var(--t2); display:none; gap:var(--s3)}
+.draft.on{display:grid}
+.draft p{margin:0; text-wrap:pretty}
+
+/* ---------- globe ---------- */
+.globe{position:relative; height:var(--gh,580px); margin:calc(var(--s2) * -1) calc(var(--gut) * -1) 0}
+.globe canvas{position:absolute; inset:0; width:100%; height:100%; cursor:grab; touch-action:pan-y; -webkit-mask-image:linear-gradient(to bottom,#000 var(--fade,64%),transparent calc(100% - 48px)); mask-image:linear-gradient(to bottom,#000 var(--fade,64%),transparent calc(100% - 48px))}
+.globe canvas.drag{cursor:grabbing}
+.globe .hero{position:absolute; left:var(--gut); top:var(--s4); z-index:2; pointer-events:none}
+.gpins{position:absolute; inset:0; pointer-events:none}
+.gp{position:absolute; left:0; top:0; display:flex; align-items:center; gap:var(--s2); pointer-events:auto; transition:opacity .15s; border-radius:var(--r-pill)}
+.gp .gdot{width:10px; height:10px; border-radius:50%; background:var(--pin); box-shadow:0 0 0 2px var(--tile), 0 0 0 9px var(--pin-halo); flex:none; margin-left:-5px}
+.gp.home .gdot{background:var(--home); box-shadow:0 0 0 2px var(--tile), 0 0 0 10px var(--home-halo)}
+.gp.sm2 .gdot{width:7px; height:7px; margin-left:-3.5px; box-shadow:0 0 0 2px var(--tile), 0 0 0 6px var(--pin-halo)}
+.gp .lab{background:var(--tile); border-radius:var(--r-pill); box-shadow:0 0 0 1px var(--hair), 0 4px 14px -6px rgba(17,24,39,.18); height:28px; padding:0 10px 0 8px; font-size:var(--fs-body); font-weight:500; display:flex; gap:6px; align-items:center; white-space:nowrap}
+.gp .lab em,.behind em{font-style:normal; color:var(--pin); font-variant-numeric:tabular-nums}
+.gp.home .lab em{color:var(--green-t, var(--ok))}
+.gp.left{flex-direction:row-reverse} .gp.left .gdot{margin-left:0; margin-right:-5px}
+.gp.hid{opacity:0; pointer-events:none}
+.behind{display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:var(--s2); pointer-events:auto; max-width:240px}
+.behind > span{font-size:var(--fs-cap); color:var(--t3); flex-basis:100%}
+.behind .flag{font-size:13px; width:auto}
+.ghint{position:absolute; left:var(--gut); bottom:76px; z-index:2; display:flex; align-items:center; gap:6px; pointer-events:none}
+.ghint svg{width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round}
+.card2.over{margin-top:-56px; position:relative; z-index:3}
+
+/* ---------- wifi ---------- */
+.whero{display:flex; align-items:flex-end; justify-content:space-between; gap:var(--s4) var(--s8); flex-wrap:wrap; margin-top:var(--s2)}
+.meas{display:flex; gap:var(--s3); align-items:center; flex:0 1 470px; min-width:0}
+.meas .note{white-space:nowrap}
+.prog{flex:1; min-width:72px; height:6px; border-radius:999px; background:var(--track); overflow:hidden; box-shadow:inset 0 0 0 1px var(--hair)}
+.prog b{display:block; height:100%; width:60%; background:var(--t1); border-radius:999px}
+.gauge{position:relative; padding-top:var(--s2); margin-top:var(--s2)}
+.gauge .bar{position:relative; height:16px; border-radius:999px; overflow:hidden; background:linear-gradient(90deg,var(--drop) 0%,var(--slow) 25%,#E9D45A 38%,var(--ok) 58%,var(--ok) 100%)}
+.gauge .bar i{position:absolute; top:0; bottom:0; width:2px; margin-left:-1px; background:var(--page)}
+.gauge .mk{position:absolute; top:0; width:6px; height:32px; border-radius:3px; background:var(--t1); box-shadow:0 0 0 3px var(--page); transform:translateX(-50%); transition:left .5s cubic-bezier(.2,.8,.2,1)}
+.gauge .ticks{position:relative; height:38px; margin-top:var(--s3)}
+.gauge .ticks i{position:absolute; top:0; transform:translateX(-50%); font-style:normal; font-size:var(--fs-micro); line-height:14px; color:var(--t3); white-space:nowrap}
+.gauge .ticks i.t0{transform:none} .gauge .ticks i.t9{transform:translateX(-100%)}
+.gauge .ticks span{position:absolute; top:18px; text-align:center; font-size:var(--fs-cap); line-height:18px; color:var(--t3); white-space:nowrap; transition:color .2s}
+.gauge .ticks span.on{color:var(--t1); font-weight:600}
+.chips{display:flex; gap:var(--s2); flex-wrap:wrap; flex:1 1 0; min-width:0}
+.chip{flex:none; height:var(--ctl); padding:0 14px; border-radius:var(--r-pill); border:0; background:var(--tile); box-shadow:var(--lift); color:var(--t2); font:inherit; font-weight:500; cursor:pointer; white-space:nowrap; transition:box-shadow .15s, transform .1s}
+.chip:hover{color:var(--t1); box-shadow:var(--lift-h)}
+.chip.on{background:var(--t1); color:var(--tile); box-shadow:none}
+.chip.add{background:none; box-shadow:none; border:1px dashed var(--line-2); color:var(--t2)}
+.chip.add:hover{border-color:var(--t3); box-shadow:none}
+.wgrid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); margin-top:var(--s2)}
+.rooms{--pg:36px}
+.rooms .pc .trk.pair > span{--pw:12px}
+.rooms .pc .trk{--ph:148px}
+.rooms .pc .trk.pair{gap:4px}
+.rooms .pc .lb{font-size:var(--fs-cap); color:var(--t2); white-space:normal; text-align:center; height:32px; line-height:16px; max-width:100%}
+.todo{display:grid; gap:var(--s2); flex:1; grid-auto-rows:minmax(min-content,auto)}
+
+@media (max-width:760px){
+  :root{--fs-hero:44px; --gut:16px}
+  .col{padding-top:var(--s4); padding-bottom:var(--s10)}
+  .g2,.xsplit{grid-template-columns:minmax(0,1fr)}
+  .xsplit{gap:var(--s4)}
+  .card2{padding:var(--s4)}
+  .num small{font-size:17px}
+  .fbar{gap:6px} .xpill{padding:0 12px 0 10px; gap:6px}
+  .chips{flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; padding:var(--s1); margin:calc(var(--s1) * -1)} .chips::-webkit-scrollbar{display:none}
+  .chips{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent); mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent); padding-right:28px}
+  .days{--pg:40px}
+  .days .pc .trk{--pw:6px; --ph:104px}
+  .days .pc .si{width:9px; height:9px}
+  .days .pc{gap:5px}
+  .hrs{--pg:32px}
+  .hrs .pc .trk{--pw:6px}
+  .mon .pc .trk.pair > span{--pw:7px}
+  .mon .pc .trk.pair{gap:2px}
+  .mon .pc .trk{--ph:120px}
+  .xhm .dots,.hmx{gap:3px}
+  .hmx .h3{visibility:hidden}
+  .xrow{grid-template-columns:28px 106px minmax(0,1fr) 56px; column-gap:var(--s2)}
+  .xlist > .legend{min-height:0; padding-bottom:var(--s2)}
+  .waf{gap:var(--s3)}
+  .waf .dots{--wr:10; --wd:6px}
+  .waf.w50 .dots{--wr:5; --wd:6px}
+  .xrows > div{grid-template-columns:minmax(0,1fr) 72px 38px}
+  .xrows .icons{display:none}
+  .ghint{display:none}
+  .behind{max-width:none} .behind > span{flex-basis:auto}
+  .card2.over{margin-top:-40px}
+  .insets{grid-template-columns:minmax(0,1fr)}
+  .insets .inset{grid-template-columns:18px minmax(0,1fr); gap:var(--s3)}
+  .meas{flex:1 1 100%; flex-wrap:wrap}
+  .meas .note{flex-basis:100%; white-space:normal}
+  .rooms{--pg:26px}
+  .rooms .pc .trk.pair > span{--pw:10px}
+  .rooms .pc .lb{font-size:var(--fs-micro); letter-spacing:-.02em}
+  .globe{--fade:74%}
+}
+@media (max-width:760px),(pointer:coarse){
+  :root{--ctl:40px}
+  .menu button{min-height:44px}
+  .xpill.sm{height:32px}
+  .btn2.ghost{height:36px}
+}
+@media (max-width:600px){
+  .rail{position:sticky; bottom:0; z-index:20}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <pre class="logo" role="img" aria-label="jiospidown">    __            __               __
+   / /___  ____  / /______  __  __/ /_
+  / / __ \/ __ \/ //_/ __ \/ / / / __/
+ / / /_/ / /_/ / ,&lt; / /_/ / /_/ / /_
+/_/\____/\____/_/|_|\____/\__,_/\__/</pre>
+    <div class="brand">AOT5222ZY</div>
+    <div class="tright"><span class="tag yel">Mockup, sample data</span></div>
+  </header>
+  <div class="body">
+    <nav class="rail" aria-label="Sections">
+      <button><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 12 16 8M7.5 15a5 5 0 0 1 8.5-5"/></svg></button>
+      <button><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="5" r="2"/><circle cx="18" cy="12" r="2"/><circle cx="18" cy="19" r="2"/><path d="M8.5 12H16M8 10.5 16 6M8 13.5l8 4.5"/></svg></button>
+      <button data-v="wifi" title="Wi-Fi coverage"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/></svg></button>
+      <button><svg viewBox="0 0 24 24"><rect x="3" y="4" width="13" height="10" rx="1.2"/><path d="M1.5 17h16"/><rect x="17.5" y="9" width="5" height="10" rx="1"/></svg></button>
+      <button data-v="ins" title="Insights"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></button>
+      <button data-v="map" title="Where your data goes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/></svg></button>
+      <button><svg viewBox="0 0 24 24"><path d="M3 15c3-8 5 6 8-2s5 6 10-4"/></svg></button>
+      <button><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></svg></button>
+      <div class="sp"></div>
+      <button><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
+    </nav>
+    <main>
+
+<!-- ======================= INSIGHTS ======================= -->
+<section class="view" id="v-ins"><div class="col">
+  <div class="fbar">
+    <button class="xpill" data-menu="range"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>Last 30 days</span><svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+    <button class="xpill" data-menu="dev" id="insDev"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="13" height="10" rx="1.5"/><path d="M1.5 17.5h16"/><rect x="17.5" y="9" width="5" height="10" rx="1"/></svg><span>All devices</span><svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+    <span class="sp"></span>
+    <button class="icbtn" title="More" aria-label="More" data-menu="more"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+  </div>
+
+  <div class="xhero">
+    <div class="hero">
+      <div class="num">99.7%<small>online</small></div>
+      <div class="cap"><b>26 of 30 days clean</b><span class="dt">·</span>Evenings are the weak spot: ping more than doubles from 8 to 11 pm</div>
+    </div>
+    <div class="pcols days" id="days"></div>
+    <div class="legend" id="dayLeg"></div>
+  </div>
+
+  <div class="g2">
+    <div class="card2">
+      <div class="th"><h2>Evenings</h2><div class="r"><button class="icbtn sm" title="More" aria-label="More" data-menu="more"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div></div>
+      <div class="xstat"><div class="xbig">23 ms</div><div class="sub">average ping at 9 pm, against 9 ms the rest of the day</div></div>
+      <div class="legend"><span class="lg"><i style="background:var(--pin)"></i>8 to 11 pm</span><span class="lg"><i style="background:var(--pin-soft)"></i>Other hours</span><span class="lg"><i class="dsh"></i>Usual 9 ms</span></div>
+      <div class="pcols hrs end" id="hrs"></div>
+    </div>
+    <div class="card2">
+      <div class="th"><h2>Outages</h2><div class="r"><button class="icbtn sm" title="More" aria-label="More" data-menu="more"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div></div>
+      <div class="xstat"><div class="xbig">1 h 23 min</div><div class="sub">offline in 30 days, across 5 outages</div></div>
+      <div class="insets" id="outs"></div>
+      <button class="btn2 end" id="cmpBtn" aria-expanded="false" aria-controls="draft">Write complaint to Airtel</button>
+      <div class="draft" id="draft">
+        <p>Hello, my fibre connection (AOT5222ZY) slows down every evening. Over the last 30 days the average ping between 8 and 11 pm was 23 ms with 0.4% packet loss, against 9 ms and 0% the rest of the day. The line also dropped twice (24 Nov, 9:12 pm, 6 min; 1 Dec, 11:47 pm, 3 min). Please check congestion on my area's link.</p>
+        <button class="btn2 ghost">Copy</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card2">
+    <div class="th"><h2 id="hmTitle">When devices are online</h2><span class="note">average week</span></div>
+    <div class="xsplit">
+      <div class="lead">
+        <div class="xstat"><div class="xbig" id="hmBig"></div><div class="sub" id="hmSub"></div></div>
+        <div class="scale note">Idle<span class="dots"><i style="background:var(--dot-idle)"></i><i style="background:var(--seq-1)"></i><i style="background:var(--seq-2)"></i><i style="background:var(--seq-3)"></i><i style="background:var(--seq-4)"></i></span>Busy</div>
+      </div>
+      <div class="xhm" id="hm"></div>
+    </div>
+  </div>
+
+  <div class="g2">
+    <div class="card2">
+      <div class="th"><h2>Screen time</h2><span class="note">estimated, per week</span></div>
+      <div class="xbody" id="stBody"></div>
+    </div>
+    <div class="card2">
+      <div class="th"><h2>Top apps</h2><span class="note">estimated, per week</span></div>
+      <div class="xbody" id="taBody"></div>
+    </div>
+  </div>
+
+  <div class="card2">
+    <div class="th"><h2>Data used</h2><span class="note">per month</span><div class="r legend"><span class="lg"><i style="background:var(--cat-1)"></i>Download</span><span class="lg"><i style="background:var(--cat-2)"></i>Upload</span></div></div>
+    <div class="xsplit">
+      <div class="lead">
+        <div class="xstat"><div class="xbig">1.12 TB</div><div class="sub">in December, up 14% on November</div></div>
+        <div class="note">Kept in Turso, so a full year shows up when jiospidown is opened at its Cloudflare address (dash.example.com). History starts 5 Dec 2026; this is what a year will look like.</div>
+      </div>
+      <div class="pcols mon" id="mon"></div>
+    </div>
+  </div>
+</div></section>
+
+<!-- ======================= MAP ======================= -->
+<section class="view" id="v-map"><div class="col">
+  <div class="fbar">
+    <button class="xpill" data-menu="when"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>Today</span><svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+    <button class="xpill" data-menu="mdev"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="13" height="10" rx="1.5"/><path d="M1.5 17.5h16"/><rect x="17.5" y="9" width="5" height="10" rx="1"/></svg><span>All devices</span><svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+    <span class="sp"></span>
+    <button class="icbtn" title="More" aria-label="More" data-menu="more"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+  </div>
+  <div class="globe" id="globe">
+    <canvas id="gc" aria-label="Globe showing where connections go. Drag to turn it."></canvas>
+    <div class="hero"><div class="num">58%</div><div class="cap">of connection time stays in India</div><div class="cap2">9 countries today</div><div class="behind" id="behind"></div></div>
+    <div class="gpins" id="gpins"></div>
+    <div class="ghint note"><svg viewBox="0 0 24 24"><path d="M4 12h16M7.5 8.5 4 12l3.5 3.5M16.5 8.5 20 12l-3.5 3.5"/></svg>Drag to turn</div>
+  </div>
+  <div class="card2 over">
+    <div class="th"><h2>Who carries it</h2><span class="note">share of connection time</span><div class="r"><button class="icbtn sm" title="More" aria-label="More" data-menu="more"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div></div>
+    <div class="waf" id="waf"></div>
+    <div class="note">Netflix, YouTube and Hotstar stream from cache servers inside Airtel's own network, which is why a quarter of everything never leaves it.</div>
+  </div>
+  <div class="g2">
+    <div class="card2"><div class="th"><h2>Countries</h2><span class="note">tap one to turn the globe</span></div><div class="xrows tap" id="ctry"></div></div>
+    <div class="card2"><div class="th"><h2>Who runs the servers</h2></div><div class="xrows" id="nets"></div></div>
+  </div>
+  <div class="note" style="padding:0 var(--s1)">Measured as how long devices keep connections open, not data volume: the router's hardware forwards most traffic without counting bytes. Locations: DB-IP Lite (CC BY 4.0) and iptoasn.com. Map: Natural Earth.</div>
+</div></section>
+
+<!-- ======================= WIFI ======================= -->
+<section class="view" id="v-wifi"><div class="col">
+  <div class="fbar">
+    <div class="chips" id="roomChips"></div>
+    <span class="sp"></span>
+    <button class="icbtn" title="More" aria-label="More" data-menu="more"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+  </div>
+  <div class="whero">
+    <div class="hero"><div class="num" id="liveNum">−63<small>dBm</small></div><div class="cap" id="liveCap"></div></div>
+    <div class="meas"><button class="btn2" id="measBtn">Measuring…</button><div class="prog" role="progressbar" aria-label="Measurement progress" aria-valuenow="6" aria-valuemax="10"><b></b></div><span class="note">6 of 10 s · stand where you usually sit</span></div>
+  </div>
+  <div class="gauge"><div class="bar" id="gbar"></div><div class="mk" id="mk" style="left:45%"></div>
+    <div class="ticks" id="ticks"></div></div>
+  <div class="note">Open jiospidown at 192.168.1.1:9080 on the phone you're measuring with, so the router knows which device is you.</div>
+  <div class="g2 wgrid">
+    <div class="card2">
+      <div class="th"><h2>Rooms</h2></div>
+      <div class="xstat"><div class="xbig">3 of 5</div><div class="sub">rooms get a good 5 GHz signal</div></div>
+      <div class="legend"><span class="lg"><i style="background:var(--cat-1)"></i>5 GHz, faster</span><span class="lg"><i style="background:var(--cat-2)"></i>2.4 GHz, reaches further</span><span class="lg"><i class="dsh"></i>Good above −67 dBm</span></div>
+      <div class="pcols rooms end" id="rooms"></div>
+    </div>
+    <div class="card2">
+      <div class="th"><h2>What to do</h2></div>
+      <div class="todo" id="todo"></div>
+    </div>
+  </div>
+</div></section>
+
+    </main>
+  </div>
+</div>
+<div class="xtip" id="tip" role="tooltip"></div>
+<div class="menu" id="menu" role="menu"></div>
+<script src="../../router/www/icons.js"></script>
+<script src="../../router/www/world.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const APPS = window.JIOSPIDOWN_APPS || {};
+const appLogo = (n, s) => { const a = APPS[n];
+  if (!a) return `<span class="ltr" style="font-size:${Math.round(s * .6)}px">${esc(n.slice(0, 2))}</span>`;
+  if (a.g) return window.JIOSPIDOWN_GOOGLE_G ? window.JIOSPIDOWN_GOOGLE_G.replace(/SZ/g, s) : '';
+  if (a.img) return `<img src="${a.img}" width="${s}" height="${s}" alt="" class="bimg">`;
+  return `<svg class="brand" viewBox="0 0 24 24" width="${s}" height="${s}" style="fill:${a.fg || '#fff'}"><path d="${a.p}"/></svg>`; };
+const appTile = (n, s, cls = '') => { const a = APPS[n] || {};
+  const bg = a.img ? 'var(--card)' : (a.bg || 'var(--soft)');
+  return `<span class="atile ${cls} ${a.border || a.img ? 'bd' : ''}" style="background:${bg}">${appLogo(n, s)}</span>`; };
+const DI = { ps: '<path d="M8 15c-3 0-5 2-5 4 0 1 1 1.5 2 .8L8 18h8l3 1.8c1 .7 2 .2 2-.8 0-2-2-4-5-4M9 15l1-6h4l1 6"/>', tv: '<rect x="2.5" y="4" width="19" height="13" rx="1.2"/><path d="M8 20.5h8"/>',
+  mac: '<rect x="4" y="4.5" width="16" height="11" rx="1.2"/><path d="M2 19h20"/>', phone: '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/>',
+  pc: '<rect x="3" y="4" width="13" height="10" rx="1.2"/><path d="M1.5 17h16"/><rect x="17.5" y="9" width="5" height="10" rx="1"/>', tab: '<rect x="4" y="2.5" width="16" height="19" rx="2"/><path d="M11 18.5h2"/>',
+  all: '<rect x="3" y="4" width="13" height="10" rx="1.5"/><path d="M1.5 17.5h16"/><rect x="17.5" y="9" width="5" height="10" rx="1"/>' };
+const dsvg = k => `<svg viewBox="0 0 24 24">${DI[k]}</svg>`;
+const dtile = k => `<span class="atile md soft"><svg viewBox="0 0 24 24" width="15" height="15" style="fill:none;stroke:currentColor;stroke-width:1.6">${DI[k]}</svg></span>`;
+const hr = h => h === 0 ? '12 am' : h < 12 ? h + ' am' : h === 12 ? '12 pm' : (h - 12) + ' pm';
+const hrs = h => h === 0 ? '12a' : h < 12 ? h + 'a' : h === 12 ? '12p' : (h - 12) + 'p';
+const hm = h => h >= 1 ? `${Math.floor(h)} h${h % 1 >= .1 ? ' ' + Math.round(h % 1 * 60) + ' m' : ''}` : Math.round(h * 60) + ' min';
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+// status glyphs: colour + shape, so state never relies on colour alone
+const SI = {
+  ok: '<svg class="si" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="var(--ok)"/><path d="M5 8.3l2 2 4-4.3" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  slow: '<svg class="si" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="var(--slow)"/><path d="M5 8h6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  drop: '<svg class="si" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="var(--drop)"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  off: '<svg class="si" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" fill="none" stroke="var(--off)" stroke-width="1.6"/><path d="M8 4.8v3.4" stroke="var(--off)" stroke-width="1.6" stroke-linecap="round"/></svg>' };
+const SC = { ok: 'var(--ok)', slow: 'var(--slow)', drop: 'var(--drop)', off: 'var(--off)' };
+
+/* pill-column chart. cols: [{v, max, c, lb, tip, ico, gone, pair:[{v,c}], vl}] */
+function pcols(el, cols, o = {}) {
+  let s = cols.map(c => {
+    const fill = (v, col) => `<b class="f" style="height:${Math.max(0, Math.min(100, v * 100))}%;background:${col}"></b>`;
+    const trk = c.pair ? `<span class="trk pair">${c.pair.map(p => `<span>${fill(p.v, p.c)}</span>`).join('')}</span>`
+      : `<span class="trk ${c.gone ? 'gone' : ''}">${c.gone ? '' : fill(c.v, c.c)}</span>`;
+    return `<div class="pc${c.cur ? ' cur' : ''}" tabindex="0" data-tip="${c.tip}">${c.vl ? `<span style="position:relative;height:0;width:100%"><span class="vl" style="top:${(1 - c.top) * (o.h || 0)}px">${c.vl}</span></span>` : ''}${trk}${c.ico || ''}<span class="lb">${c.lb ?? ''}</span></div>`;
+  }).join('');
+  el.innerHTML = s;
+  if (o.thr != null) { const t = el.querySelector('.trk'); const r = t.getBoundingClientRect(), b = el.getBoundingClientRect();
+    const y = r.top - b.top + r.height * (1 - o.thr); el.insertAdjacentHTML('beforeend', `<div class="thr" style="top:${y}px">${o.thrLb ? `<span>${o.thrLb}</span>` : ''}</div>`); }
+}
+
+/* view switch first so layout has real widths */
+const v = (location.hash || '#ins').slice(1);
+$('v-' + v).classList.add('on');
+document.querySelector(`.rail [data-v="${v}"]`)?.classList.add('on');
+document.querySelectorAll('.rail [data-v]').forEach(b => b.onclick = () => { location.hash = b.dataset.v; location.reload(); });
+if (/dark/.test(location.search)) document.documentElement.dataset.theme = 'dark';
+
+/* tooltip */
+const tip = $('tip');
+const showTip = e => { const t = e.target.closest('[data-tip]'); if (!t || !t.dataset.tip) return; tip.innerHTML = t.dataset.tip; tip.classList.add('on');
+  const r = t.getBoundingClientRect(), w = tip.offsetWidth; tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; tip.style.top = Math.max(8, r.top - tip.offsetHeight - 8) + 'px'; };
+document.addEventListener('pointerover', showTip); document.addEventListener('focusin', showTip);
+document.addEventListener('pointerout', e => { if (e.target.closest('[data-tip]')) tip.classList.remove('on'); });
+document.addEventListener('focusout', () => tip.classList.remove('on'));
+
+/* popover menus (custom, not native selects) */
+const menu = $('menu'); let menuFor = null;
+const closeMenu = () => { menu.classList.remove('on'); menuFor?.setAttribute('aria-expanded', 'false'); };
+const MENUS = {
+  range: { items: ['Last 7 days', 'Last 30 days', 'Last 3 months', 'Last year'], on: 1 },
+  when: { items: ['Right now', 'Today', 'Last 7 days'], on: 1 },
+  dev: { items: ['All devices', 'PS5', 'Living room TV', "Rohit's MacBook", "Rohit's iPhone", 'Desktop PC', 'iPad'], on: 0, pick: i => setDev(i - 1) },
+  mdev: { items: ['All devices', 'PS5', 'Living room TV', "Rohit's MacBook", "Rohit's iPhone", 'Desktop PC'], on: 0 },
+  more: { items: ['Show as table', 'Download CSV'], on: -1 },
+};
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-menu]');
+  if (!b) { if (!e.target.closest('.menu')) closeMenu(); return; }
+  if (menuFor === b && menu.classList.contains('on')) { closeMenu(); return; }
+  closeMenu(); b.setAttribute('aria-expanded', 'true');
+  const m = MENUS[b.dataset.menu]; menuFor = b;
+  menu.innerHTML = m.items.map((t, i) => `<button role="menuitemradio" class="${i === m.on ? 'on' : ''}" data-i="${i}">${esc(t)}<svg class="ck" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>`).join('');
+  const r = b.getBoundingClientRect(); menu.classList.add('on');
+  menu.style.top = (r.bottom + scrollY + 6) + 'px'; menu.style.left = Math.min(r.left + scrollX, innerWidth - menu.offsetWidth - 12) + 'px';
+  menu.querySelectorAll('button').forEach(x => x.onclick = () => { const i = +x.dataset.i; if (m.on >= 0) { m.on = i; const sp = b.querySelector('span'); if (sp) sp.textContent = m.items[i]; } closeMenu(); m.pick?.(i); });
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
+
+/* ======================= INSIGHTS ======================= */
+if (v === 'ins') {
+const DAYS = Array.from({ length: 30 }, (_, i) => new Date(2026, 10, 7 + i));
+const EV = { 4: ['off', 'Power cut, 31 min at 8:25 am'], 9: ['slow', 'Slow evening: 31 ms at 9 pm'], 13: ['slow', 'Slow evening: 28 ms at 10 pm'], 17: ['drop', 'Internet dropped 6 min at 9:12 pm'], 20: ['slow', 'Slow evening: 34 ms at 9 pm'], 22: ['drop', 'Restarted remotely by Airtel, 2 min'], 24: ['drop', 'Internet dropped 3 min at 11:47 pm'], 25: ['slow', 'Slow evening: 29 ms at 10 pm'], 26: ['off', 'Power cut, 41 min at 10:33 am'] };
+const PK = { slow: [31, 28, 34, 29], drop: [22, 14, 25] }; let si = 0, di = 0;
+const dfmt = d => d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+pcols($('days'), DAYS.map((d, i) => { const e = EV[i], k = e ? e[0] : 'ok';
+  const p = k === 'slow' ? PK.slow[si++] : k === 'drop' ? PK.drop[di++] : k === 'off' ? 0 : 11 + Math.round(rnd() * 7);
+  return { v: p / 40, c: SC[k], gone: k === 'off', ico: SI[k], lb: i % 7 === 0 && i < 28 ? d.getDate() + ' ' + d.toLocaleDateString('en', { month: 'short' }) : i === 29 ? 'Today' : '', cur: i === 29,
+    tip: `<b>${dfmt(d)}</b><br>${e ? e[1] : 'Clean day'}${k !== 'off' ? `<br>Evening peak ${p} ms` : ''}` }; }), { thr: 20 / 40, thrLb: '20 ms' });
+$('dayLeg').innerHTML = [['ok', 'Clean'], ['slow', 'Slow evening'], ['drop', 'Internet dropped'], ['off', 'Power cut']].map(([k, l]) => `<span class="lg">${SI[k].replace('class="si"', 'class="si" style="width:12px;height:12px"')}${l}</span>`).join('') + '<span class="lg"><i class="dsh"></i>Slow above 20 ms</span>';
+
+const pingH = [11,10,9,8,8,8,8,8,8,8,9,9,9,9,10,10,11,13,16,19,23,24,22,15];
+pcols($('hrs'), pingH.map((p, h) => { const pk = h >= 20 && h <= 22;
+  return { v: p / 28, c: pk ? 'var(--pin)' : 'var(--pin-soft)', lb: h % 6 === 0 ? hrs(h) : '', tip: `<b>${hr(h)}</b> · ${p} ms average${pk ? ', 0.4% loss' : ''}` }; }), { thr: 9 / 28, thrLb: '9 ms' });
+
+const OUT = [['drop', 'Line drops', '2 · 9 min', '24 Nov, 1 Dec'], ['off', 'Power cuts', '2 · 72 min', '11 Nov, 3 Dec'], ['slow', 'Airtel restarts', '1 · 2 min', '29 Nov, 3:12 am']];
+$('outs').innerHTML = OUT.map(o => `<div class="inset">${SI[o[0]].replace('class="si"', 'class="si" style="width:18px;height:18px"')}<div><b>${o[1]}</b><small class="q">${o[2]}</small><small>${o[3]}</small></div></div>`).join('');
+$('cmpBtn').onclick = () => { const on = $('draft').classList.toggle('on'); $('cmpBtn').setAttribute('aria-expanded', on); $('cmpBtn').closest('.g2').classList.toggle('open', on); $('cmpBtn').textContent = on ? 'Hide complaint' : 'Write complaint to Airtel'; };
+
+const DEVS = [
+  { n: 'PS5', k: 'ps', f: (d, h) => (h >= 22 || h <= 1) && (d >= 4 || rnd() > .45) ? .7 + rnd() * .3 : h >= 19 && d >= 5 ? rnd() * .8 : 0, hrs: 14, when: 'Mostly 10 pm to 2 am, more on weekends' },
+  { n: 'Living room TV', k: 'tv', f: (d, h) => h >= 19 && h <= 23 ? .4 + rnd() * .6 : h >= 9 && h <= 12 && d >= 5 ? rnd() * .7 : 0, hrs: 23, when: 'Evenings, plus weekend mornings' },
+  { n: "Rohit's MacBook", k: 'mac', f: (d, h) => d < 5 && h >= 10 && h <= 19 ? .5 + rnd() * .5 : h >= 21 && h <= 23 ? rnd() * .6 : 0, hrs: 49, when: 'Weekdays, 10 am to 7 pm' },
+  { n: "Rohit's iPhone", k: 'phone', f: (d, h) => h >= 8 || h <= 1 ? .15 + rnd() * .55 : rnd() * .1, hrs: 92, when: 'All day, lightly' },
+  { n: 'Desktop PC', k: 'pc', f: (d, h) => h >= 14 || h <= 3 ? .3 + rnd() * .7 : 0, hrs: 58, when: '2 pm to 3 am, every day' },
+  { n: 'iPad', k: 'tab', f: (d, h) => h >= 22 && h <= 23 ? rnd() * .8 : 0, hrs: 6, when: 'Late evenings' },
+];
+DEVS.forEach(d => d.g = Array.from({ length: 7 }, (_, di) => Array.from({ length: 24 }, (_, h) => Math.max(0, Math.min(1, d.f(di, h))))));
+const ALLG = Array.from({ length: 7 }, (_, di) => Array.from({ length: 24 }, (_, h) => Math.min(1, DEVS.reduce((a, d) => a + (d.g[di][h] > .1 ? 1 : 0), 0) / 4)));
+const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+const CAT = [['video', 'Video', 1], ['game', 'Gaming', 2], ['social', 'Social', 3], ['music', 'Music', 4], ['work', 'Work', 5], ['other', 'Other', 'o']];
+const cc = c => `var(--cat-${CAT.find(x => x[0] === c)[2]})`, cl = c => CAT.find(x => x[0] === c)[1];
+const ST = {
+  "Rohit's MacBook": { c: { work: 31, music: 6, video: 4, social: 2 }, apps: [['GitHub', 11, 'work'], ['Claude', 9, 'work'], ['T3 Code', 6, 'work'], ['Spotify', 6, 'music'], ['Slack', 5, 'work'], ['YouTube', 4, 'video'], ['X', 2, 'social']] },
+  'Desktop PC': { c: { game: 18, video: 5, social: 4, other: 1 }, apps: [['Steam', 9.5, 'game'], ['Riot Games', 8.5, 'game'], ['YouTube', 5, 'video'], ['Discord', 4, 'social']] },
+  'Living room TV': { c: { video: 15, music: .8 }, apps: [['YouTube', 9.2, 'video'], ['Netflix', 3.1, 'video'], ['JioHotstar', 2.7, 'video'], ['Spotify', .8, 'music']] },
+  "Rohit's iPhone": { c: { social: 9, video: 3, music: 2, other: 1.5 }, apps: [['Instagram', 5.2, 'social'], ['YouTube', 3, 'video'], ['WhatsApp', 2.6, 'social'], ['Spotify', 2, 'music'], ['X', 1.2, 'social']] },
+  PS5: { c: { game: 12.5, video: 1.5 }, apps: [['PlayStation', 9.1, 'game'], ['Call of Duty', 3.4, 'game'], ['YouTube', 1.5, 'video']] },
+  iPad: { c: { video: 4, social: 1 }, apps: [['YouTube', 3, 'video'], ['Netflix', 1, 'video'], ['Instagram', 1, 'social']] },
+};
+const tot = s => Object.values(s.c).reduce((a, b) => a + b, 0);
+
+function setDev(i) {
+  const d = DEVS[i], g = d ? d.g : ALLG;
+  $('insDev').querySelector('svg').outerHTML = dsvg(d ? d.k : 'all');
+  $('hmTitle').textContent = d ? `When ${d.n} is online` : 'When devices are online';
+  $('hmBig').textContent = d ? `${d.hrs} h` : '9 pm';
+  $('hmSub').textContent = d ? `online in an average week. ${d.when}.` : 'is the busiest hour at home, with 4 devices active on most days';
+  $('hm').innerHTML = g.map((r, di) => `<span>${WD[di]}</span><div class="dots">` + r.map((x, h) => { const s = x <= .02 ? '' : x < .3 ? 's1' : x < .55 ? 's2' : x < .8 ? 's3' : 's4';
+    return `<i class="${s}" data-tip="<b>${WD[di]} ${hr(h)}</b> · ${x <= .02 ? 'idle' : d ? Math.round(x * 60) + ' min active' : Math.round(x * 4) + ' devices active'}"></i>`; }).join('') + '</div>').join('')
+    + '<span></span><div class="hmx">' + Array.from({ length: 24 }, (_, h) => `<span${h % 6 ? ' class="h3"' : ''}>${h % 3 === 0 ? hrs(h) : ''}</span>`).join('') + '</div>';
+  // screen time
+  if (!d) {
+    const rows = Object.entries(ST).map(([n, s]) => [n, s, tot(s)]).sort((a, b) => b[2] - a[2]), mx = rows[0][2], all = rows.reduce((a, r) => a + r[2], 0);
+    $('stBody').innerHTML = `<div class="xstat"><div class="xbig">${Math.round(all)} h</div><div class="sub">across ${rows.length} devices</div></div>
+      <div class="xlist"><div class="legend">${CAT.map(([c, l]) => `<span class="lg"><i style="background:${cc(c)}"></i>${l}</span>`).join('')}</div>
+      ${rows.map(([n, s, t]) => { const k = DEVS.find(x => x.n === n).k;
+        return `<div class="xrow">${dtile(k)}<span class="nm">${esc(n)}</span><div class="trk"><div class="seg8" style="width:${t / mx * 100}%">${CAT.filter(([c]) => s.c[c]).map(([c, l]) => `<b style="flex:${s.c[c]};background:${cc(c)}" tabindex="0" data-tip="<b>${esc(n)}</b> · ${l} ${hm(s.c[c])}"></b>`).join('')}</div></div><span class="v">${hm(t)}</span></div>`; }).join('')}</div>`;
+    const agg = {}; Object.values(ST).forEach(s => s.apps.forEach(([a, h, c]) => { agg[a] = agg[a] || [a, 0, c]; agg[a][1] += h; }));
+    drawApps(Object.values(agg).sort((a, b) => b[1] - a[1]).slice(0, 7));
+  } else {
+    const s = ST[d.n], t = tot(s), top = Object.entries(s.c).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    $('stBody').innerHTML = `<div class="xstat"><div class="xbig">${hm(t)}</div><div class="sub">on ${esc(d.n)}</div></div>
+      <div class="waf w50">${top.map(([c, h]) => { const n = Math.round(h / t * 50);
+        return `<div><div class="xbig">${hm(h)}</div><div class="k">${cl(c)}</div><div class="dots" tabindex="0" data-tip="<b>${cl(c)}</b> · ${Math.round(h / t * 100)}% of screen time">${Array.from({ length: 50 }, (_, j) => `<i style="${j < n ? `background:${cc(c)}` : ''}"></i>`).join('')}</div></div>`; }).join('')}</div>`;
+    drawApps(s.apps, d.n);
+  }
+}
+function drawApps(apps, dev) { const mx = apps[0][1];
+  $('taBody').innerHTML = `<div class="xstat"><div class="xbig">${hm(mx)}</div><div class="sub">on ${esc(apps[0][0])}, the most used app${dev ? ' on ' + esc(dev) : ''}</div></div>
+    <div class="xlist">${apps.map(([a, h, c]) => `<div class="xrow">${appTile(a, 15, 'md')}<span class="nm">${esc(a)}</span><div class="trk" tabindex="0" data-tip="<b>${esc(a)}</b> · ${cl(c)}, ${hm(h)}"><b style="width:${h / mx * 100}%;background:${cc(c)}"></b></div><span class="v">${hm(h)}</span></div>`).join('')}</div>`; }
+setDev(-1);
+
+const M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], dn = [610, 580, 640, 720, 810, 760, 690, 740, 820, 905, 980, 1120], up = dn.map(x => Math.round(x * (.12 + rnd() * .05)));
+pcols($('mon'), dn.map((x, i) => ({ pair: [{ v: x / 1250, c: 'var(--cat-1)' }, { v: up[i] / 1250, c: 'var(--cat-2)' }], lb: innerWidth < 760 ? M[i][0] : M[i], cur: i === 11,
+  tip: `<b>${M[i]} 2026</b> · ${(x / 1000).toFixed(2)} TB down, ${up[i]} GB up` })));
+}
+
+/* ======================= MAP ======================= */
+if (v === 'map') {
+const W = JIOSPIDOWN_WORLD, rad = Math.PI / 180;
+const LAND = []; W.rows.forEach((r, ri) => { const lat = W.lat0 - ri * W.step, bits = [...r].map(h => parseInt(h, 16).toString(2).padStart(4, '0')).join('');
+  const dl = W.step / Math.max(.2, Math.cos(lat * rad));   // same ground spacing at every latitude
+  for (let lon = -180 + dl / 2; lon < 180; lon += dl) { const i = Math.floor((lon + 180) / W.step); if (bits[i] === '1') LAND.push([lon * rad, Math.sin(lat * rad), Math.cos(lat * rad)]); } });
+const cen = id => W.c[id];
+const HOME = [77.2, 28.6];
+const D = [['840', 15, 'USA', '🇺🇸', 1], ['702', 14, 'Singapore', '🇸🇬', 1], ['372', 3, 'Ireland', '🇮🇪'], ['528', 3, 'Netherlands', '🇳🇱'], ['276', 2, 'Germany', '🇩🇪'], ['392', 2, 'Japan', '🇯🇵', 1], ['156', .6, 'China', '🇨🇳'], ['344', .5, 'Hong Kong', '🇭🇰']];
+const PINS = [{ ll: HOME, lab: `<span class="flag">🇮🇳</span>Home<em>58%</em>`, cls: 'home', tip: '<b>India</b> · 58% of connection time', name: 'India' },
+  { ll: [9, 50.5], lab: `<span class="flag">🇪🇺</span>Europe<em>8%</em>`, cls: 'nodot', tip: '<b>Europe</b> · Ireland 3%, Netherlands 3%, Germany 2%', name: 'Europe' },
+  ...D.map(([id, p, n, f, xbig]) => ({ ll: cen(id).slice(0, 2), lab: xbig ? `<span class="flag">${f}</span>${n}<em>${p}%</em>` : '', cls: xbig ? '' : 'sm2', tip: `<b>${n}</b> · ${p}% of connection time`, name: n, p }))];
+const G = { lam: 70, phi: 14 }, cv = $('gc'), ctx = cv.getContext('2d'), box = $('globe'), pinsEl = $('gpins');
+pinsEl.innerHTML = PINS.map((p, i) => `<div class="gp hid ${p.cls}" data-i="${i}" tabindex="0" data-tip="${p.tip}"><span class="gdot" ${p.cls === 'nodot' ? 'style="visibility:hidden"' : ''}></span>${p.lab ? `<span class="lab">${p.lab}</span>` : ''}</div>`).join('');
+const pinEls = [...pinsEl.children];
+let R, cx, cy, dpr, Wd, Ht;
+function size() { dpr = devicePixelRatio || 1; Wd = box.clientWidth; const nar = Wd < 700, r = nar ? Wd * .46 : Math.min(320, Wd * .33), top = nar ? 148 : 24; box.style.setProperty('--gh', Math.round(r * (nar ? 1.7 : 1.8) + top) + 'px'); Ht = box.clientHeight;
+  cv.width = Wd * dpr; cv.height = Ht * dpr; R = r; cx = Wd / 2; cy = r + top; }
+function proj(lon, lat, h = 1) { const l = lon * rad - G.lam * rad, p = lat * rad, f0 = G.phi * rad, cp = Math.cos(p), sp = Math.sin(p);
+  const X = cp * Math.sin(l), Y = Math.cos(f0) * sp - Math.sin(f0) * cp * Math.cos(l), Z = Math.sin(f0) * sp + Math.cos(f0) * cp * Math.cos(l);
+  return [cx + R * h * X, cy - R * h * Y, Z]; }
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function slerp(a, b, t) { const A = [Math.cos(a[1] * rad) * Math.cos(a[0] * rad), Math.cos(a[1] * rad) * Math.sin(a[0] * rad), Math.sin(a[1] * rad)], B = [Math.cos(b[1] * rad) * Math.cos(b[0] * rad), Math.cos(b[1] * rad) * Math.sin(b[0] * rad), Math.sin(b[1] * rad)];
+  const d = Math.acos(Math.min(1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2])), s = Math.sin(d) || 1, k1 = Math.sin((1 - t) * d) / s, k2 = Math.sin(t * d) / s;
+  const P = [k1 * A[0] + k2 * B[0], k1 * A[1] + k2 * B[1], k1 * A[2] + k2 * B[2]]; return [Math.atan2(P[1], P[0]) / rad, Math.asin(Math.max(-1, Math.min(1, P[2]))) / rad, d]; }
+function draw() {
+  const c = ctx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, Wd, Ht);
+  const g = c.createRadialGradient(cx - R * .35, cy - R * .4, R * .1, cx, cy, R); g.addColorStop(0, css('--sea-2')); g.addColorStop(1, css('--sea'));
+  c.beginPath(); c.arc(cx, cy, R, 0, 7); c.fillStyle = g; c.fill(); c.strokeStyle = css('--hair'); c.lineWidth = 1; c.stroke();
+  c.fillStyle = css('--land'); const l0 = G.lam * rad, f0 = G.phi * rad, sf = Math.sin(f0), cf = Math.cos(f0), ds = R * W.step * rad * .28;
+  for (const [lon, sp, cp] of LAND) { const l = lon - l0, cl = Math.cos(l), Z = sf * sp + cf * cp * cl; if (Z <= 0) continue;
+    const X = cp * Math.sin(l), Y = cf * sp - sf * cp * cl; c.globalAlpha = .25 + .75 * Z; c.beginPath(); c.arc(cx + R * X, cy - R * Y, ds * (.55 + .45 * Z), 0, 7); c.fill(); }
+  c.globalAlpha = 1; c.strokeStyle = css('--pin'); c.lineCap = 'round';
+  D.forEach(([id, p]) => { const to = cen(id), N = 64; if (proj(to[0], to[1])[2] <= .08) return; c.lineWidth = 1.2 + p / 10; c.globalAlpha = .35 + p / 25; c.beginPath(); let pen = false;
+    for (let i = 0; i <= N; i++) { const t = i / N, [lo, la, d] = slerp(HOME, to, t), h = 1 + Math.sin(Math.PI * t) * Math.min(.1, d * .08), [x, y, Z] = proj(lo, la, h);
+      const vis = Z > .02; if (vis) { pen ? c.lineTo(x, y) : c.moveTo(x, y); pen = true; } else pen = false; }
+    c.stroke(); });
+  c.globalAlpha = 1;
+  const hidden = [];
+  PINS.forEach((p, i) => { const [x, y, Z] = proj(p.ll[0], p.ll[1]), el = pinEls[i]; const f0 = Ht * (Wd < 700 ? .74 : .64), f1 = Ht - 48, vis = Z > .08 && y < f1 - (f1 - f0) * .4;   // keep pins out of the fade
+    el.classList.toggle('hid', !vis); if (vis) { const w = el.offsetWidth; let left = p.name === 'Europe' || (x > cx + R * .45 && !!p.lab);
+      if (left && x - w < 8) left = false; else if (!left && x + w > Wd - 8) left = true; el.classList.toggle('left', left);
+      el.style.transform = `translate(${left ? x - el.offsetWidth + 5 : x}px, ${y - el.offsetHeight / 2}px)`; } else if (p.lab && p.cls !== 'home') hidden.push(i); });
+  $('behind').innerHTML = hidden.length ? `<span>Behind the globe</span>` + hidden.map(i => `<button class="xpill sm" data-go="${i}">${PINS[i].lab}</button>`).join('') : '';
+}
+let raf = 0; const redraw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(draw); };
+function turnTo(ll) { const l0 = G.lam, p0 = G.phi; let dl = ((ll[0] - l0 + 540) % 360) - 180; const dp = Math.max(-35, Math.min(45, ll[1] * .7)) - p0, t0 = performance.now();
+  const step = t => { const k = Math.min(1, (t - t0) / 800), e = 1 - Math.pow(1 - k, 3); G.lam = l0 + dl * e; G.phi = p0 + dp * e; draw(); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); }
+let drag = null;
+cv.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY, G.lam, G.phi]; cv.setPointerCapture(e.pointerId); cv.classList.add('drag'); });
+cv.addEventListener('pointermove', e => { if (!drag) return; const k = 180 / (Math.PI * R); G.lam = drag[2] - (e.clientX - drag[0]) * k; G.phi = Math.max(-60, Math.min(70, drag[3] + (e.clientY - drag[1]) * k)); redraw(); });
+const end = () => { drag = null; cv.classList.remove('drag'); }; cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+box.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) turnTo(PINS[+b.dataset.go].ll); });
+addEventListener('resize', () => { size(); draw(); });
+size(); draw();
+
+const W3 = [['Inside Airtel', 24, 'var(--cat-1)', 'Netflix, YouTube, Hotstar caches'], ['Rest of India', 34, 'var(--cat-3)', 'Google, Cloudflare, Amazon in Mumbai'], ['Abroad', 42, 'var(--cat-o)', 'Mostly Singapore and the USA']];
+$('waf').innerHTML = W3.map(([k, p, c, s]) => `<div><div class="xbig">${p}%</div><div class="k">${k}</div><div class="dots" tabindex="0" data-tip="<b>${k}</b> · ${p}%: ${s}">${Array.from({ length: 100 }, (_, j) => `<i style="${j < p ? `background:${c}` : ''}"></i>`).join('')}</div></div>`).join('');
+
+const apps = { India: ['Netflix', 'YouTube', 'JioHotstar'], USA: ['iCloud', 'GitHub', 'Claude'], Singapore: ['Steam', 'Riot Games', 'Discord'], Ireland: ['Microsoft', 'Facebook'], Netherlands: ['Spotify'], Germany: ['Docker'], Japan: ['PlayStation'], China: ['Xiaomi', 'Tuya'], 'Hong Kong': ['Xiaomi'] };
+const C9 = [['🇮🇳', 'India', 58, HOME], ...D.map(([id, p, n, f]) => [f, n, p, cen(id).slice(0, 2)])];
+$('ctry').innerHTML = C9.map(([f, n, p], i) => `<div><button class="nm" data-c="${i}"><span class="flag">${f}</span><span>${n}</span><span class="icons">${apps[n].slice(0, 3).map(a => appTile(a, 11, 'mini')).join('')}</span></button><div class="bar" data-tip="<b>${n}</b> · ${p}%"><b style="width:${p / .58}%"></b></div><span class="v">${p}%</span></div>`).join('');
+[...$('ctry').children].forEach((r, i) => r.onclick = () => { turnTo(C9[i][3]); box.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+const N = [['Airtel', 'India · local cache', 24, ['Netflix', 'YouTube', 'JioHotstar']], ['Google', 'India, USA', 21, ['YouTube', 'Gmail', 'Google']], ['Valve', 'Singapore', 9, ['Steam']], ['Apple', 'USA, India', 8, ['iCloud', 'App Store']], ['Cloudflare', 'India', 7, ['Discord', 'Claude']], ['Riot Games', 'Singapore', 6, ['Riot Games']], ['Meta', 'Singapore, Ireland', 6, ['Instagram', 'WhatsApp', 'Facebook']], ['Amazon', 'India, USA', 5, ['Prime Video', 'Alexa']], ['Everyone else', '', 14, []]];
+$('nets').innerHTML = N.map(n => `<div><span class="nm"><span class="icons">${n[3].slice(0, 3).map(a => appTile(a, 11, 'mini')).join('')}</span><span>${n[0]} <small>${n[1]}</small></span></span><div class="bar" data-tip="<b>${n[0]}</b> · ${n[2]}%"><b style="width:${n[2] / .24}%${n[3].length ? '' : ';background:var(--cat-o)'}"></b></div><span class="v">${n[2]}%</span></div>`).join('');
+}
+
+/* ======================= WIFI ======================= */
+if (v === 'wifi') {
+const ROOMS = [
+  { n: 'Living room', note: 'router here', a: -41, b: -35, rt: 2, lk: 1201 },
+  { n: 'Bedroom', a: -63, b: -52, rt: 4, lk: 720 },
+  { n: 'Kitchen', a: -66, b: -58, rt: 6, lk: 433 },
+  { n: "Roommate's room", a: -78, b: -64, rt: 14, lk: 156 },
+  { n: 'Balcony', a: -84, b: -71, rt: 22, lk: 29 },
+];
+const pos = d => (d + 90) / 60;
+const st = d => d >= -55 ? ['ok', 'Excellent'] : d >= -67 ? ['ok', 'Good'] : d >= -75 ? ['slow', 'Weak'] : ['drop', 'Poor'];
+const ZN = [[-90, -75, 'Poor'], [-75, -67, 'Weak'], [-67, -55, 'Good'], [-55, -30, 'Excellent']];
+$('ticks').innerHTML = [-90, -75, -67, -55, -30].map((d, i) => `<i class="${i === 0 ? 't0' : i === 4 ? 't9' : ''}" style="left:${pos(d) * 100}%">−${-d}</i>`).join('')
+  + ZN.map(([a, b, l], i) => `<span data-z="${i}" style="left:${pos(a) * 100}%;width:${(pos(b) - pos(a)) * 100}%">${l}</span>`).join('');
+$('gbar').innerHTML = ZN.slice(1).map(([a]) => `<i style="left:${pos(a) * 100}%"></i>`).join('');
+let cur = 1;
+$('roomChips').innerHTML = ROOMS.map((r, i) => `<button class="chip ${i === cur ? 'on' : ''}" data-r="${i}">${esc(r.n)}</button>`).join('') + '<button class="chip add">+ Add room</button>';
+const live = i => { const r = ROOMS[i], [k, l] = st(r.a);
+  document.querySelectorAll('[data-z]').forEach((z, j) => z.classList.toggle('on', r.a >= ZN[j][0] && r.a < ZN[j][1])); $('liveNum').innerHTML = `−${-r.a}<small>dBm</small>`; $('mk').style.left = pos(r.a) * 100 + '%';
+  $('liveCap').innerHTML = `<b>${esc(r.n)}</b><span class="dt">·</span>${SI[k]}<b>${l}</b><span class="dt">·</span>Rohit's iPhone on 5 GHz, ${r.lk} Mbps link`;
+  document.querySelectorAll('[data-r]').forEach(b => b.classList.toggle('on', +b.dataset.r === i)); };
+document.querySelectorAll('[data-r]').forEach(b => b.onclick = () => live(+b.dataset.r)); live(cur);
+pcols($('rooms'), ROOMS.map(r => { const l = st(r.a)[1], k = r.a >= -67 ? 'ok' : r.b >= -67 ? 'slow' : 'drop';
+  return { pair: [{ v: pos(r.a), c: 'var(--cat-1)' }, { v: pos(r.b), c: 'var(--cat-2)' }], ico: SI[k], lb: r.n,
+    tip: `<b>${esc(r.n)}</b> · ${l}<br>5 GHz ${r.a} dBm, ${r.lk} Mbps, ${r.rt}% retries<br>2.4 GHz ${r.b} dBm` }; }), { thr: pos(-67), thrLb: '−67' });
+const TODO = [['ok', 'Living room, Bedroom, Kitchen', 'Full speed on 5 GHz. Nothing to do.'],
+  ['slow', "Roommate's room", '5 GHz is weak here (14% retries). Connect the PS5 or laptop to the 2.4 GHz network, which is steadier at −64 dBm.'],
+  ['drop', 'Balcony', 'Both bands are weak. Expect slow speeds and drops. A mesh point near the balcony door would fix it.']];
+$('todo').innerHTML = TODO.map(t => `<div class="inset xr">${SI[t[0]].replace('class="si"', 'class="si" style="width:18px;height:18px"')}<div><b>${t[1]}</b><small>${t[2]}</small></div></div>`).join('');
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,260 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/marufagul/jiospidown/docs/schema/channels.v1.schema.json",
+  "title": "jiospidown Wi-Fi channels document (api op=channels, <run>/channels.json)",
+  "description": "Built by router/lib/jiospidown/wifienv.lua. See docs/schema.md, Channels.",
+  "type": "object",
+  "required": [
+    "v",
+    "radios"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "t": {
+      "type": "integer",
+      "description": "unix time the collector built it"
+    },
+    "unsupported": {
+      "const": true,
+      "description": "this router has no channel source (its driver must not be asked)"
+    },
+    "pending": {
+      "const": true,
+      "description": "the collector has not built one yet; ask again"
+    },
+    "error": {
+      "type": "string"
+    },
+    "can_change": {
+      "const": true,
+      "description": "this router can change a radio's channel and width (op=chan_set)"
+    },
+    "change": {
+      "type": "object",
+      "description": "the last change op=chan_set made, for 5 min after it",
+      "required": [
+        "at",
+        "radio",
+        "band",
+        "ch",
+        "eta_s"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "type": "integer"
+        },
+        "radio": {
+          "type": "string"
+        },
+        "band": {
+          "enum": [
+            "2.4",
+            "5",
+            "6"
+          ]
+        },
+        "ch": {
+          "$ref": "#/$defs/ch"
+        },
+        "width": {
+          "$ref": "#/$defs/width"
+        },
+        "restore": {
+          "const": true
+        },
+        "eta_s": {
+          "type": "integer",
+          "description": "seconds until the radio is back (90 on a radar channel: a minute of listening first)"
+        }
+      }
+    },
+    "radios": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/radio"
+      }
+    },
+    "radar_week": {
+      "type": "array",
+      "description": "radar heard in the last 7 days, oldest first (from <data>/radar.json)",
+      "items": {
+        "type": "object",
+        "required": [
+          "at",
+          "radio"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "type": "integer"
+          },
+          "radio": {
+            "type": "string"
+          },
+          "ch": {
+            "$ref": "#/$defs/ch"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "ch": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 233
+    },
+    "width": {
+      "enum": [
+        20,
+        40,
+        80,
+        160,
+        320
+      ]
+    },
+    "radio": {
+      "type": "object",
+      "required": [
+        "id",
+        "band",
+        "nets"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "the AP interface that names the radio"
+        },
+        "band": {
+          "enum": [
+            "2.4",
+            "5",
+            "6"
+          ]
+        },
+        "ssid": {
+          "type": "string"
+        },
+        "channel": {
+          "$ref": "#/$defs/ch"
+        },
+        "width_mhz": {
+          "$ref": "#/$defs/width",
+          "description": "in use now"
+        },
+        "width_set_mhz": {
+          "$ref": "#/$defs/width",
+          "description": "what the radio is set to; wider than width_mhz after radar (5 GHz) or neighbour coexistence (2.4 GHz)"
+        },
+        "channel_set": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ch"
+            },
+            {
+              "const": "auto"
+            }
+          ]
+        },
+        "allowed": {
+          "type": "array",
+          "description": "the channels this router may use on this band (country rules)",
+          "items": {
+            "type": "object",
+            "required": [
+              "ch"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "ch": {
+                "$ref": "#/$defs/ch"
+              },
+              "dfs": {
+                "const": true,
+                "description": "shared with radar: the radio must listen before use and leave when radar is heard"
+              },
+              "barred": {
+                "const": true,
+                "description": "radar was heard here recently; unusable until the ban ends"
+              }
+            }
+          }
+        },
+        "busy": {
+          "type": "object",
+          "description": "channel (as a string) -> % of time busy during the last measurement, the radio's own traffic included",
+          "propertyNames": {
+            "pattern": "^[0-9]{1,3}$"
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          }
+        },
+        "busy_src": {
+          "enum": [
+            "survey",
+            "chan_info"
+          ]
+        },
+        "nets": {
+          "type": "array",
+          "description": "neighbour networks from the radio's last scan (one per BSSID)",
+          "items": {
+            "type": "object",
+            "required": [
+              "bssid",
+              "ch",
+              "width_mhz"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "bssid": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{2}(:[0-9a-f]{2}){5}$"
+              },
+              "ssid": {
+                "type": "string",
+                "description": "missing when hidden"
+              },
+              "ch": {
+                "$ref": "#/$defs/ch",
+                "description": "primary channel"
+              },
+              "width_mhz": {
+                "$ref": "#/$defs/width"
+              },
+              "below": {
+                "const": true,
+                "description": "a 40 MHz network whose second channel is below the primary"
+              },
+              "signal_dbm": {
+                "type": "integer",
+                "maximum": 0
+              },
+              "gen": {
+                "enum": [
+                  4,
+                  5,
+                  6,
+                  7
+                ],
+                "description": "Wi-Fi generation; missing for older networks"
+              }
+            }
+          }
+        },
+        "scanned_at": {
+          "type": "integer",
+          "description": "unix time of the scan the neighbours come from (approximate)"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,413 @@
+/* jiospidown first-run setup (plan 16.9, 16.10). Loaded after views.css by setup.html only.
+   The page base (tokens, top bar, switch, toast, redact) is copied from index.html's inline
+   style so the wizard needs nothing from the dashboard's script; keep the two in step.
+   Everything else is built from views.css parts (.nv tokens, .card2, .th, .btn2, .inset, .kv,
+   .note, .sub, .xbig, .si) plus the few wizard-only pieces below. */
+
+/* ---------- page base: same values as index.html ---------- */
+:root{
+  color-scheme:light;
+  --page:#F4F5F7; --card:#FFFFFF; --soft:#F3F4F7; --hover:#EEF1F6;
+  --line:#E9EBEF; --line-2:#D5D9E0;
+  --t1:#212327; --t2:#5B626C; --t3:#676D76;
+  --blue:#006FFF; --blue-soft:#E5F0FF;
+  --green:#38C46A; --red:#E5484D; --red-t:#D23535;
+  --font:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sab:env(safe-area-inset-bottom,0px); --sal:env(safe-area-inset-left,0px); --sar:env(safe-area-inset-right,0px);
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --page:#0E0F11; --card:#18191C; --soft:#212327; --hover:#26282D;
+  --line:#2A2C31; --line-2:#3A3D45;
+  --t1:#E8E9EB; --t2:#A9AFB7; --t3:#8A9099;
+  --blue:#4A95FF; --blue-soft:rgba(74,149,255,.16);
+  --green:#3FD072; --red:#FF6B6B; --red-t:#FF7F7F;
+}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none !important}
+html{background:var(--page)}
+body{margin:0; min-height:100vh; min-height:100dvh; font-family:var(--font); font-size:13px; line-height:1.4; color:var(--t1); -webkit-font-smoothing:antialiased; -webkit-text-size-adjust:100%}
+button,input,select{font:inherit; color:inherit}
+button{-webkit-tap-highlight-color:transparent; touch-action:manipulation}
+:focus-visible{outline:2px solid var(--blue); outline-offset:2px}
+:focus:not(:focus-visible){outline:none}
+code,.mono{font-family:var(--mono); font-size:12px}
+.top{position:sticky; top:0; z-index:20; display:flex; align-items:stretch; min-height:48px; background:var(--card); border-bottom:1px solid var(--line); padding:env(safe-area-inset-top,0px) var(--sar) 0 var(--sal)}
+.logo{margin:0; padding:0 16px; align-self:center; font:600 6.4px/1.02 var(--mono); color:var(--t1); white-space:pre; letter-spacing:0; user-select:none}
+.brand{flex:1; min-width:0; display:flex; align-items:center; justify-content:center; color:var(--t3); font-weight:600; letter-spacing:.01em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.tright{display:flex; align-items:center; gap:8px; padding:0 12px; margin-left:auto}
+.iconbtn{width:32px; height:32px; border-radius:50%; border:0; background:none; color:var(--t2); display:grid; place-items:center; cursor:pointer; flex:none}
+.iconbtn:hover{background:var(--hover)}
+#redact .eye-off,.redact #redact .eye-on{display:none}
+.redact #redact .eye-off{display:block}
+.redact #redact{color:var(--blue); background:var(--hover)}
+nd-r{transition:filter .15s}
+.redact nd-r{filter:blur(5px); user-select:none}
+.sw{position:relative; display:inline-flex; width:40px; height:22px; flex:none; cursor:pointer}
+.sw input{position:absolute; inset:0; margin:0; opacity:0; cursor:pointer}
+.sw i{width:100%; height:100%; border-radius:11px; background:var(--line-2); transition:background .15s}
+.sw i::after{content:""; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.25); transition:transform .15s}
+.sw input:checked+i{background:var(--blue)} .sw input:checked+i::after{transform:translateX(18px)}
+.sw input:focus-visible+i{outline:2px solid var(--blue); outline-offset:2px}
+.sw input:disabled{cursor:not-allowed} .sw input:disabled+i{opacity:.5}
+.toast{position:fixed; left:50%; bottom:calc(24px + var(--sab)); transform:translate(-50%,20px); opacity:0; background:var(--t1); color:var(--card); padding:10px 14px; border-radius:9px; z-index:95; transition:opacity .2s, transform .2s; pointer-events:none; width:max-content; max-width:calc(100vw - 32px); text-align:center}
+.toast.show{opacity:1; transform:translate(-50%,0)} .toast.bad{background:#D23535; color:#fff}
+@media (prefers-reduced-motion:reduce){ *,*::before,*::after{animation:none !important; transition:none !important} }
+
+/* ---------- wizard shell ----------
+   Wide: stepper | step content | "When you apply" ledger (sticky). Review and First data drop the
+   ledger and use the full width. Below 1180px the ledger follows the content; below 900px the
+   stepper becomes the "Step n of 7" bar.
+   Type scale: step title 28/32 600 · section title 15/20 600 · row label 13/20 500 · body 13/20 ·
+   caption 12/18 · mono 12 for paths and commands only. Spacing: 8 inside a group, 16 between cards,
+   24-40 between regions. */
+.nv.su{background:var(--page); min-height:calc(100dvh - 48px); font-size:var(--fs-body); line-height:20px}
+.su .wz{max-width:1360px; margin:0 auto; padding:var(--s8) var(--gut) 0; display:grid; grid-template-columns:200px minmax(0,1fr); gap:var(--s10); align-items:start}
+.su .wmain{display:grid; grid-template-columns:minmax(0,1fr) 296px; grid-template-areas:"pbar pbar" "head ctx" "body ctx" "bar ctx"; column-gap:var(--s8); row-gap:var(--s4); min-width:0; align-items:start}
+.su .wmain.wide{grid-template-columns:minmax(0,1fr); grid-template-areas:"pbar" "head" "body" "bar"}
+.su .pbar{grid-area:pbar} .su .whead{grid-area:head} .su .wbody{grid-area:body} .su .ctx{grid-area:ctx} .su .abar{grid-area:bar}
+.su .whead{display:grid; gap:var(--s2); padding:0 0 var(--s2)}
+.su .whead h1{margin:0; font-size:var(--fs-head); line-height:32px; font-weight:600; letter-spacing:-.03em; text-wrap:balance}
+.su .whead h1:focus{outline:0}
+.su .whead .sub{font-size:14px; line-height:21px; max-width:64ch}
+.su .wbody{display:grid; gap:var(--s4); min-width:0}
+.su .card2 .th h2{font-size:15px; letter-spacing:-.01em}
+.su .ssum{display:inline-flex; gap:var(--s3); align-items:center; color:var(--t2); font-size:var(--fs-cap); white-space:nowrap}
+.su .ssum > span,.su .ssum{gap:6px}
+.su .ssum > span{display:inline-flex; align-items:center; gap:6px}
+.su .ssum .gl .si{width:14px; height:14px}
+/* the change ledger */
+.su .ctx{position:sticky; top:72px; min-width:0}
+.su .led{display:grid; grid-template-columns:minmax(0,1fr); gap:var(--s3); padding:var(--s5); border-radius:var(--r-card); box-shadow:inset 0 0 0 1px var(--hair-2)}
+.su .ledh{display:flex; align-items:baseline; justify-content:space-between; gap:var(--s2)}
+.su .led h2{margin:0; font-size:15px; line-height:20px; font-weight:600; letter-spacing:-.01em}
+.su .ledl{list-style:none; margin:0; padding:0; display:grid; grid-template-columns:minmax(0,1fr); counter-reset:led; min-width:0}
+.su .ledl li{position:relative; display:grid; grid-template-columns:minmax(0,1fr); gap:var(--s1); min-width:0; padding:var(--s2) 0 var(--s2) var(--s6); border-top:1px solid var(--hair); counter-increment:led; color:var(--t2)}
+.su .ledl li:first-child{border-top:0}
+.su .ledl li::before{content:counter(led); position:absolute; left:0; top:var(--s2); width:16px; text-align:right; color:var(--t3); font-size:var(--fs-cap); font-variant-numeric:tabular-nums}
+.su .ledl li > span{color:var(--t1)}
+.su .ledl li small{color:var(--t3); font-size:var(--fs-cap); line-height:18px; overflow-wrap:anywhere}
+.su .ledl li.here::after{content:""; position:absolute; left:-21px; top:10px; bottom:10px; width:2px; border-radius:2px; background:var(--blue)}
+.su .ledl li.here > span{font-weight:500}
+/* stepper */
+.su .stepper{position:sticky; top:72px}
+.su .stepper ol{list-style:none; margin:0; padding:0; display:grid; gap:2px}
+.su .stepper button{display:grid; grid-template-columns:24px minmax(0,1fr); column-gap:var(--s3); align-items:center; width:100%; min-height:44px; padding:6px 10px; border:0; border-radius:var(--r-ctl); background:none; text-align:left; cursor:pointer; color:var(--t2)}
+.su .stepper button:disabled{cursor:default}
+.su .stepper button:not(:disabled):hover{background:color-mix(in srgb, var(--t1) 5%, transparent)}
+.su .stepper .n{width:24px; height:24px; border-radius:50%; display:grid; place-items:center; font-size:var(--fs-cap); font-weight:600; box-shadow:inset 0 0 0 1.5px var(--hair-2); color:var(--t3); grid-row:1 / span 2}
+.su .stepper .t{font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.su .stepper small{grid-column:2; margin-top:2px; color:var(--t3); font-size:var(--fs-cap); line-height:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.su .stepper .cur{background:var(--tile); box-shadow:var(--lift); color:var(--t1)}
+.su .stepper .cur .n{background:var(--t1); color:var(--tile); box-shadow:none}
+.su .stepper .done{color:var(--t1)}
+.su .stepper .done .n{background:var(--ok); color:#fff; box-shadow:none}
+.su .stepper .done .n svg{width:12px; height:12px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round}
+.su .stepper .ahead .t{color:var(--t3)}
+.su .pbar{display:none}
+/* action bar: stays at the bottom of the window while the step is longer than the screen */
+.su .abar{position:sticky; bottom:0; z-index:10; display:flex; align-items:center; gap:var(--s2); padding:var(--s4) 0 calc(var(--s6) + var(--sab)); margin-top:var(--s2); background:linear-gradient(to bottom, transparent, var(--page) 18px)}
+.su .abar .sp{flex:1}
+.su .abar .msg{color:var(--t2); font-size:var(--fs-cap); line-height:18px; text-align:right}
+.su .abar .btn2{height:40px; padding:0 var(--s5); align-self:auto}
+.su .abar .btn2.ghost{height:40px; background:var(--tile)}
+.su .btn2[disabled]{opacity:.4; cursor:not-allowed}
+.su .btn2.ghost.sm{height:28px; padding:0 12px; font-size:var(--fs-cap)}
+.su .btn2.busy{pointer-events:none; opacity:.7}
+
+/* ---------- parts ---------- */
+.su .card2 > .th + *{margin-top:calc(var(--s1) * -1)}
+.su .th .note{font-weight:400}
+.su .gl{display:inline-flex; margin:0; flex:none}
+.su .gl .si{width:16px; height:16px}
+.su .spin{width:16px; height:16px; display:block; animation:suspin .9s linear infinite}
+.su .spin circle{fill:none; stroke:var(--t3); stroke-width:2; stroke-dasharray:24 60; stroke-linecap:round}
+@keyframes suspin{to{transform:rotate(360deg)}}
+.su .pend{width:16px; height:16px; border-radius:50%; box-shadow:inset 0 0 0 1.5px var(--hair-2); display:block}
+.su .ic{width:16px; height:16px; display:block; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; color:var(--t2); flex:none}
+.su .msgx{display:grid; grid-template-columns:18px minmax(0,1fr); gap:var(--s3); align-items:start; background:var(--inset); border-radius:var(--r-in); padding:var(--s3) var(--s4); color:var(--t2); text-wrap:pretty}
+.su .msgx > :first-child{margin-top:2px}
+.su .msgx b{color:var(--t1); font-weight:500}
+.su .msgx p{margin:0}
+.su .msgx p + p{margin-top:var(--s1)}
+.su .msgx.warn{background:color-mix(in srgb, var(--slow) 12%, var(--tile))}
+.su .msgx.err{background:color-mix(in srgb, var(--drop) 10%, var(--tile))}
+.su .msgx.err b{color:var(--t1)}
+.su .msgx .act{margin-top:var(--s2); display:flex; gap:var(--s2); flex-wrap:wrap}
+.su .lnk{color:var(--t1); font-weight:500; text-decoration:underline; text-decoration-color:var(--hair-2); text-underline-offset:3px; border-radius:4px}
+.su .lnk:hover{text-decoration-color:currentColor}
+.su button.lnk{border:0; background:none; padding:0; font:inherit; cursor:pointer; align-self:flex-start; text-align:start}
+.su .err-t{color:var(--red-t); font-size:var(--fs-cap); line-height:18px; margin:0}
+.su .err-t:empty{display:none}
+/* copyable command */
+.su .cmd{display:inline-flex; align-items:center; gap:2px; max-width:100%; min-width:0; height:28px; padding:0 2px 0 10px; border-radius:8px; background:var(--inset); box-shadow:inset 0 0 0 1px var(--hair); color:var(--t1); vertical-align:middle}
+.su .cmd code{white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0}
+.su .cmd button{width:26px; height:24px; border:0; border-radius:6px; background:none; color:var(--t2); display:grid; place-items:center; cursor:pointer; flex:none}
+.su .cmd button:hover{background:var(--tile); color:var(--t1)}
+.su .cmd svg{width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round}
+/* inputs */
+.su .xin{width:100%; min-width:0; height:40px; padding:0 14px; border-radius:var(--r-ctl); border:0; box-shadow:inset 0 0 0 1px var(--hair-2); background:var(--inset); color:var(--t1); font:inherit}
+.su .xin::placeholder{color:var(--t3)}
+.su .xin:focus-visible{outline:2px solid var(--pin); outline-offset:1px}
+.su .xin[aria-invalid="true"]{box-shadow:inset 0 0 0 1.5px var(--drop)}
+.su .xin.code{font-family:var(--mono); font-size:15px; letter-spacing:.04em; height:44px}
+.su .xin.sm{height:32px; padding:0 12px}
+.su .fld{display:grid; gap:6px}
+.su .fld > label,.su .flab{font-weight:500}
+.su .row{display:flex; gap:var(--s2); align-items:center; min-width:0}
+.su .row > .xin{flex:1}
+.su .row .btn2{align-self:auto; flex:none}
+.su input.rb,.su input.cb{appearance:none; -webkit-appearance:none; width:18px; height:18px; margin:0; flex:none; display:grid; place-items:center; background:var(--tile); box-shadow:inset 0 0 0 1.5px var(--hair-2); cursor:pointer; transition:box-shadow .12s, background .12s}
+.su input.rb{border-radius:50%}
+.su input.rb:checked{box-shadow:inset 0 0 0 5px var(--t1)}
+.su input.cb{border-radius:5px}
+.su input.cb:checked{background:var(--t1); box-shadow:none}
+.su input.cb:checked::after{content:""; width:9px; height:5px; border:2px solid var(--tile); border-top:0; border-right:0; transform:translateY(-1px) rotate(-45deg)}
+.su input.rb:disabled,.su input.cb:disabled{opacity:.45; cursor:not-allowed}
+.su input.rb:focus-visible,.su input.cb:focus-visible{outline:2px solid var(--pin); outline-offset:2px}
+.su .xsel{appearance:none; -webkit-appearance:none; margin-top:4px; height:32px; padding:0 30px 0 12px; border:0; border-radius:var(--r-pill); background:var(--inset) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='%235B626C' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 11px center; color:var(--t1); font:inherit; font-weight:500; cursor:pointer; max-width:100%}
+:root[data-theme="dark"] .su .xsel{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='%23A9AFB7' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.su .xsel:hover{box-shadow:0 0 0 1px var(--hair-2)}
+.su .xsel:focus-visible{outline:2px solid var(--pin); outline-offset:1px}
+.su .xsel:disabled{opacity:.45; cursor:not-allowed}
+/* list rows inside a card */
+.su .lst{display:grid}
+.su .lst > *{border-top:1px solid var(--hair)}
+.su .lst > :first-child{border-top:0}
+.su .lr{display:grid; grid-template-columns:18px minmax(0,1fr) auto; gap:var(--s1) var(--s3); align-items:center; min-height:52px; padding:var(--s2) 0}
+.su .lr > input{align-self:center}
+.su .lr .nm{display:grid; gap:var(--s1); min-width:0}
+.su .lr .nm b{font-weight:500; overflow-wrap:anywhere}
+.su .lr .nm b .tg{margin-left:6px}
+.su .lr .nm small{color:var(--t2); font-size:var(--fs-cap); line-height:18px; overflow-wrap:anywhere}
+.su .lr .rt{display:flex; gap:var(--s2); align-items:center; justify-content:flex-end; flex-wrap:wrap; min-width:0}
+.su .lr .rate{color:var(--t2); font-size:var(--fs-cap); white-space:nowrap; font-variant-numeric:tabular-nums}
+.su .lr.off .nm{opacity:.55}
+.su .tg{display:inline-flex; flex-direction:row; gap:4px; align-items:center; height:20px; padding:0 8px; border-radius:var(--r-pill); background:var(--inset); color:var(--t2); font-size:var(--fs-micro); font-weight:500; white-space:nowrap; vertical-align:1px}
+.su .tg.ok{background:color-mix(in srgb, var(--ok) 16%, var(--tile)); color:var(--t1)}
+.su .tg.warn{background:color-mix(in srgb, var(--slow) 20%, var(--tile)); color:var(--t1)}
+.su .lr .ed{grid-column:2 / -1; display:flex; gap:var(--s2); align-items:center; max-width:420px}
+.su .grp{display:grid; gap:var(--s2)}
+.su .grp > h3{margin:0; font-size:var(--fs-cap); line-height:16px; font-weight:600; color:var(--t3); text-transform:none; letter-spacing:0}
+
+/* step 1: router card, facts, check sections */
+.su .rid{display:grid; grid-template-columns:28px minmax(0,1fr) auto; gap:var(--s3); align-items:start}
+.su .rid .si{width:28px; height:28px}
+.su .rid h2{margin:0; font-size:18px; line-height:26px; font-weight:600; letter-spacing:-.015em}
+.su .rid p{margin:0}
+.su .rid .sub{margin-top:2px}
+.su .facts{margin:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--s3) var(--s4); padding:var(--s4); border-radius:var(--r-in); background:var(--inset)}
+.su .facts div{min-width:0}
+.su .facts dt{color:var(--t3); font-size:var(--fs-cap); line-height:18px}
+.su .facts dd{margin:0; color:var(--t1); font-weight:500; overflow-wrap:anywhere}
+.su .rstat{display:flex; flex-wrap:wrap; gap:var(--s1) var(--s5); align-items:center; justify-content:space-between}
+.su .note.run{display:inline-flex; gap:var(--s2); align-items:center}
+.su .sect{gap:var(--s2)}
+.su .ckl{display:grid}
+.su .ckr{display:grid; grid-template-columns:18px 168px minmax(0,1fr) 76px; column-gap:var(--s3); row-gap:6px; align-items:start; padding:10px 0; border-top:1px solid var(--hair)}
+.su .ckr:first-child{border-top:0}
+.su .ckr > .gl{margin-top:2px}
+.su .ckr .lb{font-weight:500}
+.su .ckr > .sm{color:var(--t2); text-wrap:pretty; min-width:0}
+.su .ckr .sm .cmd{margin-top:6px; display:flex; width:max-content}
+.su .ckr .sm .hint{display:block; color:var(--t3); font-size:var(--fs-cap); line-height:18px; margin-top:2px}
+.su .ckr .ac{display:flex; gap:var(--s2); justify-content:flex-end}
+.su .ckr > .sm{max-width:62ch}
+/* install offer inside a check row */
+.su .inst{display:flex; flex-wrap:wrap; align-items:center; gap:var(--s1) var(--s3); margin-top:var(--s2)}
+.su .inst small{color:var(--t2); font-size:var(--fs-cap); line-height:18px}
+.su .inst small.nope{flex-basis:100%; color:var(--t2)}
+.su .inst .btn2[disabled]{opacity:.45}
+.su .tg.q{background:color-mix(in srgb, var(--blue) 14%, var(--tile)); color:var(--t1)}
+.su .btn2.sm:not(.ghost){height:28px; padding:0 14px; font-size:var(--fs-cap); align-self:auto}
+.su details.diy{margin-top:var(--s2)}
+.su details.diy summary{cursor:pointer; width:max-content; list-style:none; display:inline-flex; align-items:center; gap:6px; color:var(--t3); font-size:var(--fs-cap); line-height:18px; border-radius:4px}
+.su details.diy summary:hover{color:var(--t2)}
+.su details.diy .cmd{margin-top:6px; display:flex; width:max-content; max-width:100%}
+.su .ckr .dt{grid-column:2 / -1; display:grid; gap:var(--s2); background:var(--inset); border-radius:var(--r-in); padding:var(--s3) var(--s4); margin-top:2px}
+.su .ckr .dt > div{display:grid; gap:var(--s1)}
+.su .ckr .dt b{font-weight:500}
+.su .ckr .dt p{margin:0; color:var(--t2)}
+.su .ckr .dt .note{color:var(--t3)}
+.su .ckr.sk{grid-template-columns:18px 168px minmax(0,1fr); align-items:center}
+.su .sk i{display:block; height:10px; border-radius:999px; background:var(--track); animation:supulse 1.2s ease-in-out infinite}
+.su .sk i.c{width:16px; height:16px; border-radius:50%}
+@keyframes supulse{50%{opacity:.45}}
+.su .count{display:flex; gap:var(--s1) var(--s4); flex-wrap:wrap; color:var(--t2)}
+.su .count span{display:inline-flex; align-items:center; gap:6px}
+
+/* step 2: live device table */
+.su .ndt{display:grid}
+.su .ndr{display:grid; grid-template-columns:minmax(84px,.8fr) minmax(110px,1fr) 190px 150px; column-gap:var(--s3); align-items:center; min-height:44px; padding:6px 0; border-top:1px solid var(--hair)}
+.su .ndr.hd{min-height:28px; border-top:0; color:var(--t3); font-size:var(--fs-cap)}
+.su .ndr .dn{font-family:var(--mono); font-size:12px; font-weight:500; overflow-wrap:anywhere}
+.su .ndr .ds{color:var(--t2); font-size:var(--fs-cap); line-height:16px; text-wrap:pretty}
+.su .ndr .ds.down{color:var(--t3)}
+.su .ndr .rr{display:grid; grid-template-columns:84px minmax(0,1fr); line-height:16px; gap:var(--s2); align-items:center; font-size:var(--fs-cap); color:var(--t2); font-variant-numeric:tabular-nums; white-space:nowrap}
+.su .ndr .bar{height:6px; border-radius:999px; background:var(--track); overflow:hidden}
+.su .ndr .bar b{display:block; height:100%; width:0; border-radius:999px; background:var(--cat-1); transition:width .6s ease}
+.su .ndr .na{display:flex; justify-content:flex-end; align-items:center; gap:var(--s2); min-width:0}
+.su .ndr .na .tg{max-width:100%; overflow:hidden; text-overflow:ellipsis}
+.su .addf{display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; gap:var(--s2) var(--s3); align-items:center; padding-top:var(--s3); border-top:1px solid var(--hair)}
+.su .sub.ndlead{max-width:68ch}
+.su .ft .why b{font-weight:500; color:var(--t1)}
+.su .ft .why .ic{width:16px; height:16px; margin-top:1px}
+
+/* step 3: options */
+.su .opts{display:grid; gap:var(--s2)}
+.su .opt{display:grid; grid-template-columns:18px minmax(0,1fr) auto; gap:var(--s1) var(--s3); align-items:start; padding:var(--s3) var(--s4); border-radius:var(--r-in); background:var(--inset); cursor:pointer; box-shadow:inset 0 0 0 1px transparent; transition:box-shadow .12s, background .12s}
+.su .opt > input{margin-top:1px}
+@media (max-width:600px){ .su .opt{grid-template-columns:18px minmax(0,1fr)} .su .opt > :nth-child(3){grid-column:2; justify-self:start; margin-top:2px} }
+.su .opt:hover{box-shadow:inset 0 0 0 1px var(--hair-2)}
+.su .opt.on{background:var(--tile); box-shadow:inset 0 0 0 1.5px var(--t1)}
+.su .opt.dis{cursor:not-allowed; background:none; box-shadow:inset 0 0 0 1px var(--hair)}
+.su .opt.dis:hover{box-shadow:inset 0 0 0 1px var(--hair)}
+.su .opt .ot{display:flex; gap:var(--s1) var(--s2); align-items:baseline; flex-wrap:wrap; min-width:0}
+.su .opt .ot b{font-weight:600}
+.su .opt .ot code{color:var(--t2); overflow-wrap:anywhere}
+.su .opt .od{grid-column:2 / -1; display:grid; gap:var(--s1); color:var(--t2); text-wrap:pretty}
+.su .opt .od .w{display:grid; grid-template-columns:16px minmax(0,1fr); gap:var(--s2); align-items:start; color:var(--t1)}
+.su .opt .od .w .si{margin-top:2px}
+.su .opt.dis .ot,.su .opt.dis .od{opacity:.62}
+.su .opts.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.su .opts.three .opt{grid-template-columns:18px minmax(0,1fr)}
+.su .opts.three .od{grid-column:2}
+.su .est{display:flex; gap:var(--s1) var(--s5); flex-wrap:wrap; color:var(--t2)}
+.su .est b{color:var(--t1); font-weight:500}
+
+/* step 4: feature rows */
+.su .ft{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--s1) var(--s4); align-items:start; padding:var(--s3) 0; border-top:1px solid var(--hair)}
+.su .ft:first-child,.su .th + .ft{border-top:0}
+.su .ft .fh{display:grid; gap:var(--s1); min-width:0}
+.su .ft .fh b{font-weight:500}
+.su .ft .fh p{margin:0; color:var(--t2); text-wrap:pretty}
+.su .ft .cost{display:flex; gap:2px var(--s3); flex-wrap:wrap; color:var(--t3); font-size:var(--fs-cap); line-height:18px; margin-top:2px}
+.su .ft .cost span{white-space:nowrap}
+.su .ft .cost em{font-style:normal; color:var(--t2)}
+.su .ft > .sw,.su .ft > .fx{margin-top:1px}
+.su .ft .fx{color:var(--t3); font-size:var(--fs-cap); white-space:nowrap}
+.su .ft .why{grid-column:1 / -1; display:grid; grid-template-columns:16px minmax(0,1fr); gap:var(--s2); align-items:start; color:var(--t2); font-size:var(--fs-cap); line-height:18px}
+.su .ft .why .si{margin-top:1px}
+.su .ft .why .cmd{margin-top:4px; display:flex; width:max-content}
+.su .ft.na .fh b{color:var(--t2)}
+.su .ft.na .fh p,.su .ft.na .cost{opacity:.75}
+
+/* step 5 */
+.su .pwr{display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:var(--s2); align-items:center}
+.su .pwr.one{grid-template-columns:minmax(0,1fr) auto}
+.su .pwr .btn2{align-self:auto; height:40px}
+.su .stmt{font-size:15px; line-height:23px; color:var(--t1); margin:0; text-wrap:pretty}
+
+/* step 6: settings on the left, what happens on the right */
+.su .rvg{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:var(--s4); align-items:start}
+.su .rvc{display:grid; gap:var(--s4); min-width:0}
+.su .kv.rv .nb{width:46px; flex:none}
+.su .kv.rv > div{min-height:48px; align-items:center}
+.su .kv.rv .k{min-width:84px}
+.su .kv.rv .v{flex:1; text-align:left; white-space:normal; overflow:visible; color:var(--t1)}
+.su .kv.rv .btn2{flex:none; align-self:center}
+.su .bl{margin:0; padding:0; list-style:none; display:grid; gap:var(--s2)}
+.su .bl li{display:grid; grid-template-columns:18px minmax(0,1fr); gap:var(--s3); align-items:start}
+.su .bl li > :first-child{margin-top:2px}
+.su .bl .bdot{width:6px; height:6px; border-radius:50%; background:var(--t3); margin:8px 0 0 5px}
+.su .bl li small{display:block; margin-top:2px; color:var(--t2); font-size:var(--fs-cap); line-height:18px; overflow-wrap:anywhere}
+.su .bl li .err-t{margin-top:2px}
+.su .ask{display:grid; gap:var(--s3)}
+.su .ask .opts{display:flex; flex-wrap:wrap}
+.su .ask .opt{flex:1 1 auto}
+.su .ask .opt b{white-space:nowrap}
+.su .ask .opt{grid-template-columns:18px minmax(0,1fr); align-items:center}
+.su details.cfg summary{cursor:pointer; color:var(--t2); font-weight:500; border-radius:4px; width:max-content; list-style:none; display:inline-flex; align-items:center; gap:6px}
+.su details:is(.diy,.cfg) summary::-webkit-details-marker{display:none}
+.su details:is(.diy,.cfg) summary::before{content:""; width:6px; height:6px; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor; transform:rotate(-45deg); transition:transform .15s; margin-right:2px}
+.su details:is(.diy,.cfg)[open] summary::before{transform:rotate(45deg)}
+.su details.cfg pre{margin:var(--s3) 0 0; padding:var(--s3) var(--s4); background:var(--inset); border-radius:var(--r-in); font:12px/18px var(--mono); color:var(--t1); overflow:auto; max-height:320px; white-space:pre}
+
+/* step 7 */
+.su .fdg{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0 var(--s6)}
+.su .fdg > div{display:grid; grid-template-columns:18px minmax(0,1fr); gap:var(--s3); align-items:start; padding:var(--s3) 0; border-top:1px solid var(--hair)}
+.su .fdg > div:nth-child(-n+3){border-top:0}
+.su .fdg > div > :first-child{margin-top:2px}
+.su .fdg b{font-weight:500; display:block}
+.su .fdg small{display:block; color:var(--t2); font-size:var(--fs-cap); line-height:18px}
+
+/* ---------- step 0: claim ---------- */
+.su .claim{min-height:calc(100dvh - 48px); display:grid; place-items:center; padding:var(--s6) var(--s4) var(--s10)}
+.su .claim .card2{width:min(460px,100%); padding:var(--s6) var(--s6) var(--s5); gap:var(--s4)}
+.su .claim h1{margin:0; font-size:22px; line-height:28px; font-weight:600; letter-spacing:-.02em}
+.su .claim p{margin:0; color:var(--t2); text-wrap:pretty}
+.su .claim .btn2{padding:0 var(--s5); align-self:flex-end}
+.su .claim .msgx{font-size:var(--fs-body)}
+
+/* ---------- medium: the ledger follows the step ---------- */
+@media (max-width:1180px){
+  .su .wmain{grid-template-columns:minmax(0,1fr); grid-template-areas:"pbar" "head" "body" "ctx" "bar"}
+  .su .ctx{position:static}
+  .su .rvg{grid-template-columns:minmax(0,1fr)}
+  .su .fdg{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .su .fdg > div:nth-child(3){border-top:1px solid var(--hair)}
+  .su .ledl li.here::after{left:-12px}
+}
+/* ---------- phone ---------- */
+@media (max-width:900px){
+  .su .wz{grid-template-columns:minmax(0,1fr); gap:0; padding-top:0}
+  .su .wmain,.su .wmain.wide{column-gap:0}
+  .su .stepper{display:none}
+  .su .pbar{display:grid; gap:var(--s2); position:sticky; top:48px; z-index:15; background:var(--page); padding:var(--s3) 0 var(--s3); margin-bottom:var(--s1)}
+  .su .pbar .pbt{display:flex; justify-content:space-between; gap:var(--s3); color:var(--t2); font-size:var(--fs-cap); font-weight:500}
+  .su .pbar .pbt span:last-child{color:var(--t3); font-weight:400}
+  .su .pbar .pbg{height:4px; border-radius:999px; background:var(--track); overflow:hidden}
+  .su .pbar .pbg b{display:block; height:100%; background:var(--t1); border-radius:999px; transition:width .25s}
+  .su .abar{margin:var(--s2) calc(var(--gut) * -1) 0; padding:var(--s3) var(--gut) calc(var(--s3) + var(--sab)); background:var(--page); box-shadow:0 -1px 0 var(--hair)}
+  .su .abar .btn2{flex:1 1 0; justify-content:center}
+  .su .abar .sp{display:none}
+  .su .abar .msg{display:none}
+}
+@media (max-width:600px){ .brand{display:none} .logo{padding:0 14px; margin-right:auto} }
+@media (max-width:760px){
+  .su .whead h1{font-size:24px; line-height:30px}
+  .su .whead .sub{font-size:var(--fs-body)}
+  .su .ckr{grid-template-columns:18px minmax(0,1fr) auto}
+  .su .ckr .lb{grid-column:2}
+  .su .ckr > .sm{grid-column:2; grid-row:2}
+  .su .ckr .ac{grid-column:3; grid-row:1 / span 2; align-self:start}
+  .su .ckr .dt{grid-column:1 / -1}
+  .su .ckr.sk{grid-template-columns:18px minmax(0,1fr)}
+  .su .ckr.sk > i:last-child{display:none}
+  .su .ckr .sm .cmd{width:auto}
+  .su .ndr{grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"n a" "s r"; row-gap:4px; padding:var(--s2) 0}
+  .su .ndr.hd{display:none}
+  .su .ndr .dn{grid-area:n} .su .ndr .ds{grid-area:s} .su .ndr .rr{grid-area:r; grid-template-columns:auto 48px; justify-self:end} .su .ndr .na{grid-area:a}
+  .su .ndr .rr .bar{order:2}
+  .su .addf{grid-template-columns:minmax(0,1fr) auto}
+  .su .addf .xin{grid-column:1 / -1}
+  .su .opts.three,.su .ask .opts{grid-template-columns:minmax(0,1fr)}
+  .su .pwr{grid-template-columns:minmax(0,1fr) auto}
+  .su .pwr .xin{grid-column:1 / -1}
+  .su .pwr .btn2{justify-self:stretch}
+  .su .fdg{grid-template-columns:minmax(0,1fr)}
+  .su .fdg > div:nth-child(2){border-top:1px solid var(--hair)}
+  .su .facts{grid-template-columns:repeat(2,minmax(0,1fr)); padding:var(--s3)}
+  .su .rid{grid-template-columns:28px minmax(0,1fr)}
+  .su .rid > .btn2{grid-column:1 / -1; justify-self:start}
+  .su .ckr{grid-template-columns:18px minmax(0,1fr) auto}
+  .su .addf{grid-template-columns:minmax(0,1fr) auto}
+  .su .addf .flab{grid-column:1 / -1}
+  .su .led{padding:var(--s4)}
+  .su .ssum{white-space:normal; flex-wrap:wrap; justify-content:flex-end}
+  .su .xin,.su .xsel{font-size:16px}
+  .su .claim{place-items:start center; padding-top:var(--s6)}
+  .su .claim .card2{padding:var(--s5) var(--s4) var(--s4)}
+  .su .lr{grid-template-columns:18px minmax(0,1fr)}
+  .su .lr .rt{grid-column:2; justify-content:flex-start}
+  .su .kv.rv > div{flex-wrap:wrap; row-gap:var(--s1); padding:var(--s2) 0}
+  .su .kv.rv .k{flex-basis:100%}
+  .su .kv.rv .v{flex:1 1 0}
+  .su .cmd{height:32px}
+}
+@media (max-width:760px),(pointer:coarse){ .su .btn2.ghost.sm{height:32px} .su .xsel{height:36px} }
+.sr{position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap}
+
+/* New design (beta, set from the dashboard's Settings): the same tighter radius scale */
+[data-redesign] .nv{--r-card:14px; --r-in:10px; --r-ctl:8px}

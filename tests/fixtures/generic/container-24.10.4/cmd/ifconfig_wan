@@ -1,0 +1,10 @@
+wan       Link encap:Ethernet  HWaddr 02:00:5e:10:00:0a  
+          inet addr:100.64.0.3  Bcast:100.64.0.4  Mask:255.255.255.0
+          inet6 addr: fe80::5eff:fe10:9/64 Scope:Link
+          inet6 addr: 2001:db8:ffff::77/64 Scope:Global
+          UP BROADCAST RUNNING NOARP  MTU:1500  Metric:1
+          RX packets:0 errors:0 dropped:0 overruns:0 frame:0
+          TX packets:12 errors:0 dropped:0 overruns:0 carrier:0
+          collisions:0 txqueuelen:1000 
+          RX bytes:0 (0.0 B)  TX bytes:848 (848.0 B)
+

@@ -1,0 +1,29 @@
+#!/bin/sh
+# fake curl for jiospidown's Cloudflare Access check (remote/verify.lua): https requests answer
+# according to $FAKE_ROOT/var/fake/verify (access | public | unreachable | 530). "public" gives
+# the dashboard's own answer: with FAKE_VERIFY_FORWARD=<host:port> (end to end) the request really
+# goes to the local dashboard, else the probe nonce file in $FAKE_RUN/remote is checked here.
+# Everything else goes to the real curl (curl.real).
+F="$FAKE_ROOT/var/fake"
+# end to end the collector's environment can't be set, so the forward target can be a file too
+[ -n "${FAKE_VERIFY_FORWARD:-}" ] || FAKE_VERIFY_FORWARD=$(cat "$F/verify.forward" 2>/dev/null)
+url=""; out=/dev/null; prev=""
+for a in "$@"; do case "$prev" in -o) out=$a ;; esac; case "$a" in https://*) url=$a ;; esac; prev=$a; done
+real() { for r in /usr/bin/curl.real; do [ -x "$r" ] && exec "$r" "$@"; done; echo "fake curl: no real curl" >&2; exit 2; }
+[ -n "$url" ] || real "$@"
+mode=$(cat "$F/verify" 2>/dev/null || echo access)
+host=$(echo "$url" | sed 's#^https://##; s#[/:?].*##'); path=$(echo "$url" | sed 's#^https://[^/]*##')
+echo "$url" >> "$F/verify.log"
+case "$mode" in
+access) printf 'HTTP/2 302 \r\nlocation: https://example.cloudflareaccess.com/cdn-cgi/access/login/%s?kid=fake&redirect_url=%%2F\r\n\r\n' "$host"; : > "$out"; exit 0 ;;
+unreachable) echo "curl: (6) Could not resolve host: $host" >&2; exit 6 ;;
+530) printf 'HTTP/2 530 \r\ncontent-type: text/plain\r\n\r\n'; echo "error code: 1033" > "$out"; exit 0 ;;
+public)
+  if [ -n "$FAKE_VERIFY_FORWARD" ]; then exec /usr/bin/curl.real -sS -o "$out" -D - --max-time 10 "http://$FAKE_VERIFY_FORWARD$path"; fi
+  n=$(echo "$url" | sed -n 's/.*[?&]n=\([0-9a-f]*\).*/\1/p')
+  if [ -n "$n" ] && [ -f "${FAKE_RUN:-$FAKE_ROOT/tmp/jiospidown}/remote/probe-$n" ]; then
+    printf 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n'; printf '{"jiospidown_probe":"%s"}' "$n" > "$out"
+  else printf 'HTTP/1.1 404 Not Found\r\n\r\n'; echo '{"error":"not found"}' > "$out"; fi
+  exit 0 ;;
+esac
+exit 2

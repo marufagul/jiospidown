@@ -1,0 +1,16 @@
+{
+	"kernel": "6.12.40",
+	"hostname": "OpenWrt",
+	"system": "ARMv8 Processor rev 4",
+	"model": "JioRouter AX6000 JIDU6101",
+	"board_name": "jio,jidu6101",
+	"rootfs_type": "squashfs",
+	"release": {
+		"distribution": "OpenWrt",
+		"version": "25.12.6",
+		"revision": "r33311-981c978eff",
+		"target": "mediatek/filogic",
+		"description": "OpenWrt 25.12.6 r33311-981c978eff",
+		"builddate": "1795000000"
+	}
+}

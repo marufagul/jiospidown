@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Validate state documents against docs/schema/state.v2.schema.json (plan sections 5 and 13).
+
+  python3 dev/check-schema.py              the real jiospidownd output in tests/golden/airtel-v2/ and airtel-real/,
+                                           dev/fixture.json, and dev/mock.py's op=state for both
+                                           devices and every capability switch
+  python3 dev/check-schema.py --also a.json ...   the same plus these files (dev/test.sh passes
+                                           jiospidownd --oneshot output for the generic fixtures)
+  python3 dev/check-schema.py a.json ...   only these files
+
+Uses the `jsonschema` package when it is installed (Draft 2020-12); otherwise a small built-in
+validator that covers the keywords the schema uses (type, const, enum, properties, required,
+additionalProperties, propertyNames, items, prefixItems, min/maxItems, minimum, maximum,
+exclusiveMinimum, pattern, $ref, allOf, anyOf). Before checking, an empty object is turned into
+an empty array wherever the schema expects an array: Lua cannot tell the two apart (plan 5.1).
+Run by dev/test.sh. Exit status 1 on any error."""
+import json, os, re, sys, importlib.util, itertools
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCHEMA_PATH = os.path.join(HERE, '..', 'docs', 'schema', 'state.v2.schema.json')
+GOLDEN = []
+SCHEMA = json.load(open(SCHEMA_PATH))
+CHANNELS_PATH = os.path.join(HERE, '..', 'docs', 'schema', 'channels.v1.schema.json')
+STATE_SCHEMA, CHANNELS_SCHEMA = SCHEMA, json.load(open(CHANNELS_PATH))
+
+def resolve(s):
+    while isinstance(s, dict) and '$ref' in s:
+        ref = s['$ref']; assert ref.startswith('#/'), ref
+        node = SCHEMA
+        for part in ref[2:].split('/'): node = node[part]
+        s = node
+    return s
+
+def types_of(s):
+    s = resolve(s); t = s.get('type')
+    out = set([t] if isinstance(t, str) else t or [])
+    for k in ('allOf', 'anyOf'):
+        for sub in s.get(k, []): out |= types_of(sub)
+    return out
+
+def normalise(s, v):
+    """{} -> [] where an array (and not an object) is expected, [] -> {} the other way round, recursively."""
+    s = resolve(s)
+    t = types_of(s)
+    if v == {} and 'array' in t and 'object' not in t: return []
+    if v == [] and 'object' in t and 'array' not in t: return {}
+    if isinstance(v, dict):
+        props, extra = s.get('properties', {}), s.get('additionalProperties')
+        for sub in s.get('allOf', []): props = {**resolve(sub).get('properties', {}), **props}
+        return {k: normalise(props[k], x) if k in props else normalise(extra, x) if isinstance(extra, dict) else x for k, x in v.items()}
+    if isinstance(v, list):
+        pre, it = s.get('prefixItems', []), s.get('items')
+        return [normalise(pre[i], x) if i < len(pre) else normalise(it, x) if isinstance(it, dict) else x for i, x in enumerate(v)]
+    return v
+
+TYPES = {'object': dict, 'array': list, 'string': str, 'boolean': bool, 'null': type(None)}
+def is_type(v, t):
+    if t == 'integer': return isinstance(v, int) and not isinstance(v, bool) or isinstance(v, float) and v.is_integer()
+    if t == 'number': return isinstance(v, (int, float)) and not isinstance(v, bool)
+    return isinstance(v, TYPES[t])
+
+def check(s, v, path, errs):
+    s = resolve(s)
+    if s is True or s == {}: return
+    t = s.get('type')
+    if t is not None:
+        ts = [t] if isinstance(t, str) else t
+        if not any(is_type(v, x) for x in ts): errs.append(f'{path}: expected {"/".join(ts)}, got {json.dumps(v)[:60]}'); return
+    if 'const' in s and v != s['const']: errs.append(f'{path}: must be {s["const"]!r}')
+    if 'enum' in s and v not in s['enum']: errs.append(f'{path}: {v!r} not one of {s["enum"]}')
+    for sub in s.get('allOf', []): check(sub, v, path, errs)
+    if 'anyOf' in s:
+        if not any(not (lambda e: (check(sub, v, path, e), e)[1])([]) for sub in s['anyOf']): errs.append(f'{path}: matches none of anyOf')
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        if 'minimum' in s and v < s['minimum']: errs.append(f'{path}: {v} < {s["minimum"]}')
+        if 'maximum' in s and v > s['maximum']: errs.append(f'{path}: {v} > {s["maximum"]}')
+        if 'exclusiveMinimum' in s and v <= s['exclusiveMinimum']: errs.append(f'{path}: {v} <= {s["exclusiveMinimum"]}')
+    if isinstance(v, str) and 'pattern' in s and not re.search(s['pattern'], v): errs.append(f'{path}: {v!r} does not match {s["pattern"]}')
+    if isinstance(v, dict):
+        for k in s.get('required', []):
+            if k not in v: errs.append(f'{path}: missing {k}')
+        props, extra = s.get('properties', {}), s.get('additionalProperties', True)
+        for k, x in v.items():
+            if 'propertyNames' in s: check(s['propertyNames'], k, f'{path}.{k} (name)', errs)
+            if k in props: check(props[k], x, f'{path}.{k}', errs)
+            elif extra is False: errs.append(f'{path}: unexpected {k}')
+            elif isinstance(extra, dict): check(extra, x, f'{path}.{k}', errs)
+    if isinstance(v, list):
+        if 'minItems' in s and len(v) < s['minItems']: errs.append(f'{path}: fewer than {s["minItems"]} items')
+        if 'maxItems' in s and len(v) > s['maxItems']: errs.append(f'{path}: more than {s["maxItems"]} items')
+        pre, it = s.get('prefixItems', []), s.get('items')
+        for i, x in enumerate(v):
+            sub = pre[i] if i < len(pre) else it if isinstance(it, dict) else None
+            if sub is not None: check(sub, x, f'{path}[{i}]', errs)
+
+def validate(doc, schema=None):
+    global SCHEMA
+    SCHEMA = schema or STATE_SCHEMA   # resolve() and the rest read the global
+    try: return _validate(doc)
+    finally: SCHEMA = STATE_SCHEMA
+
+def _validate(doc):
+    doc = normalise(SCHEMA, doc)
+    try:
+        import jsonschema
+    except ImportError:
+        errs = []; check(SCHEMA, doc, '$', errs); return errs
+    v = jsonschema.Draft202012Validator(SCHEMA)
+    return [f'$.{".".join(str(p) for p in e.absolute_path)}: {e.message}' for e in v.iter_errors(doc)]
+
+def mock_states():
+    spec = importlib.util.spec_from_file_location('jiospidown_mock', os.path.join(HERE, 'mock.py'))
+    mock = importlib.util.module_from_spec(spec); spec.loader.exec_module(mock)
+    sw = list(mock.SWITCHES)
+    for dev in ('jio', 'generic'):
+        for combo in [()] + [(s,) for s in sw] + [tuple(sw)]:
+            argv = ['--device', dev] + [f'--{s}' for s in combo]
+            mock.configure(argv)
+            for _ in range(3): yield 'mock.py ' + ' '.join(argv), mock.state()   # a few ticks: the feed is random
+
+def mock_channels():
+    import importlib
+    sys.path.insert(0, HERE)
+    mc = importlib.import_module('mock_channels')
+    for opt in ({}, {'empty': True}, {'radar': 0}, {'radar': 3}, {'read-only-channels': True}, {'unread-busy': True}):
+        yield 'mock_channels ' + json.dumps(opt), mc.channels(opt)
+    # a change under way (op=chan_set): the document reports it and leaves the restarting radio out
+    saved = dict(mc.LAST), dict(mc.SET)
+    mc.change({'band': '5', 'ch': 149, 'width': 80}, {})
+    yield 'mock_channels after chan_set', mc.channels({})
+    mc.LAST.clear(); mc.LAST.update(saved[0]); mc.SET.clear(); mc.SET.update(saved[1])
+
+def main(paths):
+    also = paths[:1] == ['--also']
+    if also: paths = paths[1:]
+    files = [(p, json.load(open(p))) for p in paths]
+    rel = lambda p: os.path.relpath(p, os.path.join(HERE, '..'))
+    docs = files if paths and not also else \
+        [(rel(p), json.load(open(p))) for p in GOLDEN] + files + \
+        [('dev/fixture.json', json.load(open(os.path.join(HERE, 'fixture.json'))))] + list(mock_states())
+    chans = [] if paths and not also else list(mock_channels())
+    bad = 0
+    for name, doc, schema in [(n, d, None) for n, d in docs] + [(n, d, CHANNELS_SCHEMA) for n, d in chans]:
+        errs = validate(doc, schema)
+        if errs:
+            bad += 1; print(f'check-schema: {name}'); [print('  ' + e) for e in errs[:20]]
+    seen = len({n for n, _ in docs})
+    print(f'check-schema: {"ok" if not bad else "FAILED"}, {seen} documents against {os.path.relpath(SCHEMA_PATH)}'
+          + (f', {len(chans)} against {os.path.relpath(CHANNELS_PATH)}' if chans else ''))
+    return 1 if bad else 0
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

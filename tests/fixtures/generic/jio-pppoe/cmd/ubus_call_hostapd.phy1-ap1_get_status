@@ -1,0 +1,22 @@
+{
+	"status": "ENABLED",
+	"bssid": "02:00:5e:20:ff:03",
+	"ssid": "ExampleNet-guest",
+	"freq": 5180,
+	"channel": 36,
+	"op_class": 134,
+	"beacon_interval": 100,
+	"phy": "phy1",
+	"rrm": {
+		"neighbor_report_tx": 0
+	},
+	"wps": {
+		"pbc_in_progress": false,
+		"last_wps_result": "None"
+	},
+	"airtime": {
+		"time": 9999,
+		"time_busy": 1234,
+		"utilization": 12
+	}
+}

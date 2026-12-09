@@ -1,0 +1,45 @@
+#!/usr/bin/lua
+-- fake cloudflared: `tunnel ... --metrics <addr> run` with TUNNEL_TOKEN in the environment.
+-- Serves Prometheus metrics on <addr> (cloudflared_tunnel_ha_connections from
+-- $FAKE_ROOT/var/fake/cf.conns, default 4), records its argv (cf.args) and whether the token was
+-- in the environment and well formed (cf.token: ok | missing | bad). Never prints the token.
+local nixio = require "nixio"
+require "nixio.util"   -- writeall
+local F = (os.getenv("FAKE_ROOT") or "") .. "/var/fake"
+os.execute("mkdir -p '" .. F .. "'")
+local function put(n, s) local f = io.open(F .. "/" .. n, "w"); if f then f:write(s); f:close() end end
+local function get(n) local f = io.open(F .. "/" .. n); if not f then return nil end; local s = f:read("*a"); f:close(); return s end
+local function log(s)
+  if (os.getenv("FAKE_ROOT") or "") ~= "" then local f = io.open(F .. "/syslog", "a"); if f then f:write(os.date() .. " daemon.err cloudflared[" .. nixio.getpid() .. "]: " .. s .. "\n"); f:close() end
+  else os.execute("logger -t cloudflared '" .. s:gsub("'", "") .. "'") end
+end
+if arg[1] == "--version" or arg[1] == "version" then print("cloudflared version 2026.11.2 (built fake)"); return end
+put("cf.args", table.concat(arg, " "))
+local tok = os.getenv("TUNNEL_TOKEN")
+if not tok or tok == "" then put("cf.token", "missing"); log("ERR Provide a tunnel token"); os.exit(1) end
+if not tok:match("^eyJ[%w%+/=_%-]+$") then put("cf.token", "bad"); log("ERR invalid tunnel token"); os.exit(1) end
+put("cf.token", "ok")
+put("cf.gomemlimit", os.getenv("GOMEMLIMIT") or "")
+local addr = "127.0.0.1:20241"
+for i = 1, #arg do if arg[i] == "--metrics" then addr = arg[i + 1] end end
+local host, port = addr:match("^(.-):(%d+)$")
+log("INF Starting tunnel tunnelID=00000000-0000-0000-0000-000000000000 token=" .. tok)   -- masked by jiospidown's log reader
+local s = nixio.bind(host, tonumber(port), "inet", "stream")
+if not s then log("ERR metrics address in use"); os.exit(1) end
+s:listen(8)
+log("INF Registered tunnel connection connIndex=0 location=bom01 protocol=http2")
+while true do
+  local c = s:accept()
+  if c then
+    c:setopt("socket", "rcvtimeo", 2)
+    -- read the whole request (uclient-fetch sends it in pieces), or the close resets it
+    local req = ""
+    repeat local d = c:read(2048); req = req .. (d or "") until not d or d == "" or req:find("\r\n\r\n", 1, true) or #req > 8192
+    local n = tonumber(get("cf.conns") or "") or 4
+    local body = "# HELP build_info Build and version information\n# TYPE build_info gauge\n" ..
+      'build_info{goversion="go1.22.5",revision="fake",type="",version="2026.11.2"} 1\n' ..
+      "# TYPE cloudflared_tunnel_ha_connections gauge\ncloudflared_tunnel_ha_connections " .. n .. "\n"
+    c:writeall("HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " .. #body .. "\r\n\r\n" .. body)
+    c:close()
+  end
+end

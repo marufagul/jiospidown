@@ -1,0 +1,11 @@
+CREATE TABLE IF NOT EXISTS devices (mac TEXT PRIMARY KEY, name TEXT, host TEXT, ip TEXT, first_seen INTEGER, last_seen INTEGER);
+CREATE TABLE IF NOT EXISTS dns     (ts INTEGER NOT NULL, mac TEXT, ip TEXT, domain TEXT NOT NULL, app TEXT);
+CREATE TABLE IF NOT EXISTS flows   (ts INTEGER NOT NULL, mac TEXT, ip TEXT, dst TEXT, proto TEXT, port INTEGER, bytes INTEGER);
+CREATE TABLE IF NOT EXISTS traffic (ts INTEGER NOT NULL, mac TEXT NOT NULL, down INTEGER, up INTEGER, sig INTEGER);
+CREATE TABLE IF NOT EXISTS events  (ts INTEGER NOT NULL, mac TEXT, kind TEXT, text TEXT);
+CREATE TABLE IF NOT EXISTS router  (ts INTEGER PRIMARY KEY, wan_rx INTEGER, wan_tx INTEGER, cpu REAL, mem REAL, conns INTEGER, clients INTEGER);
+CREATE INDEX IF NOT EXISTS dns_ts ON dns(ts);
+CREATE INDEX IF NOT EXISTS dns_mac_ts ON dns(mac, ts);
+CREATE INDEX IF NOT EXISTS flows_mac_ts ON flows(mac, ts);
+CREATE INDEX IF NOT EXISTS traffic_mac_ts ON traffic(mac, ts);
+CREATE INDEX IF NOT EXISTS events_ts ON events(ts);

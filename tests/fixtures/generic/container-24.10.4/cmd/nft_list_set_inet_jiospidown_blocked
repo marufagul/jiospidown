@@ -1,0 +1,7 @@
+table inet jiospidown {
+	set blocked {
+		type ether_addr
+		elements = { 02:00:5e:10:00:02,
+			     02:00:5e:10:00:0c }
+	}
+}

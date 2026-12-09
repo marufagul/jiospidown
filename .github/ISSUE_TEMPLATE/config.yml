@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Supported routers
+    url: https://github.com/marufagul/jiospidown/blob/main/docs/hardware.md
+    about: Check whether your router is already listed before sending a report.
+  - name: Security problem
+    url: https://github.com/marufagul/jiospidown/security/advisories/new
+    about: Report security issues privately, not as a public issue.

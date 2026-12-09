@@ -1,0 +1,19 @@
+#!/bin/sh
+# sandbox stand-in for /etc/init.d/jiospidown-tunnel (the real one needs procd): the same settings
+# and the same refusal rules, then the real tunnel-run with the fake cloudflared
+F="$FAKE_ROOT/var/fake"; mkdir -p "$F"; echo "$1" >> "$F/tunnel-init.log"
+get() { uci -q get "jiospidown.cloudflare.$1" 2>/dev/null; }
+case "$1" in
+start|restart)
+  [ "$1" = restart ] && "$0" stop
+  [ "$(get enabled)" = 1 ] && [ "$(get owner)" = jiospidown ] || exit 0
+  if [ "$(get public_stopped)" = 1 ] && [ "$(get allow_public)" != 1 ] && [ ! -f "${FAKE_RUN:-$FAKE_ROOT/tmp/jiospidown}/remote/tunnel-check" ]; then exit 0; fi
+  pidof cloudflared >/dev/null 2>&1 && exit 0
+  GOMEMLIMIT="$(get mem_limit_mb)MiB" "$FAKE_REPO/packaging/openwrt/jiospidown/files/tunnel-run" "$FAKE_ROOT$(get token_file)" "$FAKE_ROOT$(get bin)" \
+    tunnel --no-autoupdate --protocol "$(get protocol)" --metrics "$(get metrics)" run </dev/null >>"$F/tunnel.out" 2>&1 &
+  i=0; while [ $i -lt 3 ] && ! pidof cloudflared >/dev/null 2>&1; do sleep 1; i=$((i + 1)); done ;;
+stop) for p in $(pidof cloudflared); do kill "$p"; done; i=0; while [ $i -lt 3 ] && pidof cloudflared >/dev/null 2>&1; do sleep 1; i=$((i + 1)); done ;;
+enable) : > "$F/tunnel.enabled" ;;
+disable) [ -f "$F/tunnel.enabled" ] && mv "$F/tunnel.enabled" "$F/tunnel.disabled" ;;
+esac
+exit 0

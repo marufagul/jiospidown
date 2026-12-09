@@ -1,0 +1,5 @@
+Panic#1 Part1
+<1>[  77.1] CPU 0 Unable to handle kernel paging request at virtual address 00000010, epc == 8f0c2b34, ra == 8f0c2b20
+<4>[  77.2] epc   : 8f0c2b34 mt7603_mac_sta_poll+0x94/0x2a0 [mt7603e]
+<4>[  77.3] ra    : 8f0c2b20 mt7603_mac_sta_poll+0x80/0x2a0 [mt7603e]
+<0>[  77.9] Kernel panic - not syncing: Fatal exception in interrupt

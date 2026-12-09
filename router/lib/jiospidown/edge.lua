@@ -1,0 +1,122 @@
+-- edge: the HTTP edge of the API (plan 10). uhttpd runs api.lua as a CGI program; httpd.lua (no
+-- uhttpd) runs it in-process. Both hand this module the request; handlers take a request table
+-- and return a response table, and never see CGI variables or write to stdout.
+--
+--   req = { method, route = "x" | "setup" | "remote", name (the /<name> after setup or remote),
+--           query (raw), q(name), body (the JSON object, or {}), raw_body, cookie(name),
+--           secure (the page is https), auth (Authorization), remote_addr }
+--   res = { status, json = table | string, ctype?, cookies = { "name=value; ..." }?,
+--           headers = { name = value }?, raw = string? (a body sent as it is) }
+--
+--   MAX_BODY                           the largest body read (a setup draft is the largest);
+--                                      a larger one is answered 413, never cut or dropped
+--   request(getenv, read) -> req       from CGI variables and a reader for the body
+--   serve(req, routes) -> res          the cross-site rule and the body limit, then
+--                                      routes[req.route](req); an unknown route is 404
+--   parts(res) -> status, headers, cookies, body     what any server sends (httpd.lua); headers
+--                                      include HEADERS (frame, sniffing and referrer rules)
+--   render(res) -> string              the CGI answer (Status line, headers, body)
+--   cgi(routes)                        request from the process environment, render to stdout
+--   same(a, b) -> bool                 compare a secret without stopping at the first difference
+--   cookie(name, value, age, secure) -> a Set-Cookie value (HttpOnly, SameSite=Strict, Path=/; the
+--                                      value percent-encoded, as req.cookie decodes it)
+local M = {}
+
+M.MAX_BODY = 16384
+
+local function unpct(s) return (s:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end)) end
+
+-- compare without stopping at the first difference
+function M.same(a, b)
+  if type(a) ~= "string" or type(b) ~= "string" or b == "" then return false end
+  local d = #a == #b and 0 or 1
+  for i = 1, #b do if a:byte(i) ~= b:byte(i) then d = d + 1 end end
+  return d == 0
+end
+
+-- a cookie value is sent percent-encoded (request.cookie decodes it): a password may hold %, ; or =
+local function pct(s) return (tostring(s):gsub("[^%w%-%._~]", function(c) return string.format("%%%02X", c:byte()) end)) end
+
+function M.cookie(name, value, age, secure)
+  return name .. "=" .. pct(value) .. "; Path=/" .. (age and ("; Max-Age=" .. age) or "") .. "; HttpOnly; SameSite=Strict" .. (secure and "; Secure" or "")
+end
+
+-- uhttpd runs www/api/x, www/api/setup and www/api/remote; the last two get PATH_INFO=/<name>
+local ROUTES = { ["/api/x"] = "x", ["/api/setup"] = "setup", ["/api/remote"] = "remote" }
+
+function M.request(getenv, read)
+  local env = function(k) return getenv(k) end
+  local script = (env("SCRIPT_NAME") or ""):match("(/api/%w+)$") or "/api/x"
+  local route = ROUTES[script]
+  local name = (env("PATH_INFO") or ""):match("^/([%w_]+)/?$")
+  local query = env("QUERY_STRING") or ""
+  local cookies = env("HTTP_COOKIE") or ""
+  local req = {
+    method = env("REQUEST_METHOD") or "GET", route = route, name = name, query = query,
+    ctype = (env("CONTENT_TYPE") or ""):lower(), xjiospidown = env("HTTP_X_JIOSPIDOWN"),
+    auth = env("HTTP_AUTHORIZATION"), remote_addr = env("REMOTE_ADDR"),
+    -- behind a tunnel: the proxy says so, or the page itself was https (uhttpd passes Origin, not X-Forwarded-*)
+    secure = env("HTTP_X_FORWARDED_PROTO") == "https" or (env("HTTP_ORIGIN") or ""):match("^https://") ~= nil,
+    length = tonumber(env("CONTENT_LENGTH") or "0") or 0,
+    body = {},
+  }
+  function req.q(k)
+    local v = ("&" .. query):match("&" .. k .. "=([^&]*)")
+    return v and unpct(v:gsub("+", " "))
+  end
+  function req.cookie(k)
+    local v = cookies:match("%f[%w_]" .. k .. "=([^;%s]+)")
+    return v and unpct(v)
+  end
+  if req.method == "POST" and req.length > 0 and req.length <= M.MAX_BODY then
+    req.raw_body = read(req.length) or ""
+    local ok, v = pcall(require("jiospidown.sys").json.parse, req.raw_body)
+    if ok and type(v) == "table" then req.body = v end
+  end
+  return req
+end
+
+function M.serve(req, routes)
+  -- cross-site requests: a page elsewhere cannot send X-Jiospidown: 1 or a JSON body without a CORS
+  -- preflight, which this API never answers (plan 10). uhttpd passes only a fixed list of request
+  -- headers to CGI programs and X-Jiospidown is not on it, so on uhttpd the JSON content type is what
+  -- carries the check; httpd.lua passes both.
+  if req.method == "POST" and req.xjiospidown ~= "1" and not req.ctype:match("^application/json") then
+    return { status = "403 Forbidden", json = { error = "header" } }
+  end
+  if req.method == "POST" and req.length > M.MAX_BODY then return { status = "413 Payload Too Large", json = { error = "too large" } } end
+  local fn = req.route and routes[req.route]
+  if not fn then return { status = "404 Not Found", json = { error = "not found" } } end
+  return fn(req)
+end
+
+-- on every answer, whichever server sends it (uhttpd CGI or httpd.lua, which adds them to its
+-- static files too): no framing, no type sniffing, no address leaking to other sites
+M.HEADERS = { ["X-Frame-Options"] = "DENY", ["X-Content-Type-Options"] = "nosniff", ["Referrer-Policy"] = "same-origin" }
+
+function M.parts(res)
+  local body = res.raw or (type(res.json) == "string" and res.json) or require("jiospidown.sys").json.stringify(res.json or {})
+  local h = { ["Content-Type"] = res.ctype or "application/json" }
+  for k, v in pairs(M.HEADERS) do h[k] = v end
+  if not res.raw then h["Cache-Control"] = "no-store" end
+  for k, v in pairs(res.headers or {}) do h[k] = v end
+  return res.status or "200 OK", h, res.cookies or {}, body
+end
+
+function M.render(res)
+  local status, hs, cookies, body = M.parts(res)
+  local h = { "Status: " .. status, "Content-Type: " .. hs["Content-Type"] }
+  for k, v in pairs(hs) do if k ~= "Content-Type" then h[#h + 1] = k .. ": " .. v end end
+  for _, c in ipairs(cookies) do h[#h + 1] = "Set-Cookie: " .. c end
+  return table.concat(h, "\r\n") .. "\r\n\r\n" .. body
+end
+
+function M.cgi(routes)
+  local sys = require "jiospidown.sys"
+  local req = M.request(sys.getenv, function(n) return io.read(n) end)
+  local ok, res = pcall(M.serve, req, routes)
+  if not ok then io.stderr:write("jiospidown api: " .. tostring(res) .. "\n"); res = { status = "500 Internal Server Error", json = { error = "server" } } end
+  io.write(M.render(res))
+end
+
+return M

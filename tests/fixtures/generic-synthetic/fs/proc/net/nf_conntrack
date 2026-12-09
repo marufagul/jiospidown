@@ -1,0 +1,3 @@
+ipv4     2 tcp      6 7440 ESTABLISHED src=192.168.1.21 dst=203.0.113.11 sport=50000 dport=443 packets=151 bytes=90000 src=203.0.113.11 dst=100.64.0.77 sport=443 dport=50000 packets=6751 bytes=8100000 [OFFLOAD] [ASSURED] mark=0 zone=0 use=2
+ipv4     2 tcp      6 7440 ESTABLISHED src=192.168.1.22 dst=203.0.113.20 sport=50001 dport=443 packets=16 bytes=9000 src=203.0.113.20 dst=100.64.0.77 sport=443 dport=50001 packets=35 bytes=41000 [ASSURED] mark=0 zone=0 use=2
+ipv4     2 tcp      6 7440 ESTABLISHED src=192.168.1.30 dst=203.0.113.31 sport=50002 dport=443 packets=3 bytes=1200 src=203.0.113.31 dst=100.64.0.77 sport=443 dport=50002 packets=74 bytes=88000 [HW_OFFLOAD] [ASSURED] mark=0 zone=0 use=2

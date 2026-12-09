@@ -1,0 +1,19 @@
+Name: ca-bundle
+Version: 20260816-r2
+Installed-Size: 180797
+File-Size: 107000
+
+Name: cloudflared
+Version: 2026.10.6-r1
+Installed-Size: 25738179
+File-Size: 9102776
+
+Name: kmod-tun
+Version: 6.12.112-r1
+Installed-Size: 67095
+File-Size: 26140
+
+Name: tailscale
+Version: 1.104.6-r1
+Installed-Size: 28356052
+File-Size: 10721976

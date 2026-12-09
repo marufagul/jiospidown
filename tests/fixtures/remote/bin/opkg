@@ -1,0 +1,19 @@
+#!/bin/sh
+# fake opkg (OpenWrt 24.10): info / install / remove for tailscale, cloudflared, kmod-tun from
+# recorded output (../pm/opkg-info.txt); anything else goes to the real opkg (opkg.real).
+HERE=$(dirname "$(readlink -f "$0")"); . "$HERE/fakepkg.sh"
+PM="$HERE/../pm"; [ -d "$PM" ] || PM=/usr/share/jiospidown-fakes/pm
+real() { for r in /bin/opkg.real /usr/bin/opkg.real; do [ -x "$r" ] && exec "$r" "$@"; done; echo "fake opkg: nothing to do for: $*" >&2; exit 1; }
+p=$2
+case "$1" in
+update) [ "$(mode)" = offline ] && exit 1; mkdir -p "$FAKE_ROOT/var/opkg-lists"; : > "$FAKE_ROOT/var/opkg-lists/openwrt_packages"; exit 0 ;;
+info)
+  ours "$p" || real "$@"
+  infeed "$p" || exit 0
+  st="unknown ok not-installed"; installed "$p" && st="install user installed"
+  awk -v n="$p" 'BEGIN{RS=""} $0 ~ "Package: " n "\n" {print; print ""}' "$PM/opkg-info.txt" | sed "s/^Status: .*/Status: $st/"
+  exit 0 ;;
+install) ours "$p" || real "$@"; infeed "$p" || { echo "Unknown package '$p'."; exit 255; }; echo "Installing $p to root..."; do_install "$p"; echo "Configuring $p."; exit 0 ;;
+remove) ours "$p" || real "$@"; do_remove "$p"; echo "Removing package $p from root..."; exit 0 ;;
+esac
+real "$@"

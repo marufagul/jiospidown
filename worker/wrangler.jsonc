@@ -1,0 +1,23 @@
+// jiospidown history Worker, Wrangler configuration (the same Worker as cloudflare.config.ts, for
+// people using the released Wrangler CLI). Replace every example value before deploying, or pass
+// them on the command line; see README.md. Nothing here is a secret: TURSO_URL and TURSO_TOKEN
+// are set with `wrangler secret put`, never written in this file.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "jiospidown-history",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "routes": [
+    // the hostname your dashboard is served on through Cloudflare (behind Access), and its zone
+    { "pattern": "dash.example.com/lt/*", "zone_name": "example.com" }
+  ],
+  "vars": {
+    // your Access team domain, e.g. myteam.cloudflareaccess.com
+    "ACCESS_TEAM": "your-team.cloudflareaccess.com",
+    // the Audience (AUD) tag of the Access application that protects the hostname
+    "ACCESS_AUD": "your-access-aud-tag",
+    // optional: which router's history to serve when several upload to the same database
+    "JIOSPIDOWN_ROUTER": ""
+  }
+}

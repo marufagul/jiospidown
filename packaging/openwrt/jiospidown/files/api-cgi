@@ -1,0 +1,7 @@
+#!/usr/bin/lua
+-- uhttpd CGI entry for /api/x (plan 3.2), installed again as www/api/setup for /api/setup/<name>: uhttpd runs this for every API request and it runs
+-- api.lua, from the bundle this www/ directory sits in (tarball) or from the package install.
+local root = (arg and arg[0] or ""):match("^(.*)/www/api/[^/]*$")
+local api = "/usr/lib/jiospidown/api.lua"
+if root then local f = io.open(root .. "/api.lua"); if f then f:close(); api = root .. "/api.lua" end end
+dofile(api)

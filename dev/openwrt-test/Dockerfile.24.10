@@ -1,0 +1,13 @@
+# OpenWrt 24.10 (opkg) root filesystem with what jiospidown needs, for tests only.
+# The 24.10 rootfs image is published for the "aarch64_generic" platform, so the base image is
+# pulled with --platform; on an arm64 host it then runs natively. dev/test.sh builds it with:
+#   docker pull --platform linux/aarch64_generic openwrt/rootfs:armsr-armv8-24.10.4
+#   docker build --platform linux/aarch64_generic -t jiospidown-test:24.10.4 -f dev/openwrt-test/Dockerfile.24.10 dev/openwrt-test
+# If your Docker cannot build for that platform name, the equivalent by hand is:
+#   docker run --platform linux/aarch64_generic --name lk24 openwrt/rootfs:armsr-armv8-24.10.4 \
+#     sh -c 'mkdir -p /var/lock /var/run; opkg update; opkg install lua luac luci-lib-jsonc luci-lib-nixio iw uhttpd ucode ip-full curl'
+#   docker commit lk24 jiospidown-test:24.10.4 && docker rm lk24
+FROM openwrt/rootfs:armsr-armv8-24.10.4
+RUN mkdir -p /var/lock /var/run && opkg update >/dev/null 2>&1; \
+    opkg install lua luac luci-lib-jsonc luci-lib-nixio iw uhttpd ucode ip-full curl 2>&1 | tail -1
+CMD ["/bin/sh"]

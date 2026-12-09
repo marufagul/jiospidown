@@ -1,0 +1,73 @@
+{
+	"radio0": {
+		"up": true,
+		"pending": false,
+		"autostart": true,
+		"disabled": false,
+		"retry_setup_failed": false,
+		"config": {
+			"path": "platform/soc/18000000.wifi",
+			"band": "2g",
+			"channel": "6",
+			"htmode": "HE20",
+			"cell_density": 0,
+			"country": "IN"
+		},
+		"interfaces": [
+			{
+				"section": "default_radio0",
+				"ifname": "phy0-ap0",
+				"config": {
+					"mode": "ap",
+					"ssid": "ExampleNet",
+					"encryption": "sae-mixed",
+					"network": [
+						"lan"
+					]
+				}
+			}
+		]
+	},
+	"radio1": {
+		"up": true,
+		"pending": false,
+		"autostart": true,
+		"disabled": false,
+		"retry_setup_failed": false,
+		"config": {
+			"path": "platform/soc/18000000.wifi+1",
+			"band": "5g",
+			"channel": "36",
+			"htmode": "HE160",
+			"cell_density": 0,
+			"country": "IN"
+		},
+		"interfaces": [
+			{
+				"section": "default_radio1",
+				"ifname": "phy1-ap0",
+				"config": {
+					"mode": "ap",
+					"ssid": "ExampleNet",
+					"encryption": "sae-mixed",
+					"network": [
+						"lan"
+					]
+				}
+			},
+			{
+				"section": "guest_radio1",
+				"ifname": "phy1-ap1",
+				"config": {
+					"mode": "ap",
+					"ssid": "ExampleNet-guest",
+					"encryption": "psk2",
+					"network": [
+						"guest"
+					],
+					"isolate": true
+				}
+			}
+		]
+	}
+}

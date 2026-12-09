@@ -1,0 +1,3 @@
+#!/bin/sh
+# sandbox stand-in for /etc/init.d/firewall and /etc/init.d/jiospidown: records the call
+F="$FAKE_ROOT/var/fake"; mkdir -p "$F"; echo "$(basename "$0") $*" >> "$F/init-calls.log"; exit 0

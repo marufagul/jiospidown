@@ -1,0 +1,12 @@
+services:
+  jiospidown:
+    build:
+      context: ..
+      dockerfile: agent/Dockerfile
+    container_name: jiospidown-universal
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ./data:/data
+    # Add "--dns" (or "--dns-port", "5353") to enable built-in DNS/App/AdBlock tracking
+    command: ["--port", "9080"]

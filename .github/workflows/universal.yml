@@ -1,0 +1,44 @@
+name: Universal CI
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [universal]
+
+concurrency:
+  group: universal-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  agent:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run Universal companion tests & live auto-detect check
+        run: |
+          node agent/test.mjs
+          node dev/test-ui.mjs
+          python3 dev/check-schema.py
+          python3 dev/contract_test.py
+          node agent/index.mjs --once > /tmp/universal-once.json
+          python3 dev/check-schema.py /tmp/universal-once.json
+
+  openwrt-lua:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run OpenWrt & Linux router Lua suite
+        env:
+          JIOSPIDOWN_IMAGES: "jiospidown-test:25.12.6"
+        run: sh dev/test.sh

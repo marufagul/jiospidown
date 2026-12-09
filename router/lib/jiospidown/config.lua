@@ -125,8 +125,15 @@ end
 function M.sysinfo()
   local function trim(s) s = s and s:match("^%s*(.-)%s*$"); return s ~= "" and s or nil end
   local rel = sys.readf("/etc/openwrt_release") or ""
-  return { board_name = trim(sys.readf("/tmp/sysinfo/board_name")), model = trim(sys.readf("/tmp/sysinfo/model")),
-           target = rel:match("DISTRIB_TARGET='([^']*)'"), release = rel:match("DISTRIB_RELEASE='([^']*)'") }
+  local osr = sys.readf("/etc/os-release") or ""
+  local model = trim(sys.readf("/tmp/sysinfo/model")) or trim((sys.readf("/proc/device-tree/model") or ""):gsub("%z", ""))
+  if not model then
+    local nv = sys.sh("nvram get productid 2>/dev/null; nvram get model 2>/dev/null; nvram get hardware_version 2>/dev/null")
+    model = trim((nv or ""):match("^([^\n]+)"))
+  end
+  return { board_name = trim(sys.readf("/tmp/sysinfo/board_name")), model = model,
+           target = rel:match("DISTRIB_TARGET='([^']*)'") or osr:match('PRETTY_NAME="([^"]*)"'),
+           release = rel:match("DISTRIB_RELEASE='([^']*)'") or osr:match('VERSION_ID="?([^"\n]+)"?') }
 end
 
 function M.detect_profile()
@@ -158,7 +165,7 @@ function M.detect_wan(ifs)
 end
 
 -- the main LAN: the logical interface "lan" when it has a private address, else the first other
--- non-WAN interface with one, else br-lan from `ip`. Returns device, address, mask.
+-- non-WAN interface with one, else br-lan / br0 / eth0 / default LAN bridge from `ip`. Returns device, address, mask.
 function M.detect_lan(ifs, wan_logical)
   local best
   for _, i in ipairs(ifs or {}) do
@@ -172,9 +179,16 @@ function M.detect_lan(ifs, wan_logical)
     local a = best["ipv4-address"][1]
     return best.l3_device or best.device, a.address, a.mask
   end
-  local o = sys.sh("ip -4 addr show dev br-lan")
-  local ip, mask = o:match("inet (%d+%.%d+%.%d+%.%d+)/(%d+)")
-  if ip then return "br-lan", ip, tonumber(mask) end
+  for _, dev in ipairs({ "br-lan", "br0", "eth0" }) do
+    local o = sys.sh("ip -4 addr show dev " .. dev .. " 2>/dev/null")
+    local ip, mask = o:match("inet (%d+%.%d+%.%d+%.%d+)/(%d+)")
+    if ip and M.private(ip) then return dev, ip, tonumber(mask) end
+  end
+  local wan_dev = sys.sh("ip route show default"):match("dev (%S+)")
+  for line in sys.sh("ip -4 -o addr show scope global 2>/dev/null"):gmatch("[^\n]+") do
+    local dev, ip, mask = line:match("^%d+:%s+(%S+)%s+inet%s+(%d+%.%d+%.%d+%.%d+)/(%d+)")
+    if dev and dev ~= "lo" and dev ~= wan_dev and ip and M.private(ip) then return dev, ip, tonumber(mask) end
+  end
   return nil
 end
 
@@ -202,10 +216,17 @@ function M.detect_wifi()
   end
   if #l == 0 then
     local cur
-    for line in sys.sh("iw dev"):gmatch("[^\n]+") do
+    for line in sys.sh("iw dev 2>/dev/null"):gmatch("[^\n]+") do
       local n = line:match("^%s*Interface (%S+)")
       if n then cur = n
       elseif cur and line:match("^%s*type AP") then l[#l + 1] = cur; cur = nil end
+    end
+    if #l == 0 then
+      -- Broadcom / stock Linux routers (Asuswrt-Merlin, FreshTomato, DD-WRT, Padavan)
+      for line in (sys.readf("/proc/net/wireless") or ""):gmatch("[^\n]+") do
+        local ifn = line:match("^%s*([%w%._%-]+):")
+        if ifn then l[#l + 1] = ifn end
+      end
     end
     table.sort(l)
   end

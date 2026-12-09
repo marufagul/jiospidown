@@ -75,13 +75,22 @@ function M.new(ctx) return setmetatable({ cfg = ctx.cfg }, P) end
 function P:board()
   local cfg = self.cfg
   local rel = readf("/etc/openwrt_release") or ""
+  local osr = readf("/etc/os-release") or ""
   local cpu = readf("/proc/cpuinfo") or ""
+  local nv_model, nv_fw
+  if rel == "" then
+    local nv = sh("nvram get productid 2>/dev/null; nvram get buildno 2>/dev/null; nvram get firmver 2>/dev/null; nvram get router_name 2>/dev/null")
+    nv_model = trim((nv or ""):match("^([^\n]+)"))
+    local os_pretty = osr:match('PRETTY_NAME="([^"]*)"')
+    local ver = readf("/etc/version") or readf("/etc/banner") or ""
+    nv_fw = os_pretty or trim(ver:match("([^\n]+)"))
+  end
   local b = {
-    model = trim(readf("/tmp/sysinfo/model")) or trim((readf("/proc/device-tree/model") or ""):gsub("%z", "")),
+    model = trim(readf("/tmp/sysinfo/model")) or trim((readf("/proc/device-tree/model") or ""):gsub("%z", "")) or nv_model,
     board_name = trim(readf("/tmp/sysinfo/board_name")),
     openwrt = rel:match("DISTRIB_RELEASE='([^']*)'"),
     target = rel:match("DISTRIB_TARGET='([^']*)'"),
-    firmware = rel:match("DISTRIB_DESCRIPTION='([^']*)'"),
+    firmware = rel:match("DISTRIB_DESCRIPTION='([^']*)'") or nv_fw,
     kernel = (readf("/proc/version") or ""):match("^Linux version (%S+)"),
     hostname = trim(readf("/proc/sys/kernel/hostname")),
     soc = trim(cpu:match("\nHardware%s*:%s*([^\n]+)") or cpu:match("system type%s*:%s*([^\n]+)") or cpu:match("model name%s*:%s*([^\n]+)")),

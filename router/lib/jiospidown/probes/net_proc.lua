@@ -79,7 +79,12 @@ function P:topology()
   local cfg = self.cfg
   local wan
   if cfg.wan then
-    local i = M.parse_ifconfig(sh("ifconfig " .. cfg.wan))
+    local i = M.parse_ifconfig(sh("ifconfig " .. cfg.wan .. " 2>/dev/null"))
+    if not i.ip4 then
+      local ipo = sh("ip -4 addr show dev " .. cfg.wan .. " 2>/dev/null")
+      i.ip4 = ipo:match("inet (%d+%.%d+%.%d+%.%d+)")
+      i.up = ipo:match("state UP") ~= nil or i.ip4 ~= nil
+    end
     wan = { ifname = cfg.wan, l3_ifname = cfg.wan, up = i.up, ip4 = i.ip4, peer = i.peer, dns = {} }
   end
   local segs = {}

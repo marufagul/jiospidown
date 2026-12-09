@@ -14,7 +14,13 @@
 local sys = require "jiospidown.sys"
 local U = require "jiospidown.probes.putil"
 
-local M = { DOMAIN = "leases", SRC = "dhcp", DEFAULT = "/tmp/dhcp.leases" }
+local M = { DOMAIN = "leases", SRC = "dhcp", DEFAULT = "/tmp/dhcp.leases",
+  FALLBACKS = { "/tmp/dhcp.leases", "/var/lib/misc/dnsmasq.leases", "/tmp/dnsmasq.leases", "/tmp/var/lib/misc/dnsmasq.leases", "/etc/dnsmasq.leases" } }
+
+local function first_lease_file()
+  for _, path in ipairs(M.FALLBACKS) do if sys.exists(path) then return path end end
+  return M.DEFAULT
+end
 
 -- DUID-LLT (0001 0001 <time:4> <mac>) and DUID-LL (0003 0001 <mac>) carry the MAC
 function M.duid_mac(d)
@@ -131,7 +137,7 @@ end
 function M.paths(secs)
   local dm = U.find(secs, "dnsmasq")
   local od = U.find(secs, "odhcpd")
-  return { dnsmasq = dm and dm.o.leasefile or M.DEFAULT, odhcpd = od and od.o.leasefile or nil,
+  return { dnsmasq = dm and dm.o.leasefile or first_lease_file(), odhcpd = od and od.o.leasefile or nil,
            maindhcp = od and od.o.maindhcp == "1" or false }
 end
 

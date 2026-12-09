@@ -23,7 +23,8 @@ Runs directly on your router at port <code>9080</code> — zero extra hardware, 
 </p>
 
 > [!NOTE]
-> Engineered for **JioRouter AX6000** (`JIDU6101` / `JIDU6J01` / `JIDU6401`, MediaTek Filogic `MT7986A`) on **OpenWrt 25.12**, and compatible with standard **OpenWrt 24.10 / 25.12** routers. All screenshots in this repository are captured live with **Hide sensitive** mode active.
+> **Branch `universal` — Zero-Root & Multi-Router Support:**
+> Works both **without router root** on stock ISP/retail routers (`Reliance Jio`, `Airtel/Nokia`, `TP-Link`, `ASUS`, `Huawei`, `ZTE`, `MikroTik`, `NETGEAR`, `D-Link`, `OpenWrt LuCI`, etc.) via the zero-dependency Node.js companion ([`agent/README.md`](agent/README.md)) **AND directly on routers** running **OpenWrt**, **Asuswrt-Merlin**, **FreshTomato**, **Padavan**, or **DD-WRT** (`router/`).
 
 ---
 
@@ -57,7 +58,21 @@ See every page (Insights, Topology, Radios, Live Channel Scanner, Live Connectio
 
 ## Installation
 
-### One-Line Installer (Recommended)
+### Non-Rooted / Third-Party Routers (Zero-Root Universal Companion)
+
+Runs on Windows, Linux, Raspberry Pi, macOS, Android Termux, or Docker against **any stock/ISP router** (`node` 20+ required, zero npm dependencies):
+
+```sh
+git clone -b universal https://github.com/marufagul/jiospidown.git
+cd jiospidown
+node agent/index.mjs        # Dashboard at http://127.0.0.1:9080/
+# Optional: enable built-in DNS/AdBlock/DoT server (:53) for Apps, Sites & Data Map:
+# node agent/index.mjs --dns
+```
+
+See **[agent/README.md](agent/README.md)** for Windows (`.bat`/`.ps1`), Docker (`docker-compose.yml`), UPnP/SNMP, and LuCI/MikroTik adapter setup.
+
+### OpenWrt / Linux Routers (`main` / One-Line Installer)
 
 Run as `root` on your OpenWrt router over SSH:
 

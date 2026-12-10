@@ -4,8 +4,8 @@ JioSpidown is maintained by **[marufagul](https://github.com/marufagul)**.
 
 ## Contributors & Acknowledgments
 
-- **marufagul** — Project author, maintainer, JioRouter AX6000 (`JIDU6101` / `JIDU6J01` / `JIDU6401`) telemetry probes, OpenWrt 25.12 fixes, Wi-Fi channel scanner & room comparison upgrades, and packaging.
-- **SahilB69** — Qualcomm `jidu6j11-openwrt` `sysupgrade.bin` OpenWrt firmware research and bring-up contributions for Jio Fiber routers.
+- **[TheRohit](https://github.com/TheRohit/lookout)** — Original creator of `lookout`, whose OpenWrt router dashboard architecture, probes, and UI design served as the foundation for JioSpidown.
+- **marufagul** — JioRouter AX6000 (`JIDU6101` / `JIDU6J01` / `JIDU6401`) telemetry probes, OpenWrt 25.12 fixes, Wi-Fi channel scanner & room comparison upgrades, and packaging.
 - **Google Gemini** — AI-assisted engineering, architecture, UI/UX refinements, OpenWrt 25.12 debugging, and test verification.
 
 ## Open-Source Ecosystems & Data Sources

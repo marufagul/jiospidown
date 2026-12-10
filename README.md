@@ -134,7 +134,7 @@ lua tests/run.lua                # Full Lua unit & replay fixture suite (OpenWrt
 
 **Author & Maintainer:** [marufagul](https://github.com/marufagul)
 
-**Contributors & Acknowledgments:** Full credits to **SahilB69** (Qualcomm `jidu6j11-openwrt` `sysupgrade.bin` firmware), **marufagul**, and **Google Gemini** in [CREDITS.md](CREDITS.md).
+**Contributors & Acknowledgments:** Based on [lookout](https://github.com/TheRohit/lookout) by **[TheRohit](https://github.com/TheRohit)**. Full credits to **TheRohit**, **marufagul**, and **Google Gemini** in [CREDITS.md](CREDITS.md).
 
 > [!WARNING]
 > **Copyright &copy; 2026 marufagul.** Strictly for **personal, non-commercial use**. Creating, publishing, or monetizing video content based on this repository is prohibited without prior written permission — see **[LICENSE](LICENSE)** for full terms.

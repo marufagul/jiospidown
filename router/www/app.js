@@ -1312,7 +1312,7 @@ async function act(kind) {
       if (S.caps[mac] > Date.now()) return;
       await call('x', 'capture', { mac, ip: d.ip }); const until = S.caps[mac] = Date.now() + 31000; toast('Capturing 30 seconds of traffic');
       const t = setInterval(() => {
-        const done = Date.now() > until, here = S.view === 'clients' && S.sel === mac && !dlg.open;
+        const done = Date.now() >= until, here = S.view === 'clients' && S.sel === mac && !dlg.open;
         if (here) keep(drawDetail);
         if (done) { clearInterval(t); toast(`Capture of ${D.byMac[mac]?._c.label || mac} is ready to download`); }
       }, 1000);

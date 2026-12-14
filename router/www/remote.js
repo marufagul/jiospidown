@@ -5,11 +5,13 @@
    package and file names appear only inside "Technical details", in mono. */
 (() => {
 const L = window.LK; if (!L) return;
-const { $, esc, arr, obj, si, ago, toast } = window.JIOSPIDOWN_KIT, { call, follow, say } = window.JIOSPIDOWN_CALL;
+const { $, esc, arr, obj, si, ago, toast, copyText } = window.JIOSPIDOWN_KIT, { call, follow, say } = window.JIOSPIDOWN_CALL;
+const QR = window.JIOSPIDOWN_QR;
 const GUIDE = 'https://github.com/marufagul/jiospidown/blob/main/docs/remote-access.md';
-const NAME = { tailscale: 'Tailscale', cloudflare: 'Cloudflare Tunnel' };
-const R = { st: null, at: 0, err: '', busy: false, job: {}, last: {}, open: {}, chk: {}, plan: {}, opt: { tailscale: { dashboard: true, ssh: false, routes: false, expose: 'serve' }, cloudflare: { hostname: '' } },
-  consent: { tailscale: {}, cloudflare: {} }, logs: {}, msg: {}, sig: '', seen: {} };
+const NAME = { tailscale: 'Tailscale', cloudflare: 'Cloudflare Tunnel', wireguard: 'WireGuard' };
+const R = { st: null, at: 0, err: '', busy: false, job: {}, last: {}, open: {}, chk: {}, plan: {},
+  opt: { tailscale: { dashboard: true, ssh: false, routes: false, expose: 'serve' }, cloudflare: { hostname: '' }, wireguard: { port: 51820, endpoint: '' } },
+  consent: { tailscale: {}, cloudflare: {}, wireguard: {} }, wgPeer: null, logs: {}, msg: {}, sig: '', seen: {} };
 const DIS = (() => { try { return JSON.parse(localStorage.getItem('jiospidown_rdis') || '[]'); } catch (e) { return []; } })();   // dismissed job outcomes
 const mb = b => b >= 1048576 ? `${Math.round(b / 1048576)} MB` : `${Math.max(1, Math.round((b || 0) / 1024))} KB`;
 /* ---------- API: /api/remote/<name> (call.js; what an error code means is call.js's table) ---------- */
@@ -30,7 +32,7 @@ async function load(force) {
   try { R.st = await call('remote', 'status'); R.err = ''; }
   catch (f) { if (f.kind !== 'auth') R.err = say(f); }
   R.busy = false; R.at = Date.now();
-  for (const k of ['tailscale', 'cloudflare']) {
+  for (const k of ['tailscale', 'cloudflare', 'wireguard']) {
     const s = obj(R.st && R.st[k]);
     if (s.job && (!R.job[k] || R.job[k].id !== s.job)) followJob(k, s.job);
     // how the last action ended survives a reload, until dismissed
@@ -58,7 +60,11 @@ async function check(k, refresh) {
   R.chk[k] = null; R.msg[k] = ''; paint(true);
   try {
     const r = await call('remote', 'check', null, { kind: k, refresh: refresh ? 1 : null });
-    if (r.job) followJob(k, r.job, 'check'); else { R.chk[k] = r; refreshPlan(k); }
+    if (r.job) followJob(k, r.job, 'check'); else {
+      R.chk[k] = r;
+      if (k === 'wireguard' && !R.opt.wireguard.endpoint && r.wan && r.wan.suggested) R.opt.wireguard.endpoint = r.wan.suggested;
+      refreshPlan(k);
+    }
   } catch (f) { const t = say(f); if (t) R.msg[k] = t; }
   paint(true);
 }
@@ -66,7 +72,7 @@ let planT = null;
 function refreshPlan(k) {
   clearTimeout(planT);
   planT = setTimeout(async () => {
-    try { R.plan[k] = await call('remote', 'plan', { kind: k, options: R.opt.tailscale, hostname: R.opt.cloudflare.hostname }); }
+    try { R.plan[k] = await call('remote', 'plan', { kind: k, options: k === 'wireguard' ? R.opt.wireguard : R.opt.tailscale, hostname: R.opt.cloudflare.hostname }); }
     catch (f) { const t = say(f); if (t) R.msg[k] = t; }
     paint(true);
   }, 120);
@@ -116,6 +122,18 @@ function setupForm(k) {
   if (k === 'tailscale') {
     h += `<fieldset class="ropts"><legend class="sr">Choose what Tailscale does</legend>${TS_OPT.map(([id, t, d]) => `<label class="ropt"><span><b>${t}</b><small>${d}</small></span><span class="sw"><input type="checkbox" role="switch" data-ropt="${id}"${R.opt.tailscale[id] ? ' checked' : ''}><i aria-hidden="true"></i></span></label>`).join('')}</fieldset>`;
     if (R.opt.tailscale.expose === 'bind') h += note('off', "The dashboard will use the router's Tailscale address", 'Sharing over HTTPS didn\'t work on this router, so the dashboard listens on its Tailscale address instead, behind a firewall zone.');
+  } else if (k === 'wireguard') {
+    const w = obj(chk && chk.wan);
+    if (w.cgnat4) h += note('warn', 'Your ISP shares IPv4 (CGNAT)', w.ip6
+      ? `Mobile 4G/5G networks with IPv6 can connect directly to your router (${w.ip6}). On IPv4-only public Wi-Fi, pair Tailscale too.`
+      : 'No public IPv4 or IPv6 was detected on WAN. WireGuard works inside home/upstream networks, or pair Tailscale for CGNAT traversal.');
+    h += `<form class="rform" data-rform="wg" novalidate>
+      <label class="rlab" for="rWgEp">Public IP / DDNS hostname</label>
+      <input class="xin mono" id="rWgEp" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(w.suggested || 'home.duckdns.org or IPv6')}" value="${esc(R.opt.wireguard.endpoint || w.suggested || '')}">
+      <small class="note">What your phone connects to (router IPv6, public IPv4, or DuckDNS hostname).</small>
+      <label class="rlab" for="rWgPort">UDP listen port</label>
+      <input class="xin mono" id="rWgPort" type="number" min="1024" max="65535" value="${esc(String(R.opt.wireguard.port || 51820))}">
+    </form>`;
   } else {
     h += `<form class="rform" data-rform="cf" novalidate>
       <label class="rlab" for="rHost">Public hostname</label><input class="xin" id="rHost" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="router.example.com" value="${esc(R.opt.cloudflare.hostname)}" aria-describedby="rHostH">
@@ -141,6 +159,7 @@ function setupForm(k) {
 
 function removeForm(k) {
   const what = k === 'tailscale' ? 'jiospidown signs this router out of Tailscale, turns it off, and removes the firewall zone and settings it added.'
+    : k === 'wireguard' ? 'jiospidown removes the wg_home interface, paired devices, and WireGuard firewall zone it created. Existing interfaces (like wg0) stay untouched.'
     : 'jiospidown stops the tunnel and deletes the saved token and its settings. The tunnel itself stays in your Cloudflare account.';
   return `<div class="rconfirm"><b>Remove ${NAME[k]} from this router?</b><p class="note">${what}</p>
     <label class="rck"><input type="checkbox" id="rUn-${k}"><span>Also uninstall ${NAME[k]} to free its storage</span></label>
@@ -150,6 +169,7 @@ function removeForm(k) {
 /* ---------- cards ---------- */
 const TSL = { absent: ['off', 'Not set up'], outside: ['off', 'Set up outside jiospidown'], missing: ['slow', 'Removed'], stopped: ['off', 'Off'], needs_login: ['slow', 'Needs sign-in'],
   needs_approval: ['slow', 'Waiting for approval'], starting: ['slow', 'Starting'], running: ['ok', 'Connected'], error: ['drop', 'Not running'], working: ['slow', 'Working…'] };
+const WGL = { absent: ['off', 'Not set up'], outside: ['off', 'Set up outside jiospidown'], missing: ['slow', 'Removed'], stopped: ['off', 'Off'], running: ['ok', 'Running'], error: ['drop', 'Not running'], working: ['slow', 'Working…'] };
 function cfLabel(c) {
   if (c.state === 'running') return c.verify === 'exposed' ? ['drop', 'Public'] : c.verified ? ['ok', 'Protected'] : ['slow', 'Not verified'];
   return { absent: ['off', 'Not set up'], outside: ['off', 'Set up outside jiospidown'], missing: ['slow', 'Removed'], paused_public: ['drop', 'Stopped, was public'], stopped: ['off', 'Off'],
@@ -159,17 +179,19 @@ function cfLabel(c) {
 const MARK = {
   tailscale: { bg: '#242424', p: 'M24 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm-9 9a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm0-9a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm6-6a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm0-.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM3 24a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm0-.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zm18 .5a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm0-.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM6 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm9-9a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm-3 2.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM6 3a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM3 5.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z' },
   cloudflare: { bg: '#F38020', p: 'M16.5088 16.8447c.1475-.5068.0908-.9707-.1553-1.3154-.2246-.3164-.6045-.499-1.0615-.5205l-8.6592-.1123a.1559.1559 0 0 1-.1333-.0713c-.0283-.042-.0351-.0986-.021-.1553.0278-.084.1123-.1484.2036-.1562l8.7359-.1123c1.0351-.0489 2.1601-.8868 2.5537-1.9136l.499-1.3013c.0215-.0561.0293-.1128.0147-.168-.5625-2.5463-2.835-4.4453-5.5499-4.4453-2.5039 0-4.6284 1.6177-5.3876 3.8614-.4927-.3658-1.1187-.5625-1.794-.499-1.2026.119-2.1665 1.083-2.2861 2.2856-.0283.31-.0069.6128.0635.894C1.5683 13.171 0 14.7754 0 16.752c0 .1748.0142.3515.0352.5273.0141.083.0844.1475.1689.1475h15.9814c.0909 0 .1758-.0645.2032-.1553l.12-.4268zm2.7568-5.5634c-.0771 0-.1611 0-.2383.0112-.0566 0-.1054.0415-.127.0976l-.3378 1.1744c-.1475.5068-.0918.9707.1543 1.3164.2256.3164.6055.498 1.0625.5195l1.8437.1133c.0557 0 .1055.0263.1329.0703.0283.043.0351.1074.0214.1562-.0283.084-.1132.1485-.204.1553l-1.921.1123c-1.041.0488-2.1582.8867-2.5527 1.914l-.1406.3585c-.0283.0713.0215.1416.0986.1416h6.5977c.0771 0 .1474-.0489.169-.126.1122-.4082.1757-.837.1757-1.2803 0-2.6025-2.125-4.727-4.7344-4.727' },
+  wireguard: { bg: '#88171A', p: 'M12 2 4 5.5v6.5c0 5 3.4 9.5 8 10.9 4.6-1.4 8-5.9 8-10.9V5.5L12 2zm0 4.5 4.5 2v3.3c0 3-1.9 5.8-4.5 6.8-2.6-1-4.5-3.8-4.5-6.8V8.5l4.5-2z' },
 };
 const mark = (k, s, cls) => `<span class="atile bd ${cls}" style="background:${MARK[k].bg}" aria-hidden="true"><svg class="brand" viewBox="0 0 24 24" width="${s}" height="${s}" style="fill:#fff"><path d="${MARK[k].p}"/></svg></span>`;
 const LEAD = {
   tailscale: 'Reach this dashboard and router from your own devices, anywhere. Nothing is opened to the internet.',
   cloudflare: 'Publish this dashboard at your own web address, behind a Cloudflare Access sign-in.',
+  wireguard: 'Built-in kernel WireGuard (< 0.5 MB). Reach home LAN, dashboard, and SIP voice directly without a VPS.',
 };
 
 function card(k) {
   const st = obj(R.st), s = obj(st[k]), vendor = st.firmware === 'vendor';
   const j = R.job[k], last = R.last[k], open = R.open[k];
-  const [lk, lt] = k === 'tailscale' ? (TSL[s.state] || ['off', s.state || '']) : cfLabel(s);
+  const [lk, lt] = k === 'tailscale' ? (TSL[s.state] || ['off', s.state || '']) : k === 'wireguard' ? (WGL[s.state] || ['off', s.state || '']) : cfLabel(s);
   let b = `<p class="sub rlead">${LEAD[k]}</p>`;
   const msg = R.msg[k] ? note('err', esc(R.msg[k]), '') : '';
   const rss = s.rss_bytes ? mb(s.rss_bytes) : '';
@@ -230,6 +252,36 @@ function card(k) {
       ${row('Home network', !rt.length ? 'Not shared' : rt.every(x => x.approved) ? `Shared (<span class="sen">${esc(rt.map(x => x.cidr).join(', '))}</span>)` : `${si('slow', 14)}<span>Waiting for approval</span>`)}
       ${rss ? row('Memory', rss) : ''}</div>`;
     if (rt.length && !rt.every(x => x.approved)) b += `<p class="note">Approve the route under Machines in the <a class="rlink" href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener">Tailscale admin console</a> so your devices can reach your home network.</p>`;
+  } else if (k === 'wireguard') {
+    const peers = arr(s.peers);
+    b += `<div class="kv">${s.endpoint ? row('Endpoint', `<span class="sen">${esc(s.endpoint)}:${esc(String(s.port || 51820))}</span>`) : row('UDP Port', esc(String(s.port || 51820)))}
+      ${row('VPN Subnet', `<span class="sen">${esc(s.subnet4 || '10.66.66.1/24')}</span>`)}
+      ${s.public_key ? row('Public Key', `<code class="mono sen">${esc(s.public_key.slice(0, 18))}…</code>`) : ''}</div>`;
+    b += `<form class="rform wqadd" data-rform="wgpeer">
+      <input class="xin" id="rWgPeerName" type="text" maxlength="32" placeholder="Add device (e.g. Pixel 8)" aria-label="Device name">
+      <select class="xin" id="rWgPeerMode" aria-label="Tunnel mode"><option value="lan_dns">Home LAN + Voice</option><option value="full_tunnel">All Internet + Home</option></select>
+      <button type="submit" class="btn2">Add device</button></form>`;
+    if (R.wgPeer && R.wgPeer.conf) {
+      const qr = QR ? QR.svg(R.wgPeer.conf, 176, 'WireGuard device QR code') : '';
+      b += `<div class="wqpbox" id="wqPeerOut">
+        <div class="vocred-acts" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <b>${esc((R.wgPeer.peer && R.wgPeer.peer.name) || 'Device')} (${esc((R.wgPeer.peer && R.wgPeer.peer.ip4) || '')})</b>
+          <span style="display:inline-flex;gap:6px">
+            <button type="button" class="btn2 vsm" data-wgact="copy-conf">Copy .conf</button>
+            <button type="button" class="btn2 ghost vsm" data-wgact="dl-conf">Download</button>
+            <button type="button" class="btn2 ghost vsm" data-wgact="close-conf">Done</button>
+          </span>
+        </div>
+        ${qr ? `<div class="wqqr">${qr}<small class="note">Open WireGuard app → + → Scan from QR code. Private key isn't saved on the router after you close this.</small></div>` : ''}
+        <pre class="mono wqconf">${esc(R.wgPeer.conf)}</pre>
+      </div>`;
+    }
+    if (peers.length) {
+      b += `<ul class="wqlist">${peers.map(p => `<li>
+        <span><b>${esc(p.name)}</b> <small class="dim sen">${esc(p.ip4 || '')} · ${p.latest_handshake ? `seen ${ago(p.latest_handshake)}` : 'never connected'}</small></span>
+        <button type="button" class="btn2 ghost dng vsm" data-wgdel="${esc(p.pub)}">Revoke</button>
+      </li>`).join('')}</ul>`;
+    }
   } else {
     const ver = s.verified ? `Protected${s.verified_at ? `, checked ${ago(s.verified_at)}` : ''}` : s.verify === 'exposed' ? 'Not protected' : s.verify === 'unreachable' ? 'Not reachable yet' : 'Not checked yet';
     b += `<div class="kv">${s.hostname ? row('Address', S === 'running' ? `<a class="sen" href="https://${esc(s.hostname)}/" target="_blank" rel="noopener">${esc(s.hostname)}</a>` : `<span class="sen">${esc(s.hostname)}</span>`) : ''}
@@ -239,12 +291,14 @@ function card(k) {
   }
   b += `<div class="rbar">${S === 'running' || S === 'connecting' || S === 'needs_approval' || S === 'needs_login' ? btn('Turn off', 'disconnect', k, 'ghost') : ''}
     ${k === 'cloudflare' && S === 'running' && s.verified ? btn('Check again', 'verify', k, 'ghost') : ''}
-    ${k === 'tailscale' ? btn('Change options', 'setup', k, 'ghost') : btn('Change hostname or token', 'setup', k, 'ghost')}
+    ${k === 'tailscale' ? btn('Change options', 'setup', k, 'ghost') : k === 'wireguard' ? btn('Reconfigure', 'setup', k, 'ghost') : btn('Change hostname or token', 'setup', k, 'ghost')}
     ${btn('Remove…', 'askremove', k, 'ghost danger')}</div>`;
   const lg = R.logs[k];
   b += `<details class="rtech rlog" data-rlog="${k}"${lg ? ' open' : ''}><summary>Log</summary>${!lg ? '' : lg.err ? `<p class="note">${esc(lg.err)}</p>` : !lg.lines ? '<p class="note">Loading…</p>' : lg.pending ? '<p class="note">The router is collecting the log. Open this again in a moment.</p>' : !lg.lines.length ? '<p class="note">Nothing logged yet.</p>' : `<pre class="mono">${esc(lg.lines.join('\n'))}</pre><p class="note">Sign-in links, keys, tokens and email addresses are hidden.</p>`}</details>`;
   b += k === 'tailscale'
     ? tech(['service: tailscaled (/etc/init.d/tailscale)', s.version && `version ${s.version}`, s.fw_zone && 'firewall zone: jiospidown_ts (tailscale0)', s.expose === 'bind' ? 'dashboard: listens on the Tailscale address' : 'dashboard: tailscale serve → 127.0.0.1', 'DNS: --accept-dns=false'])
+    : k === 'wireguard'
+    ? tech(['interface: wg_home (native Linux kernel wireguard.ko)', `udp port ${s.port || 51820}`, s.fw_zone && 'firewall zone: jiospidown_wg → lan/wan', 'module: jiospidown-wireguard (marufagul)'])
     : tech([`service: jiospidown-tunnel (cloudflared${s.version ? ' ' + s.version : ''})`, s.source && `installed from: ${s.source === 'static' ? "Cloudflare's official build (checksum verified)" : 'the package feed'}`, `memory limit: ${s.mem_limit_mb || 32} MB (GOMEMLIMIT)`, 'token: /etc/jiospidown/cloudflared.token (mode 600)']);
   return wrap(k, [lk, lt], b + msg);
 }
@@ -254,15 +308,15 @@ const wrap = (k, l, body) => `<section class="card2 rcard" id="rc-${k}" aria-lab
 /* ---------- page ---------- */
 function paint(force) {
   const body = $('remoteBody'); if (!body || !$('v-remote').classList.contains('on')) return;
-  const sig = JSON.stringify([R.st, R.job, R.last, R.open, R.chk, R.plan, R.opt, R.consent, R.logs, R.msg, R.err]);
+  const sig = JSON.stringify([R.st, R.job, R.last, R.open, R.chk, R.plan, R.opt, R.consent, R.wgPeer, R.logs, R.msg, R.err]);
   if (!force && sig === R.sig) return; R.sig = sig;
   if (!R.st) { body.innerHTML = R.err ? `<div class="wait"><div class="xbig">Remote access didn't load</div><div class="sub">${esc(R.err)}</div></div>` : '<div class="wait"><div class="sub">Loading…</div></div>'; return; }
   // keep focus and typed text across a repaint
   const a = document.activeElement, fid = a && body.contains(a) && a.id, keepv = {};
-  ['rHost', 'rHost2', 'rKey', 'rTok'].forEach(i => { if ($(i)) keepv[i] = $(i).value; });
+  ['rHost', 'rHost2', 'rKey', 'rTok', 'rWgEp', 'rWgPort', 'rWgPeerName'].forEach(i => { if ($(i)) keepv[i] = $(i).value; });
   const fsel = !fid && a && body.contains(a) && a.dataset && (a.dataset.ract ? `[data-ract="${a.dataset.ract}"][data-rk="${a.dataset.rk}"]` : a.dataset.ropt ? `[data-ropt="${a.dataset.ropt}"]` : a.dataset.rcon ? `[data-rcon="${a.dataset.rcon}"]` : null);
-  body.innerHTML = `<div class="rcols">${card('tailscale')}${card('cloudflare')}</div>
-    <p class="note rfoot">Both keep your dashboard password in front. jiospidown never opens a port on your internet connection. <a class="rlink" href="${GUIDE}" target="_blank" rel="noopener">Read the remote access guide</a></p>`;
+  body.innerHTML = `<div class="rcols">${card('wireguard')}${card('tailscale')}${card('cloudflare')}</div>
+    <p class="note rfoot">Both Tailscale &amp; Cloudflare keep your dashboard password in front; WireGuard connects directly to your router. <a class="rlink" href="${GUIDE}" target="_blank" rel="noopener">Read the remote access guide</a></p>`;
   Object.keys(keepv).forEach(i => { if ($(i)) $(i).value = keepv[i]; });
   if (fid && $(fid)) $(fid).focus(); else if (fsel) body.querySelector(fsel)?.focus();
 }
@@ -273,15 +327,35 @@ function draw() { paint(); if (!timer) { timer = -1; load(true).then(tick); } }
 function summary() {
   const el = $('sRemote'); if (!el) return;
   if (!R.st) { if (R.err) el.innerHTML = row('Remote access', `<span class="dimv">${esc(R.err)}</span>`); return; }
-  const t = obj(R.st.tailscale), c = obj(R.st.cloudflare);
-  const tl = TSL[t.state] || ['off', ''], cl = cfLabel(c);
-  el.innerHTML = row(`${mark('tailscale', 11, 'mini')}Tailscale`, `${si(tl[0], 14)}<span>${esc(tl[1])}</span>`) + row(`${mark('cloudflare', 11, 'mini')}Cloudflare Tunnel`, `${si(cl[0], 14)}<span>${esc(cl[1])}</span>`);
+  const t = obj(R.st.tailscale), c = obj(R.st.cloudflare), w = obj(R.st.wireguard);
+  const tl = TSL[t.state] || ['off', ''], cl = cfLabel(c), wl = WGL[w.state] || ['off', ''];
+  el.innerHTML = row(`${mark('wireguard', 11, 'mini')}WireGuard`, `${si(wl[0], 14)}<span>${esc(wl[1])}</span>`)
+    + row(`${mark('tailscale', 11, 'mini')}Tailscale`, `${si(tl[0], 14)}<span>${esc(tl[1])}</span>`)
+    + row(`${mark('cloudflare', 11, 'mini')}Cloudflare Tunnel`, `${si(cl[0], 14)}<span>${esc(cl[1])}</span>`);
 }
 function loadSummary() { if (Date.now() - R.at > 30000) load(true); else summary(); }
 
 /* ---------- events ---------- */
 document.addEventListener('click', async e => {
   const t = e.target; if (!t.closest) return;
+  const wga = t.closest('#remoteBody [data-wgact]');
+  if (wga) {
+    const act = wga.dataset.wgact;
+    if (act === 'close-conf') { R.wgPeer = null; return paint(true); }
+    if (act === 'copy-conf' && R.wgPeer && R.wgPeer.conf) return copyText(R.wgPeer.conf, 'WireGuard config copied');
+    if (act === 'dl-conf' && R.wgPeer && R.wgPeer.conf) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([R.wgPeer.conf], { type: 'text/plain' }));
+      a.download = ((R.wgPeer.peer && R.wgPeer.peer.name) || 'home-vpn').replace(/[^a-zA-Z0-9_-]+/g, '-') + '.conf';
+      a.click(); URL.revokeObjectURL(a.href); return;
+    }
+  }
+  const wgdel = t.closest('#remoteBody [data-wgdel]');
+  if (wgdel) {
+    try { await call('remote', 'wg_peer_del', { pub: wgdel.dataset.wgdel }); toast('Device revoked'); R.at = 0; load(true); }
+    catch (f) { toast(say(f) || 'Could not remove device.', 'bad'); }
+    return;
+  }
   const b = t.closest('#remoteBody [data-ract]'); if (!b || b.disabled) return;
   const k = b.dataset.rk, a = b.dataset.ract;
   if (a === 'setup') {
@@ -289,6 +363,7 @@ document.addEventListener('click', async e => {
     const s = obj(R.st[k]);
     if (k === 'tailscale' && s.managed) Object.assign(R.opt.tailscale, { ssh: !!s.ssh, routes: arr(s.routes).length > 0, expose: s.expose || 'serve' });
     if (k === 'cloudflare' && s.hostname) R.opt.cloudflare.hostname = s.hostname;
+    if (k === 'wireguard' && s.managed) Object.assign(R.opt.wireguard, { port: s.port || 51820, endpoint: s.endpoint || '' });
     return check(k);
   }
   if (a === 'recheck') return check(k, true);
@@ -300,6 +375,12 @@ document.addEventListener('click', async e => {
   if (a === 'apply') {
     const consents = Object.keys(R.consent[k]).filter(c => R.consent[k][c]);
     if (k === 'tailscale') return start(k, 'apply', { options: R.opt.tailscale, consents });
+    if (k === 'wireguard') {
+      const ep = ($('rWgEp') ? $('rWgEp').value : R.opt.wireguard.endpoint).trim();
+      const port = Number($('rWgPort') ? $('rWgPort').value : R.opt.wireguard.port) || 51820;
+      R.opt.wireguard = { endpoint: ep, port };
+      return start(k, 'apply', { options: R.opt.wireguard, consents });
+    }
     const host = ($('rHost') ? $('rHost').value : R.opt.cloudflare.hostname).trim().toLowerCase(), tok = $('rTok') ? $('rTok').value.trim() : '';
     R.opt.cloudflare.hostname = host;
     const r = await start(k, 'apply', { hostname: host, consents, ...(tok ? { token: tok } : {}) });
@@ -321,6 +402,10 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('input', e => {
   if (e.target.id === 'rHost') { R.opt.cloudflare.hostname = e.target.value.trim().toLowerCase(); clearTimeout(R.ht); R.ht = setTimeout(() => refreshPlan('cloudflare'), 400); }
+  if (e.target.id === 'rWgEp' || e.target.id === 'rWgPort') {
+    R.opt.wireguard = { endpoint: ($('rWgEp') ? $('rWgEp').value : '').trim(), port: Number($('rWgPort') ? $('rWgPort').value : 51820) || 51820 };
+    clearTimeout(R.wt); R.wt = setTimeout(() => refreshPlan('wireguard'), 400);
+  }
 });
 document.addEventListener('toggle', e => {
   const d = e.target; if (!d.dataset || !d.dataset.rlog) return;
@@ -331,6 +416,19 @@ document.addEventListener('toggle', e => {
 document.addEventListener('submit', async e => {
   const f = e.target; if (!f.dataset || !f.dataset.rform) return;
   e.preventDefault();
+  if (f.dataset.rform === 'wgpeer') {
+    const name = ($('rWgPeerName') ? $('rWgPeerName').value : '').trim();
+    const mode = $('rWgPeerMode') ? $('rWgPeerMode').value : 'lan_dns';
+    if (!name) { toast('Enter a device name first.', 'bad'); return $('rWgPeerName')?.focus(); }
+    try {
+      const res = await call('remote', 'wg_peer_add', { name, mode });
+      R.wgPeer = { peer: res.peer, conf: res.conf };
+      if ($('rWgPeerName')) $('rWgPeerName').value = '';
+      toast(`Added ${name}`);
+      R.at = 0; load(true);
+    } catch (err) { toast(say(err) || 'Could not add device.', 'bad'); }
+    return;
+  }
   if (f.dataset.rform === 'authkey') {
     const key = $('rKey').value.trim(), j = R.job.tailscale;
     if (!/^tskey-[\w-]+$/.test(key)) { R.msg.tailscale = say(new window.JIOSPIDOWN_CALL.Failure('refused', 'authkey')); return paint(true); }

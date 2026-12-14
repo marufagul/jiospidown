@@ -1206,7 +1206,7 @@ function fkey(el) {
 const keep = fn => { const k = fkey(document.activeElement); fn(); if (k && (!document.activeElement || document.activeElement === document.body)) document.querySelector(k)?.focus({ preventScroll: true }); };
 function render() {
   setOn('.rail button[data-view]', b => b.dataset.view === ({ wifi: 'radios', channels: 'radios', sync: 'settings', remote: 'settings' }[S.view] || S.view));
-  { const inMore = ['map', 'topo', 'flows', 'logs', 'settings', 'sync', 'remote'].includes(S.view), on = inMore && document.querySelector('.rail button.on[data-view] span');
+  { const inMore = ['map', 'topo', 'flows', 'voice', 'logs', 'settings', 'sync', 'remote'].includes(S.view), on = inMore && document.querySelector('.rail button.on[data-view] span');
     $('navMore').classList.toggle('on', inMore); $('navMore').querySelector('span').textContent = on ? on.textContent : 'More'; }   // New design, phone: More names the page you're on
   document.querySelectorAll('.rail button[data-view]').forEach(b => { b.removeAttribute('aria-pressed'); if (b.classList.contains('on')) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + S.view));
@@ -1217,7 +1217,7 @@ function render() {
   document.querySelectorAll('.rail button[data-view]').forEach(b => { const f = NEED[b.dataset.view], off = !!f && !D.has(f); b.classList.toggle('off', off);
     b.dataset.tip = b.getAttribute('aria-label') + (off ? ' (not available here)' : ''); });
   drawBanner();
-  keep({ dash: drawDash, clients: () => { drawFilters(); drawList(); drawDetail(); }, topo: drawTopo, radios: drawRadios, flows: drawFlows, logs: () => { drawEvents(); drawDays(); }, settings: drawSettings, ins: () => window.LK_INS && window.LK_INS.draw(), map: () => window.LK_MAP && window.LK_MAP.draw(), wifi: () => window.LK_WIFI && window.LK_WIFI.draw(), channels: () => window.LK_CHAN && window.LK_CHAN.draw(), sync: () => window.LK_SYNC && window.LK_SYNC.draw(), remote: () => window.JSP_REMOTE && window.JSP_REMOTE.draw() }[S.view]);
+  keep({ dash: drawDash, clients: () => { drawFilters(); drawList(); drawDetail(); }, topo: drawTopo, radios: drawRadios, flows: drawFlows, voice: () => window.JSP_VOICE && window.JSP_VOICE.draw(), logs: () => { drawEvents(); drawDays(); }, settings: drawSettings, ins: () => window.LK_INS && window.LK_INS.draw(), map: () => window.LK_MAP && window.LK_MAP.draw(), wifi: () => window.LK_WIFI && window.LK_WIFI.draw(), channels: () => window.LK_CHAN && window.LK_CHAN.draw(), sync: () => window.LK_SYNC && window.LK_SYNC.draw(), remote: () => window.JSP_REMOTE && window.JSP_REMOTE.draw() }[S.view]);
 }
 /* ---------- health banner: state.health[] (regressions since setup, plan 16.8). Dismissed items stay hidden until they clear and come back. ---------- */
 const HB = (() => { try { return JSON.parse(localStorage.getItem('jiospidown_health') || '{}'); } catch (e) { return {}; } })();
@@ -1240,7 +1240,7 @@ function drawBanner() {
    '+' when a device was open), so the in-page back buttons step back through history instead of piling
    up new entries. The web server answers a page address with index.html (uhttpd -E, packaging/values.conf;
    router/httpd.lua; dev/mock.py), and index.html sends /devices/ and deeper addresses back to /devices. ---------- */
-const SLUG = { dash: '', ins: 'insights', map: 'map', wifi: 'wifi', channels: 'channels', topo: 'topology', radios: 'radios', clients: 'devices', flows: 'live', logs: 'logs', settings: 'settings', sync: 'sync', remote: 'remote' };
+const SLUG = { dash: '', ins: 'insights', map: 'map', wifi: 'wifi', channels: 'channels', topo: 'topology', radios: 'radios', clients: 'devices', flows: 'live', voice: 'voice', logs: 'logs', settings: 'settings', sync: 'sync', remote: 'remote' };
 const BYSLUG = { ...Object.fromEntries(Object.entries(SLUG).map(([v, s]) => [s, v])), home: 'dash', 'index.html': 'dash' };   // /home and /index.html are Home too
 // the page is the address's last part; what comes before it is where the dashboard lives (/ on a router)
 const BASE = location.pathname.replace(/[^/]*$/, '');

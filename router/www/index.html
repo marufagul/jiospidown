@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2032%2032%27%3E%3Crect%20width=%2732%27%20height=%2732%27%20rx=%276%27%20fill=%27%23000%27/%3E%3Ctext%20x=%2716%27%20y=%2721%27%20text-anchor=%27middle%27%20font-family=%27ui-monospace,SFMono-Regular,Menlo,Consolas,monospace%27%20font-weight=%27700%27%20font-size=%2715%27%20fill=%27%23fff%27%3E%5BJ%5D%3C/text%3E%3C/svg%3E">
 <title>JioSpidown</title>
-<script>/* a page address with more after it (/devices/, /settings/x) would load the scripts and styles from the wrong folder: open the page itself. Page names: SLUG in app.js */{const m=location.pathname.match(/^(.*?\/)(home|insights|map|wifi|channels|topology|radios|devices|live|logs|settings|sync|remote)\/.*$/);if(m)location.replace(m[1]+m[2]+location.search+location.hash)}</script>
+<script>/* a page address with more after it (/devices/, /settings/x) would load the scripts and styles from the wrong folder: open the page itself. Page names: SLUG in app.js */{const m=location.pathname.match(/^(.*?\/)(home|insights|map|wifi|channels|topology|radios|devices|live|voice|logs|settings|sync|remote)\/.*$/);if(m)location.replace(m[1]+m[2]+location.search+location.hash)}</script>
 <script>try{const u=JSON.parse(localStorage.getItem('jiospidown_ui')||'{}');document.documentElement.dataset.theme=u.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -504,6 +504,7 @@ dialog::backdrop{background:var(--shade)}
       <button data-view="radios" data-tip="Wi-Fi radios" aria-label="Wi-Fi radios"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/></svg><span aria-hidden="true">Radios</span></button>
       <button data-view="clients" data-tip="Client devices" aria-label="Client devices"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="13" height="10" rx="1.2"/><path d="M1.5 17h16"/><rect x="17.5" y="9" width="5" height="10" rx="1"/></svg><span aria-hidden="true">Devices</span></button>
       <button data-view="flows" data-tip="Live connections" aria-label="Live connections"><svg viewBox="0 0 24 24"><path d="M3 15c3-8 5 6 8-2s5 6 10-4"/></svg><span aria-hidden="true">Live</span></button>
+      <button data-view="voice" data-tip="Voice &amp; SIP" aria-label="Voice &amp; SIP"><svg viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.8a2 2 0 0 1-.4 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7A2 2 0 0 1 22 16.9z"/></svg><span aria-hidden="true">Voice</span></button>
       <button data-view="logs" data-tip="Logs" aria-label="Logs"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></svg><span aria-hidden="true">Logs</span></button>
       <div class="sp"></div>
       <button data-view="settings" data-tip="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><span aria-hidden="true">Settings</span></button>
@@ -661,6 +662,12 @@ dialog::backdrop{background:var(--shade)}
       <section class="view" id="v-flows" aria-label="Live connections">
         <div class="vh"><h1>Live connections</h1><span class="dim">New internet connections, newest first</span></div>
         <div class="card tblwrap" tabindex="0" role="region" aria-label="Connections table"><table class="log t-wide"><thead><tr><th>Time</th><th>Device</th><th>Destination</th><th>Type</th><th class="r">Port</th><th class="r" id="flowData">Data</th></tr></thead><tbody id="log"></tbody></table></div>
+      </section>
+
+      <!-- VOICE -->
+      <section class="view nv" id="v-voice" aria-label="Voice">
+        <h1 class="sr">Voice</h1>
+        <div id="voiceBody" style="display:contents"></div>
       </section>
 
       <!-- LOGS -->
@@ -835,7 +842,9 @@ dialog::backdrop{background:var(--shade)}
 <script src="map.js"></script>
 <script src="wifi.js"></script>
 <script src="channels.js"></script>
+<script src="qr.js"></script>
 <script src="sync.js"></script>
 <script src="remote.js"></script>
+<script src="voice.js"></script>
 </body>
 </html>

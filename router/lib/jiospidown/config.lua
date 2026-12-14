@@ -286,8 +286,12 @@ local function sections_to_flat(secs)
       f.setup_state = require("jiospidown.settings").setup_state({ secs = { s } })
     elseif s.type == "server" then
       if o.key_file and o.key_file ~= "" then f.key_file = o.key_file end
+      if o.https_port and o.https_port ~= "" then f.https_port = tonumber(o.https_port) end
+      if o.tls_cert and o.tls_cert ~= "" then f.tls_cert = o.tls_cert end
+      if o.tls_key and o.tls_key ~= "" then f.tls_key = o.tls_key end
     elseif s.type == "features" then
       if o.per_device_domains and o.per_device_domains ~= "" then f.per_device_domains = truthy(o.per_device_domains) end
+      if o.voice and o.voice ~= "" then f.voice = truthy(o.voice) end
     elseif s.type == "dns" then
       -- source auto | dnsmasq | adguard | none -> the dns probe pin (caps.select)
       if o.source and SOURCE.dns[o.source] then f.probe_dns = SOURCE.dns[o.source] end
@@ -434,7 +438,7 @@ function M.setup_complete(cfg) return cfg.setup_state == nil or cfg.setup_state 
 ------------------------------------------------------------------ features (Settings switches)
 -- Switches the dashboard may change (api.lua op=features), with their type. Stored as options of
 -- `config features 'features'` in jiospidown's settings (settings.lua). jiospidownd re-reads them on reload.
-M.FEATURES = { per_device_domains = "boolean" }
+M.FEATURES = { per_device_domains = "boolean", voice = "boolean" }
 
 -- persist one feature switch; returns true, "uci" | "file", or nil, reason
 function M.set_feature(base, key, value)

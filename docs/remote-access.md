@@ -6,13 +6,13 @@ dashboard from elsewhere, put one of these in front of it. On OpenWrt with a pac
 (the sections after that); jiospidown then shows them as "Set up outside jiospidown" and only reads their
 status.
 
-| | Tailscale | Cloudflare Tunnel + Access |
+| | WireGuard Home VPN | Tailscale | Cloudflare Tunnel + Access |
 |---|---|---|
-| Who can open the dashboard | your own devices, signed in to your tailnet | anyone you allow by email, from any browser |
-| Address | `http://192.168.1.1:9080/` (the LAN address, through the tailnet) | `https://dash.example.com/` (a hostname you own) |
-| Needs | the `tailscale` package (`kmod-tun`, `ca-bundle`) | the `cloudflared` package, a domain on Cloudflare |
-| Memory on the router | tens of MB (not yet measured on OpenWrt) | about 34 MB, measured |
-| Long-term history Worker | no | yes ([worker/README.md](../worker/README.md)) |
+| Who can open the dashboard | devices holding a QR / `.conf` peer profile you issued | your own devices, signed in to your tailnet | anyone you allow by email, from any browser |
+| Address | `http://10.66.66.1:9080/` or `https://10.66.66.1:9443/` | `http://192.168.1.1:9080/` (the LAN address, through the tailnet) | `https://dash.example.com/` (a hostname you own) |
+| Needs | `kmod-wireguard`, `wireguard-tools` (often pre-installed, `< 0.5 MB`), public IPv4 or IPv6 | the `tailscale` package (`kmod-tun`, `ca-bundle`) | the `cloudflared` package, a domain on Cloudflare |
+| Memory on the router | `< 1 MB` (runs inside the Linux kernel) | tens of MB (not yet measured on OpenWrt) | about 34 MB, measured |
+| Long-term history Worker | no | no | yes ([worker/README.md](../worker/README.md)) |
 
 Rules that hold for both:
 
@@ -35,6 +35,8 @@ when something is missing: under 64 MB of RAM it won't install anything. Before 
 anything it lists each step, with the download and installed size from your package manager, and
 asks you to tick the ones that need your OK (installing a package, adding a firewall zone). The
 steps then run in the background on the router and the card follows them; you can leave the page.
+
+**WireGuard Home VPN.** Uses OpenWrt's native in-kernel WireGuard (`kmod-wireguard` + `wireguard-tools`, `< 0.5 MB` total, `< 1 MB` RAM) to create a dedicated `wg_home` interface (`10.66.66.1/24`, `fd66:66:66::1/64`) and `jiospidown_wg` firewall zone without touching any existing `wg0` client tunnel. Add phones or laptops by name (`LAN + DNS` split tunnel or `Full tunnel`): private keys are generated on-device with `wg genkey` and returned once as both a downloadable `.conf` and a scannable QR code. If your WAN IPv4 is behind CGNAT, the wizard automatically highlights IPv6 or suggests Tailscale/Cloudflare instead.
 
 **Tailscale.** Choose what to reach:
 

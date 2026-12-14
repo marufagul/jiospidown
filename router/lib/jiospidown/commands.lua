@@ -39,8 +39,8 @@ local M = {}
 
 M.WAIT_S = 15
 
-local A, SY, SU, R, WE, JD, AU = "jiospidown.actions", "jiospidown.sync.admin", "jiospidown.setupd", "jiospidown.remote.handlers", "jiospidown.wifienv", "jiospidown.jio.dot", "jiospidown.auth"
-M.FEATURES = { A, SY, SU, R, WE, JD, AU }
+local A, SY, SU, R, WE, JD, AU, VO = "jiospidown.actions", "jiospidown.sync.admin", "jiospidown.setupd", "jiospidown.remote.handlers", "jiospidown.wifienv", "jiospidown.jio.dot", "jiospidown.auth", "jiospidown.voice"
+M.FEATURES = { A, SY, SU, R, WE, JD, AU, VO }
 M.LIST = {
   -- the dashboard (actions.lua): block, unblock, kick, capture, ad block, rename, Wi-Fi rooms, switches
   block = A, unblock = A, kick = A, rename = A, capture = A, adblock = A, adblock_update = A, adblock_allow = A,
@@ -50,7 +50,7 @@ M.LIST = {
   -- the setup wizard (setupd.lua)
   setup_detect = SU, setup_apply = SU, setup_retry = SU, setup_skip = SU,
   -- remote access (remote/handlers.lua)
-  remote_apply = R, remote_job = R, remote_authkey = R, remote_logs = R,
+  remote_apply = R, remote_job = R, remote_authkey = R, remote_logs = R, remote_wg_peer_add = R, remote_wg_peer_del = R,
   -- the Channels page (wifienv.lua): switch a radio's channel and width, restore its set width, or trigger a scan
   chan_set = WE,
   chan_scan = WE,
@@ -58,6 +58,11 @@ M.LIST = {
   dot_preset = JD,
   -- Sign-in mode and dashboard credentials (auth.lua)
   auth_set = AU,
+  -- Voice tab: SIP extensions and preferences (voice.lua)
+  voice_ext_add = VO,
+  voice_ext_del = VO,
+  voice_ext_reveal = VO,
+  voice_prefs = VO,
 }
 
 -- Argument kinds every feature may use. Each returns the cleaned value, or nil and a reason.

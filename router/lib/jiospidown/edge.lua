@@ -55,8 +55,8 @@ function M.request(getenv, read)
     method = env("REQUEST_METHOD") or "GET", route = route, name = name, query = query,
     ctype = (env("CONTENT_TYPE") or ""):lower(), xjiospidown = env("HTTP_X_JIOSPIDOWN"),
     auth = env("HTTP_AUTHORIZATION"), remote_addr = env("REMOTE_ADDR"),
-    -- behind a tunnel: the proxy says so, or the page itself was https (uhttpd passes Origin, not X-Forwarded-*)
-    secure = env("HTTP_X_FORWARDED_PROTO") == "https" or (env("HTTP_ORIGIN") or ""):match("^https://") ~= nil,
+    -- behind a tunnel or uhttpd -s: HTTPS env var is set by uhttpd on TLS, or Origin/Forwarded on a proxy
+    secure = env("HTTPS") == "on" or env("HTTP_X_FORWARDED_PROTO") == "https" or (env("HTTP_ORIGIN") or ""):match("^https://") ~= nil,
     length = tonumber(env("CONTENT_LENGTH") or "0") or 0,
     body = {},
   }

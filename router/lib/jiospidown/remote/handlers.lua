@@ -13,7 +13,7 @@ local C = require "jiospidown.remote.common"
 local JOBS = require "jiospidown.remote.jobs"
 local M = {}
 
-M.MOD = { tailscale = "jiospidown.remote.tailscale", cloudflare = "jiospidown.remote.cloudflare" }
+M.MOD = { tailscale = "jiospidown.remote.tailscale", cloudflare = "jiospidown.remote.cloudflare", wireguard = "jiospidown.remote.wireguard" }
 M.VERBS = { check = true, verify = true, connect = true, disconnect = true, remove = true, run_anyway = true }
 M.TICK_S = 60
 
@@ -24,7 +24,7 @@ function M.mod(kind) return require(M.MOD[kind]) end
 M.KINDS = {}
 local K = M.KINDS
 function K.rkind(v)
-  if v == "tailscale" or v == "cloudflare" then return v end
+  if v == "tailscale" or v == "cloudflare" or v == "wireguard" then return v end
   return nil, "kind"
 end
 function K.rverb(v)
@@ -46,14 +46,38 @@ function K.rconsents(v)   -- a fixed set
   for _, c in ipairs(v) do if RCONSENTS[c] then out[#out + 1] = c else return nil, "consents" end end
   return out
 end
-function K.ropts(v)   -- Tailscale options: what to make reachable (remote/tailscale.lua)
+function K.ropts(v)   -- Tailscale / WireGuard options
   if type(v) ~= "table" then return nil, "options" end
   local out = {}
   for _, k in ipairs({ "dashboard", "ssh", "routes" }) do
     if v[k] ~= nil then if type(v[k]) ~= "boolean" then return nil, "options" end; out[k] = v[k] end
   end
   if v.expose ~= nil then if v.expose ~= "serve" and v.expose ~= "bind" then return nil, "options" end; out.expose = v.expose end
+  if v.port ~= nil then
+    local wg = require "jiospidown.remote.wireguard"
+    local p = wg.valid_port(v.port); if not p then return nil, "port" end; out.port = p
+  end
+  if v.endpoint ~= nil and v.endpoint ~= "" then
+    local wg = require "jiospidown.remote.wireguard"
+    local ep = wg.valid_endpoint(v.endpoint); if not ep then return nil, "endpoint" end; out.endpoint = ep
+  end
   return out
+end
+function K.wgname(v)
+  local wg = require "jiospidown.remote.wireguard"
+  local c = wg.valid_peer_name(v); if c then return c end; return nil, "name"
+end
+function K.wgmode(v)
+  if v == "lan_dns" or v == "full_tunnel" then return v end; return nil, "mode"
+end
+function K.wgpub(v)
+  local wg = require "jiospidown.remote.wireguard"
+  if wg.valid_pub(v) then return v end; return nil, "pub"
+end
+function K.wgep(v)
+  if v == nil or v == "" then return "" end
+  local wg = require "jiospidown.remote.wireguard"
+  local ep = wg.valid_endpoint(v); if ep then return ep end; return nil, "endpoint"
 end
 
 -- answers (/api/remote/*): a refusal the page explains is 409, a started job is 202 { job }
@@ -65,6 +89,12 @@ local function job(o)
   if o.queued then return "202 Accepted", { job = o.queued } end
   if not o.ok then return fail(o) end
   return "202 Accepted", o.result or {}
+end
+local function sync_reply(o)
+  if o.status then return nil end
+  if o.queued then return "202 Accepted", { queued = o.queued } end
+  if not o.ok then return fail(o) end
+  return "200 OK", o.result or {}
 end
 M.COMMANDS = {
   remote_apply = { args = { kind = "rkind", options = "ropts?", consents = "rconsents?", token = "secret?", hostname = "hostname?" }, reply = job },
@@ -80,23 +110,27 @@ M.COMMANDS = {
     if not o.ok then return fail(o) end
     return "200 OK", { lines = (o.result or {}).lines or {} }
   end },
+  remote_wg_peer_add = { args = { name = "wgname", mode = "wgmode?", endpoint = "wgep?" }, reply = sync_reply },
+  remote_wg_peer_del = { args = { pub = "wgpub" }, reply = sync_reply },
 }
 
 -- health items from the stored settings (no commands, a few file checks)
 function M.health_items(E, now)
   local sys = E.sys
   local out = {}
-  local ts, cf = C.section(E, "tailscale"), C.section(E, "cloudflare")
-  -- one item for both (the banner keys items by id)
+  local ts, cf, wg = C.section(E, "tailscale"), C.section(E, "cloudflare"), C.section(E, "wireguard")
+  -- one item for all remote tools (the banner keys items by id)
   local gone = {}
   if ts.owner == "jiospidown" and ts.enabled == "1" and not M.mod("tailscale").bin(E) then gone[#gone + 1] = "Tailscale" end
   if cf.owner == "jiospidown" and cf.enabled == "1" then
     local bin = cf.bin ~= "" and cf.bin or nil
     if not (bin and sys.exists(bin)) and not sys.exists("/usr/bin/cloudflared") then gone[#gone + 1] = "Cloudflare Tunnel" end
   end
+  if wg.owner == "jiospidown" and wg.enabled == "1" and not M.mod("wireguard").bin(E) then gone[#gone + 1] = "WireGuard" end
   if #gone > 0 then
+    local list_str = #gone > 2 and (table.concat(gone, ", ", 1, #gone - 1) .. " and " .. gone[#gone]) or table.concat(gone, " and ")
     out[#out + 1] = { id = "remote_missing", level = "warn", since = now, action = "view:remote", fix = (#gone > 1 and "Reinstall them" or "Reinstall it") .. " from Settings → Remote access.",
-      text = table.concat(gone, " and ") .. (#gone > 1 and " are" or " is") .. " no longer installed, so remote access through " .. (#gone > 1 and "them" or "it") .. " is off. Firmware upgrades remove added packages." }
+      text = list_str .. (#gone > 1 and " are" or " is") .. " no longer installed, so remote access through " .. (#gone > 1 and "them" or "it") .. " is off. Firmware upgrades remove added packages." }
   end
   if cf.owner == "jiospidown" and cf.verify == "exposed" then
     local paused = cf.public_stopped == "1" and cf.allow_public ~= "1"
@@ -160,6 +194,16 @@ function M.new(ctx)
     local st = M.mod(a.kind).status(E)
     if not st.installed then return { lines = {} } end
     return M.mod(a.kind).logs(E)
+  end
+
+  function H.remote_wg_peer_add(a)
+    E = C.env(ctx); R.E = E
+    return M.mod("wireguard").peer_add(E, a)
+  end
+
+  function H.remote_wg_peer_del(a)
+    E = C.env(ctx); R.E = E
+    return M.mod("wireguard").peer_del(E, a)
   end
 
   R.handlers = H

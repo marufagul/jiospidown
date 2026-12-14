@@ -34,6 +34,8 @@ Runs directly on your router at port <code>9080</code> — zero extra hardware, 
 - **Wi-Fi 4/5/6/7 Health, Airtime & Live Channel Scanner**: Displays per-client **MIMO streams** (`1×1` / `2×2`), **Wi-Fi generation**, live **airtime share %**, retry histograms, on-demand **Scan nearby Wi-Fi** channel surveys, DFS radar history, and a room-by-room coverage walkthrough with **Before/After dBm comparison** & **Report Export**.
 - **Privacy-First DNS & Ad Blocker**: Switch `stubby` DNS-over-TLS presets (`Cloudflare`, `Quad9`, `AdGuard Public`, or custom DoT) directly from Settings, toggle built-in `dnsmasq` ad blocking (`StevenBlack Unified` with atomic inode-safe host updates), and manage allowed domains.
 - **USB Storage & Local Homelab Visibility**: Surfaces mounted `/mnt/sd*` storage, flash-saving USB history database mode, `samba4`/`ksmbd`, `minidlna` (`:8200`), SIP voice (`hgw-voice`), USB print servers (`:9100`), and WireGuard/tun interfaces.
+- **Voice Hub & Companion HTTPS (`:9443`)**: Dedicated **Voice** view with dialpad, HTTPS microphone permission tester, SIP extension management (**QR setup + copyable manual credentials** for Linphone/Zoiper/MicroSIP), gateway LAN/WireGuard endpoint switching, and call history.
+- **Built-in WireGuard Home VPN (`< 0.5 MB`)**: Configure a dedicated `wg_home` kernel WireGuard VPN in **Settings -> Remote access**, detect CGNAT vs IPv6 endpoints, and mint per-device `.conf` profiles & QR codes cleanly alongside existing tunnels.
 - **History, Global Data Map & Actions**: `1H` to `30D` traffic charts, 30-day behavioral Insights, offline DB-IP/iptoasn country & latency globe, instant `nftables` device blocking, and 30-second `.pcap` captures.
 
 <table>
@@ -98,12 +100,15 @@ On first visit, JioSpidown lets you sign in directly with your **OpenWrt router 
 jiospidown status     # Service state, PID, setup completion & LAN URL
 jiospidown url        # Print dashboard address
 jiospidown key        # Print or regenerate (--new) dashboard access key
+jiospidown status     # Service state, PIDs (HTTP + TLS :9443) & LAN URL
+jiospidown url        # Print dashboard HTTP & HTTPS URLs
+jiospidown listen     # Set listen port / addresses or --tls off|port
 jiospidown doctor     # Check router capabilities & show missing package fixes
 jiospidown geo update # Download/refresh offline geo.bin database for Data Map
 jiospidown logs       # View recent collector logs
 ```
 
-For secure remote viewing over **Tailscale** or **Cloudflare Tunnel**, see **[docs/remote-access.md](docs/remote-access.md)**. For optional long-term worker sync, see **[docs/cloud-sync.md](docs/cloud-sync.md)**.
+For secure remote viewing over built-in **WireGuard Home VPN**, **Tailscale**, or **Cloudflare Tunnel**, see **[docs/remote-access.md](docs/remote-access.md)**. For optional long-term worker sync, see **[docs/cloud-sync.md](docs/cloud-sync.md)**.
 
 ---
 

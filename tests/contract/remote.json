@@ -4,11 +4,11 @@
     { "name": "without the key cookie",
       "request": {"path": "/api/remote/status"},
       "reply": {"status": 401, "body": {"error": "key"}} },
-    { "name": "status: both tools, the firmware and the package manager",
+    { "name": "status: tools, the firmware and the package manager",
       "request": {"path": "/api/remote/status", "auth": "key"},
-      "reply": {"status": 200, "body": {"tailscale": {"installed": "<bool>", "running": "<bool>", "managed": "<bool>", "state": "<string>", "...": true}, "cloudflare": {"installed": "<bool>", "running": "<bool>", "managed": "<bool>", "state": "<string>", "...": true}, "firmware": "<string>", "pkg_manager": "<any>", "port": "<any>", "checks": "<object>"}} },
+      "reply": {"status": 200, "body": {"tailscale": {"installed": "<bool>", "running": "<bool>", "managed": "<bool>", "state": "<string>", "...": true}, "cloudflare": {"installed": "<bool>", "running": "<bool>", "managed": "<bool>", "state": "<string>", "...": true}, "wireguard": {"installed": "<bool>", "running": "<bool>", "managed": "<bool>", "state": "<string>", "...": true}, "firmware": "<string>", "pkg_manager": "<any>", "port": "<any>", "checks": "<object>"}} },
     { "name": "check: an unknown tool",
-      "request": {"path": "/api/remote/check", "query": "kind=wireguard", "auth": "key"},
+      "request": {"path": "/api/remote/check", "query": "kind=unknown", "auth": "key"},
       "reply": {"status": 400, "body": {"error": "kind"}} },
     { "name": "job: no such job",
       "request": {"path": "/api/remote/job", "query": "id=1796600000-1-abc", "auth": "key"},
@@ -43,6 +43,15 @@
       "reply": {"status": 400, "body": {"error": "op"}} },
     { "name": "probe: no check running, nothing to answer (no sign-in needed)",
       "request": {"path": "/api/remote/probe", "query": "n=0123456789abcdef0123456789abcdef"},
-      "reply": {"status": 404, "body": {"error": "not found"}} }
+      "reply": {"status": 404, "body": {"error": "not found"}} },
+    { "name": "wg_peer_add: empty device name refused",
+      "request": {"method": "POST", "path": "/api/remote/wg_peer_add", "auth": "key", "body": {"name": ""}},
+      "reply": {"status": 400, "body": {"error": "name"}} },
+    { "name": "wg_peer_add: before WireGuard is set up",
+      "request": {"method": "POST", "path": "/api/remote/wg_peer_add", "auth": "key", "body": {"name": "Phone"}},
+      "reply": {"status": 409, "body": {"error": "not_set_up"}} },
+    { "name": "wg_peer_del: bad public key refused",
+      "request": {"method": "POST", "path": "/api/remote/wg_peer_del", "auth": "key", "body": {"pub": "short"}},
+      "reply": {"status": 400, "body": {"error": "pub"}} }
   ]
 }

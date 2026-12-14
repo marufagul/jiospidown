@@ -1114,7 +1114,7 @@
 }
 /* ---------- Settings → Remote access (remote.js): a card per way in; setup, progress and state inside it ---------- */
 #v-remote .rtitle{font-size:16px; line-height:24px; font-weight:600; letter-spacing:-.01em; margin:0 0 0 var(--s1)}
-#v-remote .rcols{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:var(--s4); align-items:start}
+#v-remote .rcols{display:grid; grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); gap:var(--s4); align-items:start}
 #v-remote .rcard{gap:var(--s4)}
 #v-remote .rico{width:30px; height:30px; border-radius:8px; margin-right:var(--s1)}
 #sRemote .k{display:inline-flex; align-items:center; gap:8px}
@@ -1299,3 +1299,50 @@
 
 #v-radios .chlink{margin-top:var(--s3); font-size:var(--fs-small); color:var(--blue)}
 #v-radios .chlink:hover{text-decoration:underline}
+
+/* ---------- Voice & WireGuard QR (voice.js, qr.js) ---------- */
+#v-voice .rpill{display:inline-flex; align-items:center; gap:6px; height:26px; padding:0 10px; border-radius:var(--r-pill); background:var(--inset); color:var(--t1); font-size:var(--fs-cap); font-weight:500; white-space:nowrap}
+#v-voice .vomic{display:grid; gap:var(--s2); padding:var(--s3); border-radius:var(--r-in); background:var(--inset)}
+#v-voice .vomic-top{display:flex; align-items:center; justify-content:space-between; gap:var(--s2)}
+#v-voice .vomic .bar{height:6px; border-radius:3px; background:var(--track); overflow:hidden}
+#v-voice .vomic .bar b{display:block; height:100%; border-radius:3px; background:var(--blue); transition:width .08s}
+#v-voice .vodial{display:grid; gap:var(--s3)}
+#v-voice .voinput-row{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--s2)}
+#v-voice .vodial .xin{font-size:15px}
+#v-voice .vopad{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--s2)}
+#v-voice .vokey{height:48px; border:0; border-radius:var(--r-in); background:var(--inset); color:var(--t1); display:grid; place-content:center; cursor:pointer; line-height:1.1}
+#v-voice .vokey:hover{box-shadow:inset 0 0 0 1px var(--hair-2)}
+#v-voice .vokey b{font-size:16px; font-weight:600}
+#v-voice .vokey small{font-size:10px; letter-spacing:.08em; color:var(--t3)}
+#v-voice .vobar{display:flex; flex-wrap:wrap; gap:var(--s2)}
+#v-voice .vobar .btn2:not(.ghost){flex:1 1 auto}
+#v-voice .voprefs,#v-voice .voform-grid{display:grid; gap:var(--s3)}
+#v-voice .voform-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#v-voice .voprefs label{display:grid; gap:4px; font-size:var(--fs-cap); color:var(--t2)}
+#v-voice .voext-add{display:grid; grid-template-columns:120px minmax(0,1fr) auto; gap:var(--s2)}
+#v-voice .voext{display:flex; align-items:center; justify-content:space-between; gap:var(--s3); flex-wrap:wrap}
+#v-voice .voext .who{display:inline-flex; align-items:center; gap:var(--s3)}
+#v-voice .voext-acts{display:inline-flex; gap:var(--s2)}
+#v-voice .vsm,#v-remote .vsm{height:28px; padding:0 10px; font-size:var(--fs-cap)}
+#v-voice .vocred{display:grid; gap:var(--s3); margin-top:var(--s2); padding:var(--s4); border-radius:var(--r-in); background:var(--inset)}
+#v-voice .vocred-h{display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:var(--s3)}
+#v-voice .vocred-h h3{margin:0; font-size:15px; font-weight:600}
+#v-voice .vocred-h .note{margin:2px 0 0}
+#v-voice .vocred-acts{display:flex; flex-wrap:wrap; align-items:center; gap:var(--s2)}
+#v-voice .vocred-grid{display:grid; grid-template-columns:188px minmax(0,1fr); gap:var(--s4); align-items:start}
+#v-voice .voqr-wrap,#v-remote .wqqr{display:grid; justify-items:center; gap:var(--s2); padding:var(--s3); border-radius:var(--r-in); background:var(--tile); box-shadow:inset 0 0 0 1px var(--hair); text-align:center}
+#v-voice .voqr-wrap svg.qrs,#v-remote .wqqr svg.qrs{display:block; border-radius:6px}
+#v-voice .vocred-kv > div{min-height:36px}
+#v-voice .vocred-kv .v{display:inline-flex; align-items:center; gap:6px; justify-content:flex-end; flex-wrap:wrap}
+#v-voice .vocred-all{padding-top:var(--s2); justify-content:flex-end}
+#v-voice .vofoot{margin:0; padding-top:var(--s2); border-top:1px solid var(--hair)}
+#v-remote .wqpbox{display:grid; gap:var(--s3); padding:var(--s4); border-radius:var(--r-in); background:var(--inset)}
+#v-remote .wqconf{margin:0; padding:var(--s3); border-radius:var(--r-ctl); background:var(--tile); box-shadow:inset 0 0 0 1px var(--hair); max-height:190px; overflow:auto; white-space:pre-wrap}
+#v-remote .wqadd{display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:var(--s2); align-items:center}
+#v-remote .wqlist{list-style:none; margin:0; padding:0; display:grid}
+#v-remote .wqlist li{display:flex; align-items:center; justify-content:space-between; gap:var(--s2); padding:8px 0; border-top:1px solid var(--hair); flex-wrap:wrap}
+@media (max-width:760px){
+  #v-voice .voext-add{grid-template-columns:minmax(0,1fr)}
+  #v-voice .vocred-grid{grid-template-columns:minmax(0,1fr)}
+  #v-remote .wqadd{grid-template-columns:minmax(0,1fr)}
+}

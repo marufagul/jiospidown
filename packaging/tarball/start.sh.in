@@ -26,6 +26,17 @@ if ! { [ -f $R/httpd.pid ] && kill -0 "$(cat $R/httpd.pid)" 2>/dev/null; }; then
     set --; for a in $A; do set -- "$@" -p "$a"; done
     uhttpd @@UHTTPD_ARGS@@ -h $B/www "$@" </dev/null >/dev/null 2>>$R/err.log &
     echo $! > $R/httpd.pid
+    TA=$(lua $B/cli.lua _listen-tls 2>/dev/null)
+    if [ -n "$TA" ] && ! { [ -f $R/httpd-tls.pid ] && kill -0 "$(cat $R/httpd-tls.pid)" 2>/dev/null; }; then
+      TP=$(lua $B/cli.lua _tls-cert 2>/dev/null)
+      TC=$(printf '%s\n' "$TP" | sed -n '1p')
+      TK=$(printf '%s\n' "$TP" | sed -n '2p')
+      if [ -n "$TC" ] && [ -n "$TK" ] && [ -f "$TC" ] && [ -f "$TK" ]; then
+        set --; for a in $TA; do set -- "$@" -s "$a"; done
+        uhttpd @@UHTTPD_ARGS@@ -C "$TC" -K "$TK" -h $B/www "$@" </dev/null >/dev/null 2>>$R/err.log &
+        echo $! > $R/httpd-tls.pid
+      fi
+    fi
   elif have tcpsvd; then
     # tcpsvd takes one address: the first one; at most 16 connections, 8 per client
     a=$(echo "$A" | head -n 1); P=${a##*:}; H=${a%:*}; H=${H#[}; H=${H%]}

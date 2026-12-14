@@ -377,9 +377,49 @@ def adstate():
             'blocked_today': 1873 if on and not busy else 0, 'top': top if on and not busy else [], 'allow': AB['allow'] if managed else [], 'msg': None,
             'link': None if managed else 'http://192.168.1.1:3000'}
 WRITES = ('rename', 'block', 'unblock', 'capture', 'adblock', 'adblock_update', 'adblock_allow', 'wifi_save', 'wifi_del',
-          'features', 'sync_apply', 'sync_remove', 'sync_test', 'chan_set', 'dot_preset')
+          'features', 'sync_apply', 'sync_remove', 'sync_test', 'chan_set', 'dot_preset',
+          'voice_ext_add', 'voice_ext_del', 'voice_ext_reveal', 'voice_prefs')
+VOICE = {
+    'prefs': {'sip_port': 5068, 'transport': 'tls', 'gateway_host': ''},
+    'extensions': [{'ext': '1001', 'label': 'Primary Phone', 'secret': 'JioMockSip1001Sec', 'created_at': int(time.time()) - 86400}],
+    'calls': [
+        {'id': 'c1', 'ts': int(time.time()) - 3200, 'dir': 'out', 'peer': '+911122334455', 'ext': '1001', 'dur': 142, 'status': 'answered'},
+        {'id': 'c2', 'ts': int(time.time()) - 9800, 'dir': 'in', 'peer': '+919876543210', 'ext': '1001', 'dur': 0, 'status': 'missed'},
+    ],
+}
+def voice_status():
+    vpn_ip = '10.66.66.1' if REMOTE[0] and REMOTE[0].wg.get('managed') else None
+    return {
+        'v': 1,
+        'origin': {'author': 'marufagul', 'repo': 'https://github.com/marufagul/jiospidown', 'module': 'jiospidown-voice-v1'},
+        'user_agent': 'JioSpidown-Voice/1.0 (marufagul)',
+        'https': {'port': 9443, 'enabled': True, 'listening': True, 'has_tls_lib': True},
+        'hosts': {'lan': VOICE['prefs']['gateway_host'] or '192.168.1.1', 'vpn': vpn_ip},
+        'gateway': {'kind': 'juice' if OPT['device'] == 'jio' else 'none', 'juice': OPT['device'] == 'jio', 'core': False, 'sip_ready': OPT['device'] == 'jio',
+                    'ports': {'sip_5060': False, 'sip_tls_5061': True, 'juice_5068': OPT['device'] == 'jio', 'juice_https_8443': OPT['device'] == 'jio'}},
+        'prefs': dict(VOICE['prefs']),
+        'extensions': [{'ext': e['ext'], 'label': e['label'], 'created_at': e['created_at'], 'has_secret': True} for e in VOICE['extensions']],
+        'calls': VOICE['calls'],
+    }
 def write(op, a):
     """(status, body) of a write whose arguments passed mock_spool.validate (actions.lua's answers)."""
+    if op == 'voice_ext_add':
+        if len(VOICE['extensions']) >= 16: return 400, {'error': 'limit'}
+        if any(e['ext'] == a['ext'] for e in VOICE['extensions']): return 400, {'error': 'exists'}
+        entry = {'ext': a['ext'], 'label': a.get('label') or f'Device {a["ext"]}', 'secret': f'JioMock{a["ext"]}SecretKey', 'created_at': int(time.time())}
+        VOICE['extensions'].append(entry)
+        return 200, {'ok': True, 'origin': {'author': 'marufagul', 'repo': 'https://github.com/marufagul/jiospidown', 'module': 'jiospidown-voice-v1'}, 'extension': entry}
+    if op == 'voice_ext_del':
+        before = len(VOICE['extensions'])
+        VOICE['extensions'] = [e for e in VOICE['extensions'] if e['ext'] != a['ext']]
+        return (200, {'ok': True, 'removed': a['ext']}) if len(VOICE['extensions']) < before else (400, {'error': 'not_found'})
+    if op == 'voice_ext_reveal':
+        entry = next((e for e in VOICE['extensions'] if e['ext'] == a['ext']), None)
+        return (200, {'ok': True, 'user_agent': 'JioSpidown-Voice/1.0 (marufagul)', 'extension': entry}) if entry else (400, {'error': 'not_found'})
+    if op == 'voice_prefs':
+        for k in ('sip_port', 'transport', 'gateway_host'):
+            if k in a: VOICE['prefs'][k] = a[k]
+        return 200, {'ok': True, 'prefs': dict(VOICE['prefs'])}
     if op == 'dot_preset':
         p = a['preset']; prov, host = DOT_MAP[p]
         DOT_PRESET.update({'preset': p, 'provider': prov, 'auth_host': host})
@@ -475,6 +515,7 @@ class H(SimpleHTTPRequestHandler):
                 answer = (200, {'days': {k: v for k, v in H['days'].items() if k >= f}, 'out': []})
             return self.j(202, {'queued': mock_spool.submit(answer)}) if OPT.get('queue') else self.j(*answer)
         if op in ('sync', 'history_hello'): return self.j(*mock_sync.route(op, {}, FEATURES, len(FX['devices'])))
+        if op == 'voice_status': return self.j(200, voice_status())
         if op == 'remote':   # lib/jiospidown/remote_status.lua: read only
             if not OPT.get('remote'): return self.j(200, {'managed': False, 'tailscale': {'installed': False, 'running': False}, 'cloudflare': {'installed': False, 'running': False}})
             return self.j(200, {'managed': False,

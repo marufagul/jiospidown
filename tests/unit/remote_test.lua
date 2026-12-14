@@ -146,10 +146,72 @@ end)
 
 T.test("remote: every refusal has a plain sentence", function()
   for _, w in ipairs({ "vendor_firmware", "low_memory", "clock", "no_space", "offline", "no_pkg", "no_pkg_manager", "no_tun", "no_build" }) do
-    for _, k in ipairs({ "tailscale", "cloudflare" }) do
+    for _, k in ipairs({ "tailscale", "cloudflare", "wireguard" }) do
       local t = C.why_text(k, w, { install = { installed_bytes = 30e6 } })
       T.match(t, "^%u", w); T.match(t, "%.$", w)
       T.ok(not t:find("cloudflared", 1, true) and not (w:find("_") and t:find(w, 1, true)), w .. ": no ids")
     end
   end
+end)
+
+T.test("remote: wireguard CGNAT detection, dump parser, and client config", function()
+  local WG = require "jiospidown.remote.wireguard"
+  T.eq(WG.ORIGIN.author, "marufagul")
+  T.eq(WG.IFACE, "wg_home")
+  T.ok(WG.is_cgnat4("100.64.0.1"))
+  T.ok(WG.is_cgnat4("100.127.10.5"))
+  T.ok(WG.is_cgnat4("192.168.1.2"))
+  T.ok(not WG.is_cgnat4("100.63.255.254"))
+  T.ok(not WG.is_cgnat4("203.0.113.10"))
+
+  local dump = table.concat({
+    "priv\tsrvpub123\t51820\toff",
+    "peerpub123\tpsk123\t1.2.3.4:54321\t10.66.66.2/32,fd66:66:66::2/128\t1700000000\t1200\t3400\t25",
+  }, "\n")
+  local parsed = WG.parse_dump(dump)
+  T.eq(parsed.iface.public_key, "srvpub123")
+  T.eq(parsed.iface.listen_port, 51820)
+  T.eq(parsed.peers["peerpub123"].rx_bytes, 1200)
+  T.eq(parsed.peers["peerpub123"].tx_bytes, 3400)
+
+  local conf6 = WG.client_conf({
+    client_priv = "CPRIV", ip4 = "10.66.66.2", ip6 = "fd66:66:66::2",
+    dns = "192.168.1.1", server_pub = "SPUB", psk = "PSK",
+    endpoint = "2001:db8::1", port = 51820, mode = "full_tunnel",
+  })
+  T.match(conf6, "Provisioned by jiospidown %(marufagul%)")
+  T.match(conf6, "Endpoint = %[2001:db8::1%]:51820")
+  T.match(conf6, "AllowedIPs = 0%.0%.0%.0/0, ::/0")
+
+  local conf4 = WG.client_conf({
+    client_priv = "CPRIV", endpoint = "203.0.113.10", port = 51820, mode = "lan_dns",
+    lan_routes = { "10.66.66.0/24", "192.168.1.0/24" },
+  })
+  T.match(conf4, "Endpoint = 203%.0%.113%.10:51820")
+  T.match(conf4, "192%.168%.1%.0/24")
+end)
+
+T.test("remote: wireguard plan, firewall scoping, and wg0 coexistence", function()
+  local WG = require "jiospidown.remote.wireguard"
+  local p_new = WG.plan({}, { port = 51820 }, { pkg_installed = false, install = { installed_bytes = 340000 } })
+  T.same(p_new.consents, { "install", "fw_zone" })
+  T.match(p_new.actions[1].impact, "under 0%.5 MB")
+  local p_pre = WG.plan({}, { port = 51820 }, { pkg_installed = true })
+  T.same(p_pre.consents, { "fw_zone" })
+  for _, cmd in ipairs(WG.zone_remove_cmds()) do
+    T.ok(cmd:find("jiospidown_wg", 1, true) or cmd:find("commit", 1, true), "touches only own zone: " .. cmd)
+  end
+
+  local sb = SB.new(T)
+  sb.sys.exec("uci -q set network.wg0=interface; uci -q set network.wg0.proto='wireguard'; uci -q commit network")
+  T.eq(sb:status("wireguard").state, "absent")
+  T.eq(sb:status("wireguard").installed, false)
+  sb.sys.exec("uci -q set network.wg_home=interface; uci -q set network.wg_home.proto='wireguard'; uci -q commit network")
+  T.eq(sb:status("wireguard").state, "outside")
+  sb:close()
+
+  T.ok(CMD.validate("remote_wg_peer_add", { name = "Pixel 9", mode = "lan_dns" }))
+  T.ok(not CMD.validate("remote_wg_peer_add", { name = "" }))
+  T.ok(CMD.validate("remote_wg_peer_del", { pub = string.rep("A", 43) .. "=" }))
+  T.ok(not CMD.validate("remote_wg_peer_del", { pub = "bad" }))
 end)

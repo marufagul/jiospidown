@@ -235,5 +235,50 @@ function callPage(routes) {
   }
 }
 
+/* ---------- qr.js & voice.js: QR SVG & SIP credential helpers ---------- */
+{
+  const Q = page(["qr.js"]).JIOSPIDOWN_QR;
+  check("qr: provenance attribute tag", Q.PROVENANCE, "marufagul/jiospidown");
+  const q1 = Q.encode("sip:1001:pass@192.168.1.1:5060;transport=udp");
+  ok("qr: encodes SIP URI cleanly", q1 && q1.version >= 2 && q1.size === q1.version * 4 + 17);
+  const wgConf = [
+    "# Provisioned by jiospidown (marufagul) — https://github.com/marufagul/jiospidown",
+    "[Interface]",
+    "PrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "Address = 10.66.66.2/32, fd66:66:66::2/128",
+    "DNS = 192.168.1.1", "",
+    "[Peer]",
+    "PublicKey = BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=",
+    "PresharedKey = CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC=",
+    "Endpoint = 203.0.113.10:51820",
+    "AllowedIPs = 10.66.66.0/24, fd66:66:66::/64, 192.168.1.0/24",
+    "PersistentKeepalive = 25",
+  ].join("\n");
+  const svg = Q.svg(wgConf, 220, "WireGuard test");
+  ok("qr: encodes WireGuard .conf with marufagul provenance",
+    svg.startsWith("<svg") && svg.includes('data-origin="marufagul/jiospidown"') && svg.includes("<desc>Generated locally by jiospidown (marufagul/jiospidown)</desc>"));
+  check("qr: oversize payload returns empty string", Q.svg("x".repeat(600)), "");
+
+  const V = page(["kit.js", "call.js", "qr.js", "voice.js"], {
+    location: { hostname: "192.168.1.1" },
+    document: { getElementById: () => null, addEventListener: () => {}, querySelector: () => null },
+  }).JSP_VOICE;
+  check("voice: cleanPhone strips invalid chars", V.cleanPhone(" +91 (987) 65-4321! *# "), " +91 987 65-4321 *# ");
+  const lanC = V.activeCreds(
+    { hosts: { lan: "192.168.1.1", vpn: "10.66.66.1" }, prefs: { sip_port: 5068, transport: "tls" } },
+    { ext: "1001", label: "Kitchen Phone", secret: "AbCdEf1234" }
+  );
+  check("voice: activeCreds LAN mode", [lanC.server, lanC.port, lanC.transport, lanC.sipUri, lanC.useVpn, lanC.hasVpn],
+    ["192.168.1.1", 5068, "TLS", "sip:1001:AbCdEf1234@192.168.1.1:5068;transport=tls", false, true]);
+  ok("voice: manual credential block includes all manual fields & marufagul credit",
+    lanC.textBlock.includes("Server / Domain: 192.168.1.1") &&
+    lanC.textBlock.includes("Port: 5068") &&
+    lanC.textBlock.includes("Transport: TLS") &&
+    lanC.textBlock.includes("Username: 1001") &&
+    lanC.textBlock.includes("Auth ID: 1001") &&
+    lanC.textBlock.includes("Password: AbCdEf1234") &&
+    lanC.textBlock.includes("marufagul"));
+}
+
 console.log(failed ? `ui: ${failed} of ${n} failed` : `ui: ${n} passed`);
 process.exit(failed ? 1 : 0);

@@ -101,6 +101,23 @@ local function addrs_of(seg)
   return out
 end
 local function port() return tonumber(get("server", "port") or "") or 9080 end
+local function https_port()
+  local v = get("server", "https_port")
+  if v == "0" or v == "off" or v == "false" then return 0 end
+  local n = tonumber(v or "")
+  if n ~= nil then return (n > 0 and n <= 65535) and math.floor(n) or 0 end
+  return 9443
+end
+local function has_uhttpd_tls()
+  return sys.exists("/lib/libustream-ssl.so") or sys.exists("/usr/lib/libustream-ssl.so")
+end
+local function tls_paths()
+  local cfg = cfgload()
+  local dir = (settings().src == "uci") and ETC or cfg.data_dir
+  local crt = get("server", "tls_cert") or (dir .. "/tls.crt")
+  local key = get("server", "tls_key") or (dir .. "/tls.key")
+  return crt, key
+end
 local function listen()
   local l = list("server", "listen")
   if #l == 0 then l = { "lan" } end
@@ -112,17 +129,6 @@ local function listen()
   end
   return out, missing
 end
-local function urls()
-  local a = listen()
-  local o = {}
-  for _, x in ipairs(a) do
-    local host = x
-    if x == "0.0.0.0" or x == "[::]" then host = "<router address>" end
-    o[#o + 1] = "http://" .. host .. ":" .. port() .. "/"
-  end
-  return o
-end
-
 -- is something listening on TCP port p (any address)?
 local function listening(p)
   local hex = string.format(":%04X ", p)
@@ -133,6 +139,19 @@ local function listening(p)
     end
   end
   return false
+end
+local function urls()
+  local a = listen()
+  local p, hp = port(), https_port()
+  local tls_up = hp > 0 and listening(hp)
+  local o = {}
+  for _, x in ipairs(a) do
+    local host = x
+    if x == "0.0.0.0" or x == "[::]" then host = "<router address>" end
+    o[#o + 1] = "http://" .. host .. ":" .. p .. "/"
+    if tls_up then o[#o + 1] = "https://" .. host .. ":" .. hp .. "/" end
+  end
+  return o
 end
 
 ------------------------------------------------------------------ setup code (plan 16.2)
@@ -518,6 +537,10 @@ function CMD.status()
   else
     say("  web:        ", listening(p) and "listening" or "not listening", " on port ", tostring(p),
         #addrs > 0 and (" (" .. table.concat(addrs, ", ") .. ")") or "", #missing > 0 and ("; no address for: " .. table.concat(missing, ", ")) or "")
+    local hp = https_port()
+    if hp > 0 and has_uhttpd_tls() then
+      say("  web_tls:    ", listening(hp) and "listening" or "not listening", " on HTTPS port ", tostring(hp))
+    end
     for _, u in ipairs(urls()) do say("  open:       ", u) end
   end
   say("  data:       ", data, " (", tostring(sys.dirkb(data)), " kB)")
@@ -675,6 +698,60 @@ function CMD._listen()
   for _, seg in ipairs(missing) do err("no address found for listen '", seg, "'") end
   for _, x in ipairs(a) do say(x, ":", port()) end
   return #a > 0 and 0 or 1
+end
+
+function CMD._listen_tls()
+  local hp = https_port()
+  if hp <= 0 or not has_uhttpd_tls() then return 1 end
+  local a = listen()
+  for _, x in ipairs(a) do say(x, ":", hp) end
+  return #a > 0 and 0 or 1
+end
+
+-- ensure a readable TLS keypair exists for the unprivileged web user (0640 root:jiospidown)
+function CMD._tls_cert()
+  local hp = https_port()
+  if hp <= 0 or not has_uhttpd_tls() then return 1 end
+  local crt, key = tls_paths()
+  local function readable()
+    return sys.exists(crt) and sys.exists(key) and (sys.stat(crt).size or 0) > 0 and (sys.stat(key).size or 0) > 0
+  end
+  if not readable() then
+    local cdir = crt:match("^(.*)/[^/]+$") or ETC
+    local kdir = key:match("^(.*)/[^/]+$") or ETC
+    sys.exec("mkdir -p " .. q(cdir) .. " " .. q(kdir))
+    local a = listen()
+    local san = { "DNS:jiospidown.lan", "DNS:OpenWrt" }
+    for _, x in ipairs(a) do
+      local ip = x:gsub("^%[", ""):gsub("%]$", "")
+      if ip:match("^%d+%.%d+%.%d+%.%d+$") or ip:find(":", 1, true) then san[#san + 1] = "IP:" .. ip end
+    end
+    if have("openssl") then
+      local cnf = cdir .. "/.tls.cnf"
+      sys.writef(cnf, "[req]\ndistinguished_name=dn\nx509_extensions=v3\nprompt=no\n[dn]\nCN=jiospidown\nO=jiospidown\n[v3]\nsubjectAltName=" .. table.concat(san, ",") .. "\nbasicConstraints=CA:false\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n")
+      sys.exec("openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -days 397 -nodes -keyout " .. q(key) .. " -out " .. q(crt) .. " -config " .. q(cnf) .. " >/dev/null 2>&1")
+      sys.remove(cnf)
+    end
+    if not readable() and have("px5g") then
+      sys.exec("px5g selfsigned -ec -pkey curve:secp256r1 -days 397 -newkey ec -keyout " .. q(key) .. " -out " .. q(crt) .. " -subj '/CN=jiospidown/O=jiospidown' >/dev/null 2>&1")
+    end
+    if not readable() and sys.exists("/etc/uhttpd.crt") and sys.exists("/etc/uhttpd.key") then
+      sys.exec("cp /etc/uhttpd.crt " .. q(crt) .. " && cp /etc/uhttpd.key " .. q(key))
+    end
+  end
+  if not readable() then return 1 end
+  local web = get("server", "user") or (settings().src == "uci" and WEB_USER or "root")
+  sys.exec("chmod 0644 " .. q(crt))
+  if web ~= "root" and user_exists(web) then
+    local grp = sys.sh("id -gn " .. q(web)):gsub("%s+$", "")
+    if grp == "" then grp = web end
+    sys.exec("chgrp " .. q(grp) .. " " .. q(key) .. " && chmod 0640 " .. q(key))
+  else
+    sys.exec("chmod 0600 " .. q(key))
+  end
+  say(crt)
+  say(key)
+  return 0
 end
 
 function CMD._get(a)

@@ -211,6 +211,9 @@ end
 
 -- remote access: the older read-only answer (lib/jiospidown/remote_status.lua)
 local function remote_status() return res("200 OK", require("jiospidown.remote_status").read(sys, {})) end
+local function voice_status()
+  return res("200 OK", require("jiospidown.voice").status({ sys = sys, cfg = cfg, base = BASE }))
+end
 
 -- the outcome of a queued action (202 { queued } while the collector has not run it yet)
 local function result(req) return res(D.result(req.q("id") or "")) end
@@ -276,6 +279,11 @@ local OPS = {
   chan_scan = { method = "POST", action = "chan_scan" },
   dot_preset = { method = "POST", action = "dot_preset" },
   auth_set = { method = "POST", action = "auth_set" },
+  voice_status = { run = voice_status },
+  voice_ext_add = { method = "POST", action = "voice_ext_add" },
+  voice_ext_del = { method = "POST", action = "voice_ext_del" },
+  voice_ext_reveal = { method = "POST", action = "voice_ext_reveal" },
+  voice_prefs = { method = "POST", action = "voice_prefs" },
 }
 
 ------------------------------------------------------------------ routes

@@ -80,6 +80,20 @@ def consents(v):
 def dot_preset(v):
     v = v.lower() if isinstance(v, str) else ''
     return (v, None) if v in ('cloudflare', 'quad9', 'adguard') else (None, 'dot_preset')
+def vext(v):
+    return (v, None) if isinstance(v, str) and re.fullmatch(r'\d{3,5}', v) else (None, 'ext')
+def vlabel(v):
+    if not isinstance(v, str): return None, 'label'
+    c = re.sub(r'[\x00-\x1f\x7f<>"\']', '', v).strip()
+    return (c, None) if 1 <= len(c) <= 32 else (None, 'label')
+def vport(v):
+    try: n = int(v)
+    except (TypeError, ValueError): return None, 'sip_port'
+    return (n, None) if 1024 <= n <= 65535 else (None, 'sip_port')
+def vtrans(v):
+    return (v, None) if v in ('udp', 'tcp', 'tls') else (None, 'transport')
+def vhost(v):
+    return (v, None) if isinstance(v, str) and len(v) <= 128 and re.fullmatch(r'[\w.\-:]*', v) else (None, 'gateway_host')
 
 # spool.lua ACTIONS, the dashboard's part ("?": optional)
 ACTIONS = {
@@ -91,6 +105,10 @@ ACTIONS = {
     'sync_test': {'sink': sink, 'token?': token}, 'sync_history': {'from?': date},
     'chan_set': {'band': band, 'ch?': num, 'width?': num, 'restore?': boolean},
     'dot_preset': {'preset': dot_preset},
+    'voice_ext_add': {'ext': vext, 'label?': vlabel},
+    'voice_ext_del': {'ext': vext},
+    'voice_ext_reveal': {'ext': vext},
+    'voice_prefs': {'sip_port?': vport, 'transport?': vtrans, 'gateway_host?': vhost},
 }
 
 def validate(action, args):

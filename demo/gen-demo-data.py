@@ -55,15 +55,38 @@ def build():
     wifi_doc = mock.wifi('wifi', {})
     doctor_doc = {'v': 1, 'checks': mock.SETUP[0].checks(), 'router': mock.SETUP[0].sc['router']}
     remote_doc = {'managed': False, 'tailscale': {'installed': False, 'running': False}, 'cloudflare': {'installed': False, 'running': False}}
+    now = int(time.time())
+    remote_status_doc = {
+        'firmware': 'openwrt',
+        'pkg_manager': 'apk',
+        'port': 9080,
+        'auth_mode': 'router',
+        'checks': {},
+        'tailscale': {'installed': False, 'managed': False, 'running': False, 'state': 'absent'},
+        'cloudflare': {'installed': False, 'managed': False, 'running': False, 'state': 'absent'},
+        'wireguard': {
+            'installed': True, 'pkg_installed': True, 'managed': True, 'running': True, 'enabled': True,
+            'iface': 'wg_home', 'port': 51820, 'endpoint': '203.0.113.10',
+            'subnet4': '10.66.66.1/24', 'subnet6': 'fd66:66:66::1/64',
+            'public_key': 'mDemoServerPubKey0000000000000000000000001=', 'fw_zone': True,
+            'peers': [{'name': 'Phone', 'pub': 'mDemoPeerPubKey000000000000000000000000001=', 'ip4': '10.66.66.2', 'mode': 'lan_dns', 'latest_handshake': now - 42, 'rx_bytes': 1240000, 'tx_bytes': 4820000}],
+            'state': 'running',
+        },
+    }
+    voice_doc = mock.voice_status()
+    voice_doc['hosts']['vpn'] = '10.66.66.1'
+    voice_doc['secrets'] = {'1001': 'JioDemoSip1001Key'}
 
     return {
-        'generated_at': int(time.time()),
+        'generated_at': now,
         'state': state_doc,
         'ins': ins_doc,
         'wifi': wifi_doc,
         'channels': channels_doc,
         'doctor': doctor_doc,
         'remote': remote_doc,
+        'remote_status': remote_status_doc,
+        'voice': voice_doc,
         'sync': sync_status,
         'history_hello': hello,
         'days': days,

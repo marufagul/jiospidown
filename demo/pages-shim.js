@@ -72,7 +72,29 @@
 
     if (rel === 'api/setup/status') return jsonRes({ state: 'complete', setup: 'complete', need_token: false });
     if (rel.startsWith('api/setup/')) return jsonRes({ state: 'complete', ok: true, router: DB.doctor.router });
-    if (rel === 'api/remote/status') return jsonRes({ managed: false, tailscale: { installed: false, running: false }, cloudflare: { installed: false, running: false }, auth_mode: 'router' });
+    if (rel === 'api/remote/status') return jsonRes(DB.remote_status || { managed: false, tailscale: { installed: false, running: false }, cloudflare: { installed: false, running: false }, wireguard: { installed: false, running: false }, auth_mode: 'router' });
+    if (rel === 'api/remote/wg_peer_add') {
+      const wg = DB.remote_status && DB.remote_status.wireguard;
+      if (!wg || !wg.managed) return jsonRes({ error: 'not_set_up' }, 409);
+      const name = String(body.name || 'Device').trim().slice(0, 32);
+      if (!name) return jsonRes({ error: 'name' }, 400);
+      const mode = body.mode === 'full_tunnel' ? 'full_tunnel' : 'lan_dns';
+      const used = new Set([1, ...((wg.peers || []).map(p => Number(String(p.ip4 || '').split('.').pop()) || 0))]);
+      let oct = 2; while (used.has(oct) && oct < 255) oct++;
+      if (oct >= 255) return jsonRes({ error: 'subnet_full' }, 400);
+      const pad = String(oct).padStart(3, '0');
+      const peer = { name, pub: `mDemoPeer${pad}PubKey000000000000000000000000=`, ip4: `10.66.66.${oct}`, ip6: `fd66:66:66::${oct}`, mode, latest_handshake: 0, rx_bytes: 0, tx_bytes: 0 };
+      wg.peers = [...(wg.peers || []), peer];
+      const ep = body.endpoint || wg.endpoint || '203.0.113.10';
+      const allowed = mode === 'full_tunnel' ? '0.0.0.0/0, ::/0' : '10.66.66.0/24, fd66:66:66::/64, 192.168.1.0/24';
+      const conf = ['# Provisioned by jiospidown (marufagul) — https://github.com/marufagul/jiospidown', '[Interface]', `PrivateKey = mDemoPriv${pad}Key000000000000000000000000=`, `Address = ${peer.ip4}/32, ${peer.ip6}/128`, 'DNS = 192.168.1.1', '', '[Peer]', `PublicKey = ${wg.public_key}`, `PresharedKey = mDemoPsk-${pad}Key000000000000000000000000=`, `Endpoint = ${ep}:${wg.port || 51820}`, `AllowedIPs = ${allowed}`, 'PersistentKeepalive = 25', ''].join('\n');
+      return jsonRes({ ok: true, peer, conf });
+    }
+    if (rel === 'api/remote/wg_peer_del') {
+      const wg = DB.remote_status && DB.remote_status.wireguard;
+      if (wg && Array.isArray(wg.peers)) wg.peers = wg.peers.filter(p => p.pub !== body.pub);
+      return jsonRes({ ok: true, removed: body.pub });
+    }
     if (rel.startsWith('api/remote/')) return jsonRes({ ok: true, done: true });
 
     if (path.endsWith('/lt/hello') || rel === 'lt/hello') return jsonRes(DB.lt.hello);
@@ -159,6 +181,39 @@
     if (op === 'features') {
       DB.state.features = Object.assign(DB.state.features || {}, body);
       return jsonRes({ ok: true, features: DB.state.features });
+    }
+    if (op === 'voice_status') return jsonRes(DB.voice || { v: 1, origin: { author: 'marufagul' }, https: { port: 9443, enabled: true, listening: true, has_tls_lib: true }, hosts: { lan: '192.168.1.1', vpn: '10.66.66.1' }, gateway: { kind: 'juice', juice: true, sip_ready: true, ports: { juice_5068: true } }, prefs: { sip_port: 5068, transport: 'tls', gateway_host: '' }, extensions: [], calls: [] });
+    if (op === 'voice_ext_add') {
+      const vo = DB.voice || (DB.voice = { extensions: [], secrets: {}, prefs: { sip_port: 5068, transport: 'tls', gateway_host: '' }, hosts: { lan: '192.168.1.1' }, calls: [] });
+      const ext = String(body.ext || '').trim();
+      if (!/^\d{3,5}$/.test(ext)) return jsonRes({ error: 'ext' }, 400);
+      if ((vo.extensions || []).some(e => e.ext === ext)) return jsonRes({ error: 'exists' }, 400);
+      const sec = `JioDemo${ext}SipSecret`;
+      const entry = { ext, label: body.label || `Device ${ext}`, created_at: Math.floor(Date.now() / 1000), has_secret: true };
+      vo.extensions.push(entry);
+      (vo.secrets = vo.secrets || {})[ext] = sec;
+      return jsonRes({ ok: true, origin: vo.origin, extension: Object.assign({ secret: sec }, entry) });
+    }
+    if (op === 'voice_ext_del') {
+      const vo = DB.voice;
+      if (vo && Array.isArray(vo.extensions)) vo.extensions = vo.extensions.filter(e => e.ext !== body.ext);
+      if (vo && vo.secrets) delete vo.secrets[body.ext];
+      return jsonRes({ ok: true, removed: body.ext });
+    }
+    if (op === 'voice_ext_reveal') {
+      const vo = DB.voice;
+      const entry = vo && (vo.extensions || []).find(e => e.ext === body.ext);
+      if (!entry) return jsonRes({ error: 'not_found' }, 400);
+      const sec = (vo.secrets && vo.secrets[entry.ext]) || `JioDemo${entry.ext}SipSecret`;
+      return jsonRes({ ok: true, origin: vo.origin, user_agent: 'JioSpidown-Voice/1.0 (marufagul)', extension: Object.assign({ secret: sec }, entry) });
+    }
+    if (op === 'voice_prefs') {
+      const vo = DB.voice;
+      if (vo) {
+        vo.prefs = Object.assign(vo.prefs || {}, body);
+        if (body.gateway_host !== undefined) vo.hosts.lan = body.gateway_host || '192.168.1.1';
+      }
+      return jsonRes({ ok: true, prefs: (vo && vo.prefs) || body });
     }
     if (op === 'capture') return jsonRes({ ok: true, ready_in: 31 });
     if (op === 'login' || op === 'logout' || op === 'auth_set') return jsonRes({ ok: true });

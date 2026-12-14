@@ -37,7 +37,7 @@ end
 local function status(E, S)
   local pl = C.platform(E)
   local out = { firmware = pl.firmware, pkg_manager = C.pkg_manager(pl), port = E.port, checks = {} }
-  for _, k in ipairs({ "tailscale", "cloudflare" }) do
+  for _, k in ipairs({ "tailscale", "cloudflare", "wireguard" }) do
     out[k] = mod(k).status(E, S:busy(k))
     local last = S:last(k)
     if last then last.pid = nil end
@@ -57,7 +57,7 @@ function M.handle(req, ctx)
   local name, method, q, body = req.name, req.method, req.q, req.body or {}
   local function act(action, args) return res(D.dispatch(action, args)) end
   local kind = (method == "POST" and body.kind) or q("kind")
-  if name ~= "status" and name ~= "job" and not C.KINDS[kind or ""] then return res("400 Bad Request", { error = "kind" }) end
+  if name ~= "status" and name ~= "job" and name ~= "wg_peer_add" and name ~= "wg_peer_del" and not C.KINDS[kind or ""] then return res("400 Bad Request", { error = "kind" }) end
   if name == "status" then return res("200 OK", status(E, S)) end
   if name == "job" then
     local id = q("id")
@@ -100,9 +100,16 @@ function M.handle(req, ctx)
       if body.token == nil and not (st.managed and st.token_set) then return res("400 Bad Request", { error = "token" }) end
       if not require("jiospidown.remote.verify").valid_host(body.hostname) then return res("400 Bad Request", { error = "hostname" }) end
     end
-    return act("remote_apply", { kind = kind, options = kind == "tailscale" and (body.options or {}) or nil,
+    local opts = (kind == "tailscale" or kind == "wireguard") and (body.options or {}) or nil
+    return act("remote_apply", { kind = kind, options = opts,
       consents = type(body.consents) == "table" and body.consents or {}, token = kind == "cloudflare" and body.token or nil,
       hostname = kind == "cloudflare" and body.hostname or nil })
+  end
+  if name == "wg_peer_add" then
+    return act("remote_wg_peer_add", { name = body.name, mode = body.mode, endpoint = body.endpoint })
+  end
+  if name == "wg_peer_del" then
+    return act("remote_wg_peer_del", { pub = body.pub })
   end
   if name == "authkey" then return act("remote_authkey", { kind = kind, job = body.job, authkey = body.authkey }) end
   local VERB = { verify = "verify", connect = "connect", disconnect = "disconnect", disable = "disconnect", remove = "remove", run_anyway = "run_anyway" }

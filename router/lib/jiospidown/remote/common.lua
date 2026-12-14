@@ -16,8 +16,8 @@ local M = {}
 
 M.MIN_RAM_KB = 64 * 1024     -- refuse to install under this much RAM (plan 17.2)
 M.WARN_RAM_KB = 128 * 1024   -- warn under this
-M.KINDS = { tailscale = true, cloudflare = true }
-M.NAMES = { tailscale = "Tailscale", cloudflare = "Cloudflare Tunnel" }
+M.KINDS = { tailscale = true, cloudflare = true, wireguard = true }
+M.NAMES = { tailscale = "Tailscale", cloudflare = "Cloudflare Tunnel", wireguard = "WireGuard" }
 
 -- why a check refused: one sentence that says what to do (the page shows it as is)
 function M.why_text(kind, why, chk)

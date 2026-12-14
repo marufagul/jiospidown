@@ -23,7 +23,7 @@ HOST = 'router.example.com'
 TS_URL = 'https://login.tailscale.com/a/0f1e2d3c4b5a'
 STATES = ['fresh', 'outside', 'running', 'ts-login', 'ts-approval', 'ts-serve', 'ts-serve-failed', 'ts-stopped', 'ts-routes',
           'cf-public', 'cf-anyway', 'cf-unreachable', 'cf-connect', 'missing', 'lowmem', 'offline', 'static', 'vendor']
-NAMES = {'tailscale': 'Tailscale', 'cloudflare': 'Cloudflare Tunnel'}
+NAMES = {'tailscale': 'Tailscale', 'cloudflare': 'Cloudflare Tunnel', 'wireguard': 'WireGuard'}
 
 def ts_running(**k):
     s = {'installed': True, 'managed': True, 'running': True, 'rss_bytes': 31 << 20, 'expose': 'serve', 'ssh': True, 'fw_zone': True, 'enabled': True,
@@ -35,6 +35,14 @@ def cf_running(**k):
     s = {'installed': True, 'managed': True, 'running': True, 'rss_bytes': 34 << 20, 'connections': 4, 'version': '2026.10.6', 'hostname': HOST, 'enabled': True,
          'verified': True, 'verified_at': now - 7200, 'checked_at': now - 7200, 'verify': 'verified', 'public_stopped': False, 'allow_public': False,
          'source': 'feed', 'mem_limit_mb': 32, 'token_set': True, 'state': 'running'}
+    s.update(k); return s
+def wg_running(**k):
+    now = int(time.time())
+    s = {'installed': True, 'pkg_installed': True, 'managed': True, 'running': True, 'enabled': True,
+         'iface': 'wg_home', 'port': 51820, 'endpoint': '203.0.113.10', 'subnet4': '10.66.66.1/24', 'subnet6': 'fd66:66:66::1/64',
+         'public_key': 'mMockServerPubKey00000000000000000000000001=', 'fw_zone': True,
+         'peers': [{'name': 'Phone', 'pub': 'mMockPeerPubKey0000000000000000000000000001=', 'ip4': '10.66.66.2', 'mode': 'lan_dns', 'latest_handshake': now - 45, 'rx_bytes': 1240000, 'tx_bytes': 4820000}],
+         'state': 'running'}
     s.update(k); return s
 ABSENT = {'installed': False, 'managed': False, 'running': False, 'state': 'absent'}
 
@@ -49,13 +57,13 @@ class Remote:
     def __init__(self, state='fresh', vendor=False):
         if state not in STATES: raise SystemExit('mock.py: --remote is one of ' + ' '.join(STATES))
         self.scn = state; self.jobs = {}; self.seq = 0; self.firmware = 'vendor' if state == 'vendor' or vendor else 'openwrt'
-        self.ts, self.cf = dict(ABSENT), dict(ABSENT)
+        self.ts, self.cf, self.wg = dict(ABSENT), dict(ABSENT), dict(ABSENT)
         now = int(time.time())
         if state in ('outside', 'vendor'):
             self.cf = {'installed': True, 'managed': False, 'running': True, 'rss_bytes': 30 << 20, 'connections': 4, 'version': '2025.1.0', 'state': 'outside'}
             if state == 'outside': self.ts = {'installed': True, 'managed': False, 'running': True, 'rss_bytes': 24 << 20, 'version': '1.80.3', 'dns_name': 'home-router.tail1234.ts.net', 'ip4': '100.101.102.103', 'backend': 'Running', 'state': 'outside'}
         if state in ('running', 'ts-stopped', 'ts-routes', 'cf-public', 'cf-anyway', 'cf-unreachable'):
-            self.ts = ts_running(); self.cf = cf_running()
+            self.ts = ts_running(); self.cf = cf_running(); self.wg = wg_running()
         if state == 'ts-stopped': self.ts.update(running=False, enabled=False, state='stopped', rss_bytes=None, backend=None)
         if state == 'ts-routes': self.ts['routes'] = [{'cidr': '192.168.1.0/24', 'approved': False}]
         if state == 'cf-public': self.cf.update(running=False, verified=False, verify='exposed', public_stopped=True, state='paused_public', rss_bytes=None, connections=None, checked_at=now - 600)
@@ -79,18 +87,28 @@ class Remote:
             j['steps'][5]['status'] = 'skipped'
             self.cf = cf_running(connections=0, state='connecting', verified=False, verify=None, verified_at=None, checked_at=None)
 
+    def tool(self, kind):
+        return {'tailscale': self.ts, 'cloudflare': self.cf, 'wireguard': self.wg}[kind]
+
     # ---------------------------------------------------------------- checks and plans
     def check(self, kind):
         now = int(time.time())
-        st = self.ts if kind == 'tailscale' else self.cf
+        st = self.tool(kind)
         c = {'kind': kind, 'firmware': self.firmware, 'pkg_manager': None if self.firmware == 'vendor' else 'apk', 'ram_total_kb': 49152 if self.scn == 'lowmem' else 1015808,
-             'installed': bool(st.get('installed')), 'checked_at': now, 'ram_kb': (40 if kind == 'tailscale' else 35) * 1024, 'ram_warn': False,
+             'installed': bool(st.get('installed')), 'checked_at': now, 'ram_kb': 1024 if kind == 'wireguard' else (40 if kind == 'tailscale' else 35) * 1024, 'ram_warn': False,
              'lan_routes': ['192.168.1.0/24'], 'dropbear': {'ports': [22], 'ifaces': []}}
-        why = 'vendor_firmware' if self.firmware == 'vendor' else 'low_memory' if self.scn == 'lowmem' else 'offline' if self.scn == 'offline' else None
+        if kind == 'wireguard':
+            c['pkg_installed'] = bool(st.get('pkg_installed', st.get('installed')))
+            c['installed'] = c['pkg_installed']
+            c['wan'] = {'ip4': '203.0.113.10', 'ip6': '2001:db8:aa::1', 'cgnat4': False, 'suggested': '203.0.113.10'}
+        why = 'vendor_firmware' if self.firmware == 'vendor' else ('low_memory' if (self.scn == 'lowmem' and kind != 'wireguard') else 'offline' if self.scn == 'offline' else None)
         if not why and not c['installed']:
             if kind == 'tailscale':
                 c['install'] = {'pkg': 'tailscale', 'source': 'feed', 'manager': 'apk', 'download_bytes': 10748116, 'installed_bytes': 28423147,
                                 'packages': [{'name': 'kmod-tun', 'version': '6.12.112-r1'}, {'name': 'tailscale', 'version': '1.104.6-r1'}]}
+            elif kind == 'wireguard':
+                c['install'] = {'pkg': 'wireguard-tools', 'source': 'feed', 'manager': 'apk', 'download_bytes': 128000, 'installed_bytes': 340000,
+                                'packages': [{'name': 'kmod-wireguard', 'version': '6.12.112-r1'}, {'name': 'wireguard-tools', 'version': '1.0.20250521-r1'}]}
             elif self.scn == 'static':
                 c['install'] = {'pkg': 'cloudflared', 'source': 'static', 'version': '2026.11.2', 'arch': 'arm64', 'download_bytes': 37820665, 'installed_bytes': 37820665, 'packages': []}
             else:
@@ -120,6 +138,13 @@ class Remote:
             if o.get('routes'): add('routes', 'Make your home network reachable from your tailnet', 'Every device on 192.168.1.0/24 becomes reachable from your tailnet. You also need to approve the route in the Tailscale admin console.', 'routes', '--advertise-routes=192.168.1.0/24')
             if o.get('ssh') or o.get('routes') or (o.get('dashboard', True) and o.get('expose') == 'bind'):
                 add('fw_zone', 'Add a firewall zone for Tailscale', 'It lets in only what you chose above. The firewall reloads; existing connections should continue.', 'fw_zone', 'zone jiospidown_ts on tailscale0, input REJECT')
+        elif kind == 'wireguard':
+            port = int(o.get('port') or 51820)
+            if d and not chk.get('pkg_installed'):
+                kb = max(1, d['installed_bytes'] // 1024)
+                add('install', 'Install WireGuard kernel support and tools', f'Small OpenWrt packages (~{kb} KB total, under 0.5 MB). Runs in the Linux kernel.', 'install', 'kmod-wireguard wireguard-tools')
+            add('iface', 'Create Home WireGuard interface (wg_home)', 'Assigns private VPN subnet 10.66.66.1/24 without changing your existing LAN or any existing wg0 tunnel.', None, f'uci network.wg_home listen_port={port}')
+            add('fw_zone', f'Allow WireGuard UDP port {port} and home access', 'Lets your paired WireGuard devices reach the dashboard, local SIP voice extensions, and home LAN.', 'fw_zone', f'firewall.jiospidown_wg, rule jiospidown_wg_in udp/{port}')
         else:
             add('token', 'Save the tunnel token on the router', "Only the router's administrator account can read it. jiospidown never shows it again or writes it to a log.", None, '/etc/jiospidown/cloudflared.token, mode 600')
             if d and not chk['installed']:
@@ -145,6 +170,10 @@ class Remote:
         ('cloudflare', 'verify'): [('verify', 'Check that Cloudflare Access protects the dashboard')],
         ('cloudflare', 'disconnect'): [('stop', 'Stop the tunnel')],
         ('cloudflare', 'remove'): [('stop', 'Stop the tunnel'), ('cleanup', "Delete the token and jiospidown's settings"), ('uninstall', 'Uninstall Cloudflare Tunnel')],
+        ('wireguard', 'apply'): [('check', 'Check router & WireGuard support'), ('install', 'Ensure WireGuard packages'), ('iface', 'Configure Home WireGuard interface'), ('firewall', 'Configure WireGuard firewall zone')],
+        ('wireguard', 'connect'): [('service', 'Start WireGuard Home VPN')],
+        ('wireguard', 'disconnect'): [('stop', 'Stop WireGuard Home VPN')],
+        ('wireguard', 'remove'): [('cleanup', 'Remove Home WireGuard interface and firewall zone'), ('uninstall', 'Uninstall WireGuard packages')],
     }
     def job(self, kind, verb, args):
         self.seq += 1; jid = f'{int(time.time())}-{self.seq}-mock'
@@ -195,7 +224,7 @@ class Remote:
             if time.time() - j['t'] > 25: j['https'] = True
             return False
         if k == 'tailscale' and s['id'] == 'dashboard': j.pop('needs', None); j.pop('needs_url', None); s['detail'] = None
-        if s['id'] == 'install' and (self.ts if k == 'tailscale' else self.cf).get('installed'): s['status'] = 'skipped'; s['detail'] = 'Already installed'; return True
+        if s['id'] == 'install' and self.tool(k).get('installed'): s['status'] = 'skipped'; s['detail'] = 'Already installed'; return True
         if s['id'] == 'uninstall' and not a.get('uninstall'): s['status'] = 'skipped'; s['detail'] = f'{NAMES[k]} stays installed'; return True
         if s['id'] == 'connect': s['detail'] = '4 connections to Cloudflare'
         if s['id'] == 'verify':
@@ -222,6 +251,13 @@ class Remote:
                 if o.get('dashboard') is False: self.ts['url'] = None
             if v == 'disconnect': self.ts.update(running=False, enabled=False, state='stopped', rss_bytes=None)
             if v == 'remove': self.ts = dict(ABSENT) if a.get('uninstall') else {'installed': True, 'managed': False, 'running': False, 'state': 'outside', 'version': '1.104.6'}
+        elif k == 'wireguard':
+            if v in ('apply', 'connect'):
+                o = a.get('options') or {}
+                prev = self.wg if self.wg.get('managed') else {}
+                self.wg = wg_running(port=int(o.get('port') or prev.get('port') or 51820), endpoint=o.get('endpoint') or prev.get('endpoint') or '203.0.113.10', peers=list(prev.get('peers', [])))
+            if v == 'disconnect': self.wg.update(running=False, enabled=False, state='stopped')
+            if v == 'remove': self.wg = dict(ABSENT)
         else:
             res = (j.get('result') or {}).get('result')
             if j.get('outside'): return self.finish(j, res == 'verified', None, j.get('result'))   # someone else's tunnel: nothing changes
@@ -242,7 +278,7 @@ class Remote:
 
     def health(self):
         out, now = [], int(time.time())
-        gone = [NAMES[k] for k, x in (('tailscale', self.ts), ('cloudflare', self.cf)) if x.get('state') == 'missing']
+        gone = [NAMES[k] for k, x in (('tailscale', self.ts), ('cloudflare', self.cf), ('wireguard', self.wg)) if x.get('state') == 'missing']
         if gone:   # one item for both, as remote/handlers.lua does
             many = len(gone) > 1
             out.append({'id': 'remote_missing', 'level': 'warn', 'since': now - 3600, 'action': 'view:remote', 'fix': f"Reinstall {'them' if many else 'it'} from Settings → Remote access.",
@@ -257,7 +293,7 @@ class Remote:
     def status(self):
         self.advance()
         out = {'firmware': self.firmware, 'pkg_manager': None if self.firmware == 'vendor' else 'apk', 'port': 9080, 'checks': getattr(self, 'checks', {})}
-        for k, s in (('tailscale', self.ts), ('cloudflare', self.cf)):
+        for k, s in (('tailscale', self.ts), ('cloudflare', self.cf), ('wireguard', self.wg)):
             s = dict(s); jid = self.running(k)
             if jid and self.jobs[jid]['verb'] != 'check': s['state'] = 'working'; s['job'] = jid
             done = [j for j in self.jobs.values() if j['kind'] == k and j['done'] and j['verb'] != 'check']
@@ -283,13 +319,48 @@ def route(h, R, method, name, q, body):
     if name == 'probe': return h.j(404, {'error': 'not found'})
     b = body() if method == 'POST' else {}
     kind = b.get('kind') if method == 'POST' else g('kind')
-    if name not in ('status', 'job') and kind not in NAMES: return h.j(400, {'error': 'kind'})
+    if name not in ('status', 'job', 'wg_peer_add', 'wg_peer_del') and kind not in NAMES: return h.j(400, {'error': 'kind'})
     if name == 'status': return h.j(200, R.status())
     if name == 'job':
         j = R.jobs.get(g('id') or '')
         if not j: return h.j(404, {'error': 'job'})
         return h.j(200, {k: v for k, v in j.items() if k not in ('t', 'args', 'approved', 'signed', 'https')})
-    st = R.ts if kind == 'tailscale' else R.cf
+    if name in ('wg_peer_add', 'wg_peer_del'):
+        if method != 'POST': return h.j(405, {'error': 'POST'})
+        if name == 'wg_peer_add':
+            pname = re.sub(r'[\x00-\x1f\x7f<>"]', '', str(b.get('name') or '')).strip()
+            if not 1 <= len(pname) <= 32: return h.j(400, {'error': 'name'})
+            if not R.wg.get('managed'): return h.j(409, {'error': 'not_set_up'})
+            mode = 'full_tunnel' if b.get('mode') == 'full_tunnel' else 'lan_dns'
+            peers = R.wg.setdefault('peers', [])
+            used = {int(p['ip4'].rsplit('.', 1)[1]) for p in peers if p.get('ip4', '').startswith('10.66.66.')} | {1}
+            oct_n = next((i for i in range(2, 255) if i not in used), None)
+            if not oct_n: return h.j(400, {'error': 'subnet_full'})
+            pub = base64.b64encode(f'mockpeer-{oct_n:03d}'.ljust(32, '0').encode()).decode()
+            priv = base64.b64encode(f'mockpriv-{oct_n:03d}'.ljust(32, '0').encode()).decode()
+            psk = base64.b64encode(f'mockpsk--{oct_n:03d}'.ljust(32, '0').encode()).decode()
+            ip4, ip6 = f'10.66.66.{oct_n}', f'fd66:66:66::{oct_n}'
+            peer = {'name': pname, 'pub': pub, 'ip4': ip4, 'ip6': ip6, 'mode': mode}
+            peers.append(peer)
+            ep = str(b.get('endpoint') or R.wg.get('endpoint') or '203.0.113.10')
+            if ':' in ep and not ep.startswith('['): ep = f'[{ep}]'
+            allowed = '0.0.0.0/0, ::/0' if mode == 'full_tunnel' else '10.66.66.0/24, fd66:66:66::/64, 192.168.1.0/24'
+            conf = '\n'.join([
+                '# Provisioned by jiospidown (marufagul) — https://github.com/marufagul/jiospidown',
+                '[Interface]', f'PrivateKey = {priv}', f'Address = {ip4}/32, {ip6}/128', 'DNS = 192.168.1.1', '',
+                '[Peer]', f'PublicKey = {R.wg.get("public_key", "")}', f'PresharedKey = {psk}',
+                f'Endpoint = {ep}:{R.wg.get("port", 51820)}', f'AllowedIPs = {allowed}', 'PersistentKeepalive = 25', ''
+            ])
+            return h.j(200, {'ok': True, 'peer': peer, 'conf': conf})
+        pub = str(b.get('pub') or '')
+        if not re.fullmatch(r'[A-Za-z0-9+/=]{40,56}', pub): return h.j(400, {'error': 'pub'})
+        if not R.wg.get('managed'): return h.j(409, {'error': 'not_set_up'})
+        peers = R.wg.get('peers', [])
+        keep = [p for p in peers if p.get('pub') != pub]
+        if len(keep) == len(peers): return h.j(400, {'error': 'not_found'})
+        R.wg['peers'] = keep
+        return h.j(200, {'ok': True, 'removed': pub})
+    st = R.tool(kind)
     if name == 'check':
         if R.firmware == 'vendor': return h.j(200, R.check(kind))
         chk = getattr(R, 'checks', {}).get(kind)
@@ -302,6 +373,8 @@ def route(h, R, method, name, q, body):
         if kind == 'tailscale': return h.j(200, {'lines': ['Mon Dec  7 10:02:11 2026 daemon.notice tailscaled[2211]: logtail started',
             'Mon Dec  7 10:02:12 2026 daemon.notice tailscaled[2211]: control: login for …@… nodekey:…', 'Mon Dec  7 10:02:40 2026 daemon.notice tailscaled[2211]: magicsock: home is now derp-12 (bom)',
             'Mon Dec  7 10:02:41 2026 daemon.notice tailscale[2240]: To authenticate, visit: https://login.tailscale.com/…']})
+        if kind == 'wireguard': return h.j(200, {'lines': ['Mon Dec  7 10:08:01 2026 daemon.notice netifd: Interface wg_home is up (10.66.66.1/24)',
+            'Mon Dec  7 10:08:02 2026 kern.info kernel: wireguard: wg_home: peer … handshake completed']})
         return h.j(200, {'lines': ['Mon Dec  7 10:05:01 2026 daemon.err cloudflared[3101]: INF Starting tunnel tunnelID=… token=eyJ…',
             'Mon Dec  7 10:05:02 2026 daemon.err cloudflared[3101]: INF Registered tunnel connection connIndex=0 location=bom01 protocol=http2',
             'Mon Dec  7 10:05:02 2026 daemon.err cloudflared[3101]: INF Registered tunnel connection connIndex=1 location=bom02 protocol=http2']})

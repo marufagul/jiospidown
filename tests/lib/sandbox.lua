@@ -75,6 +75,13 @@ function M.new(T, o)
     local f = io.open(q .. ".tmp", "wb"); if not f then return false end
     f:write(d); f:close(); return os.rename(q .. ".tmp", q)
   end
+  function S.writef_private(p, d)
+    local q = map(p)
+    os.execute("mkdir -p '" .. q:match("^(.*)/") .. "'")
+    os.execute("umask 077; : > '" .. q .. ".tmp'")
+    local f = io.open(q .. ".tmp", "wb"); if not f then return false end
+    f:write(d); f:close(); return os.rename(q .. ".tmp", q)
+  end
   function S.exists(p) local f = io.open(map(p), "r"); if f then f:close(); return true end; return false end
   function S.lstat(p) return fs.lstat(map(p)) end
   function S.stat(p) return fs.stat(map(p)) end
@@ -112,6 +119,7 @@ function M.new(T, o)
   os.execute("cp '" .. T.ROOT .. "/packaging/openwrt/jiospidown/files/jiospidown.config' '" .. root .. "/etc/config/jiospidown'")
   T.writef(root .. "/etc/config/dropbear", "config dropbear 'main'\n\toption PasswordAuth 'on'\n\toption Port '22'\n")
   T.writef(root .. "/etc/config/firewall", "config zone 'lan'\n\toption name 'lan'\n\tlist network 'lan'\n\toption input 'ACCEPT'\n\nconfig zone 'wan'\n\toption name 'wan'\n\tlist network 'wan'\n")
+  T.writef(root .. "/etc/config/network", "config interface 'lan'\n\toption device 'br-lan'\n\toption proto 'static'\n\toption ipaddr '192.168.1.1'\n\toption netmask '255.255.255.0'\n")
   local mem = (o.mem_mb or 512) * 1024
   T.writef(root .. "/proc/meminfo", string.format("MemTotal:       %d kB\nMemFree:        %d kB\nMemAvailable:   %d kB\n", mem, mem / 2, mem / 2))
   if o.tun ~= false then T.writef(root .. "/dev/net/tun", "") end

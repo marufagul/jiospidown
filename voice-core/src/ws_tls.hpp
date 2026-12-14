@@ -111,37 +111,48 @@ public:
       tls_inited_ = true;
 
       static const char* pers = "jiospidown-voice-wss";
-      if (mbedtls_ctr_drbg_seed(&ctr_drbg_, mbedtls_entropy_func, &entropy_,
-          reinterpret_cast<const unsigned char*>(pers), std::strlen(pers)) != 0) return false;
-      if (mbedtls_x509_crt_parse_file(&srvcert_, cert_path.c_str()) != 0) return false;
-      if (mbedtls_pk_parse_keyfile(&pkey_, key_path.c_str(), nullptr, mbedtls_ctr_drbg_random, &ctr_drbg_) != 0) return false;
-      if (mbedtls_ssl_config_defaults(&conf_, MBEDTLS_SSL_IS_SERVER, MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT) != 0) return false;
+      int mr = 0;
+      if ((mr = mbedtls_ctr_drbg_seed(&ctr_drbg_, mbedtls_entropy_func, &entropy_,
+          reinterpret_cast<const unsigned char*>(pers), std::strlen(pers))) != 0 ||
+          (mr = mbedtls_x509_crt_parse_file(&srvcert_, cert_path.c_str())) != 0 ||
+          (mr = mbedtls_pk_parse_keyfile(&pkey_, key_path.c_str(), nullptr, mbedtls_ctr_drbg_random, &ctr_drbg_)) != 0 ||
+          (mr = mbedtls_ssl_config_defaults(&conf_, MBEDTLS_SSL_IS_SERVER, MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT)) != 0) {
+        std::fprintf(stderr, "ws_tls: tls setup failed (%d)\n", mr);
+        return false;
+      }
       mbedtls_ssl_conf_rng(&conf_, mbedtls_ctr_drbg_random, &ctr_drbg_);
       mbedtls_ssl_conf_ca_chain(&conf_, srvcert_.next, nullptr);
-      if (mbedtls_ssl_conf_own_cert(&conf_, &srvcert_, &pkey_) != 0) return false;
+      if ((mr = mbedtls_ssl_conf_own_cert(&conf_, &srvcert_, &pkey_)) != 0) {
+        std::fprintf(stderr, "ws_tls: own cert failed (%d)\n", mr);
+        return false;
+      }
     }
 #else
     (void)cert_path; (void)key_path;
 #endif
 
-    int s = ::socket(AF_INET6, SOCK_STREAM, 0);
-    bool v6 = true;
-    if (s < 0) { s = ::socket(AF_INET, SOCK_STREAM, 0); v6 = false; }
-    if (s < 0) return false;
-    int one = 1, zero = 0;
-    ::setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-    if (v6) ::setsockopt(s, IPPROTO_IPV6, IPV6_V6ONLY, &zero, sizeof(zero));
-    int fl = ::fcntl(s, F_GETFL, 0);
-    if (fl >= 0) ::fcntl(s, F_SETFL, fl | O_NONBLOCK);
+    auto bind_sock = [&](bool use_v6) -> int {
+      int fd = ::socket(use_v6 ? AF_INET6 : AF_INET, SOCK_STREAM, 0);
+      if (fd < 0) return -1;
+      int one = 1, zero = 0;
+      ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+      if (use_v6) ::setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &zero, sizeof(zero));
+      int fl = ::fcntl(fd, F_GETFL, 0);
+      if (fl >= 0) ::fcntl(fd, F_SETFL, fl | O_NONBLOCK);
+      if (use_v6) {
+        sockaddr_in6 a6{}; a6.sin6_family = AF_INET6; a6.sin6_port = htons(port);
+        if (::bind(fd, reinterpret_cast<sockaddr*>(&a6), sizeof(a6)) != 0) { ::close(fd); return -1; }
+      } else {
+        sockaddr_in a4{}; a4.sin_family = AF_INET; a4.sin_port = htons(port);
+        if (::bind(fd, reinterpret_cast<sockaddr*>(&a4), sizeof(a4)) != 0) { ::close(fd); return -1; }
+      }
+      if (::listen(fd, 8) != 0) { ::close(fd); return -1; }
+      return fd;
+    };
 
-    if (v6) {
-      sockaddr_in6 a6{}; a6.sin6_family = AF_INET6; a6.sin6_port = htons(port);
-      if (::bind(s, reinterpret_cast<sockaddr*>(&a6), sizeof(a6)) != 0) { ::close(s); return false; }
-    } else {
-      sockaddr_in a4{}; a4.sin_family = AF_INET; a4.sin_port = htons(port);
-      if (::bind(s, reinterpret_cast<sockaddr*>(&a4), sizeof(a4)) != 0) { ::close(s); return false; }
-    }
-    if (::listen(s, 8) != 0) { ::close(s); return false; }
+    int s = bind_sock(true);
+    if (s < 0) s = bind_sock(false);
+    if (s < 0) return false;
     listen_fd_ = s;
     sockaddr_storage bound{}; socklen_t bl = sizeof(bound);
     if (::getsockname(s, reinterpret_cast<sockaddr*>(&bound), &bl) == 0) {

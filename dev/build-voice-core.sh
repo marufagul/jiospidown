@@ -74,7 +74,7 @@ build_target() {
     rm -f "$bsrc/library/"*.o "$bsrc/library/"*.a
     make -C "$bsrc" lib \
       CC="$cc" \
-      CFLAGS="-Os -ffunction-sections -fdata-sections -DMBEDTLS_NO_PLATFORM_ENTROPY=0" \
+      CFLAGS="-Os -ffunction-sections -fdata-sections" \
       -j"$(nproc 2>/dev/null || echo 2)" >/dev/null
     mkdir -p "$lib_dir"
     cp "$bsrc/library/libmbedtls.a" "$bsrc/library/libmbedx509.a" "$bsrc/library/libmbedcrypto.a" "$lib_dir/"

@@ -221,6 +221,9 @@ jobs:
           OUT=dist/release/$V
           if [ -d dist/voice-core ]; then
             cp dist/voice-core/jio-voice-core-* "$OUT"/
+            if [ -f dist/voice-core/SHA256SUMS ]; then
+              cat dist/voice-core/SHA256SUMS >> "$OUT"/SHA256SUMS
+            fi
           fi
           git push origin HEAD:main
           git tag -a "v$V" -m "jiospidown $V"

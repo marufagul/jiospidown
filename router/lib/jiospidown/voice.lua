@@ -88,8 +88,28 @@ local function load_store(sys, cfg, base)
   if type(d.extensions) ~= "table" then d.extensions = {} end
   if type(d.prefs) ~= "table" then d.prefs = {} end
   if type(d.trunk) ~= "table" then d.trunk = {} end
+  if type(d.ai) ~= "table" then d.ai = {} end
+  if type(d.record) ~= "table" then d.record = {} end
+  if type(d.webhook) ~= "table" then d.webhook = {} end
   d._path = p
   return d
+end
+
+local function detect_usb_rec_root(sys)
+  local raw = sys.sh("awk '$2 ~ /^\\/mnt\\/sd/ && $4 !~ /(^|,)ro(,|$)/ {print $2; exit}' /proc/mounts 2>/dev/null"):gsub("%s+$", "")
+  if raw ~= "" then return raw .. "/jiospidown/voice/rec" end
+  return nil
+end
+
+local function resolve_rec_dir(sys, cfg, base, rec)
+  rec = type(rec) == "table" and rec or {}
+  if rec.target == "off" then return "" end
+  if rec.target == "custom" and type(rec.custom_dir) == "string" and rec.custom_dir:match("^/[%w%._/%-]+$") and not rec.custom_dir:find("..", 1, true) then
+    return rec.custom_dir:gsub("/+$", "")
+  end
+  local usb = detect_usb_rec_root(sys)
+  if rec.target == "usb" and usb then return usb end
+  return usb or ((cfg.data_dir or (base .. "/data")) .. "/voice/rec")
 end
 
 local function save_store(sys, cfg, base, d)
@@ -104,6 +124,11 @@ local function save_store(sys, cfg, base, d)
   local tok = (type(d.ws_token) == "string" and #d.ws_token >= 16) and d.ws_token or (hex_bytes(sys, 16) or "jiospidown_ws_fallback")
   d.ws_token = tok
   local tr = type(d.trunk) == "table" and d.trunk or {}
+  local ai = type(d.ai) == "table" and d.ai or {}
+  local rec = type(d.record) == "table" and d.record or {}
+  local wh = type(d.webhook) == "table" and d.webhook or {}
+  local rec_dir = resolve_rec_dir(sys, cfg, base, rec)
+  if rec.enabled == true and rec_dir ~= "" then sys.exec("mkdir -p " .. q(rec_dir)) end
   local out = {
     v = 1,
     origin = M.ORIGIN,
@@ -128,6 +153,31 @@ local function save_store(sys, cfg, base, d)
       realm = tr.realm or "",
       outbound_proxy = tr.outbound_proxy or "",
       user_agent = tr.user_agent or "JUICEJFV-1.4.11",
+    },
+    ai = {
+      enabled = ai.enabled == true,
+      provider = ai.provider or "none",
+      api_key = ai.api_key or "",
+      model = ai.model or "",
+      agent_id = ai.agent_id or "",
+      voice = ai.voice or "alloy",
+      system_prompt = ai.system_prompt or "",
+      ws_url = ai.ws_url or "",
+      answer_after_s = tonumber(ai.answer_after_s) or 6,
+      mode = ai.mode or "assistant",
+    },
+    record = {
+      enabled = rec.enabled == true,
+      target = rec.target or "usb",
+      custom_dir = rec.custom_dir or "",
+      dir = rec_dir,
+      max_mb = tonumber(rec.max_mb) or 200,
+      max_files = tonumber(rec.max_files) or 100,
+    },
+    webhook = {
+      enabled = wh.enabled == true,
+      url = wh.url or "",
+      secret = wh.secret or "",
     },
     extensions = d.extensions or {},
   }
@@ -215,6 +265,27 @@ function M.redact_extensions(list)
   return out
 end
 
+function M.rec_file_path(ctx, fname)
+  if type(fname) ~= "string" or not fname:match("^call_[%w_%-]+%.wav$") then return nil, "file" end
+  local sys = ctx.sys
+  local cfg = ctx.cfg or CONFIG.load({ base = ctx.base, quick = true })
+  local base = ctx.base or cfg.base or "."
+  local store = load_store(sys, cfg, base)
+  local rec_dir = resolve_rec_dir(sys, cfg, base, store.record)
+  if rec_dir == "" then return nil, "not_found" end
+  local p = rec_dir .. "/" .. fname
+  if not sys.exists(p) then return nil, "not_found" end
+  return p
+end
+
+local function rec_stats(sys, rec_dir)
+  if rec_dir == "" or not sys.exists(rec_dir) then return 0, 0 end
+  local raw = sys.sh("ls -1 " .. q(rec_dir) .. " 2>/dev/null | grep -cE '^call_[A-Za-z0-9_-]+\\.wav$'"):gsub("%s+$", "")
+  local cnt = tonumber(raw) or 0
+  local kb = sys.dirkb and sys.dirkb(rec_dir) or (tonumber((sys.sh("du -sk " .. q(rec_dir) .. " 2>/dev/null | cut -f1"):gsub("%s+$", ""))) or 0)
+  return cnt, kb
+end
+
 function M.status(ctx)
   local sys = ctx.sys
   local cfg = ctx.cfg or CONFIG.load({ base = ctx.base, quick = true })
@@ -232,6 +303,11 @@ function M.status(ctx)
   local ws_port = tonumber(S.get(st, "voice", "ws_port")) or tonumber(store.prefs.ws_port) or 9444
   local transport = store.prefs.transport or (gw.juice and "tls" or "udp")
   local tr = store.trunk or {}
+  local ai = store.ai or {}
+  local rec = store.record or {}
+  local wh = store.webhook or {}
+  local rec_dir = resolve_rec_dir(sys, cfg, base, rec)
+  local rcnt, rkb = rec_stats(sys, rec_dir)
   local core_out = {
     installed = gw.core_installed,
     running = gw.core_running,
@@ -277,6 +353,32 @@ function M.status(ctx)
       realm = tr.realm or "",
       outbound_proxy = tr.outbound_proxy or "",
       user_agent = tr.user_agent or "JUICEJFV-1.4.11",
+    },
+    ai = {
+      enabled = ai.enabled == true,
+      provider = ai.provider or "none",
+      has_api_key = type(ai.api_key) == "string" and ai.api_key ~= "",
+      model = ai.model or "",
+      agent_id = ai.agent_id or "",
+      voice = ai.voice or "alloy",
+      system_prompt = ai.system_prompt or "",
+      answer_after_s = tonumber(ai.answer_after_s) or 6,
+      mode = ai.mode or "assistant",
+    },
+    record = {
+      enabled = rec.enabled == true,
+      target = rec.target or "usb",
+      custom_dir = rec.custom_dir or "",
+      dir = rec_dir,
+      usb_available = detect_usb_rec_root(sys) ~= nil,
+      max_mb = tonumber(rec.max_mb) or 200,
+      file_count = rcnt,
+      used_kb = rkb,
+    },
+    webhook = {
+      enabled = wh.enabled == true,
+      url = wh.url or "",
+      has_secret = type(wh.secret) == "string" and wh.secret ~= "",
     },
     extensions = M.redact_extensions(store.extensions),
     calls = calls,
@@ -326,6 +428,48 @@ function K.vaction(v)
   if v == "start" or v == "stop" or v == "restart" or v == "reload" then return v end
   return nil, "action"
 end
+function K.vbool(v)
+  if v == true or v == false then return v end
+  return nil, "bool"
+end
+function K.vai_prov(v)
+  if v == "none" or v == "openai" or v == "elevenlabs" or v == "gemini" then return v end
+  return nil, "provider"
+end
+function K.vai_mode(v)
+  if v == "assistant" or v == "screen" then return v end
+  return nil, "mode"
+end
+function K.vai_sec(v)
+  local n = tonumber(v)
+  if n and n >= 0 and n <= 30 and n == math.floor(n) then return n end
+  return nil, "answer_after_s"
+end
+function K.vprompt(v)
+  if type(v) == "string" and #v <= 512 and not v:find("[%c]") then return v:match("^%s*(.-)%s*$") end
+  return nil, "system_prompt"
+end
+function K.vrec_target(v)
+  if v == "usb" or v == "custom" or v == "off" then return v end
+  return nil, "target"
+end
+function K.vrec_dir(v)
+  if type(v) == "string" and (#v == 0 or (#v <= 128 and v:match("^/[%w%._/%-]+$") and not v:find("..", 1, true))) then return v end
+  return nil, "custom_dir"
+end
+function K.vrec_mb(v)
+  local n = tonumber(v)
+  if n and n >= 10 and n <= 50000 and n == math.floor(n) then return n end
+  return nil, "max_mb"
+end
+function K.vurl(v)
+  if type(v) == "string" and (#v == 0 or (#v <= 256 and v:match("^https?://[%w%.%-_%[%]:]+") and not v:find("[%s%c<>\"']"))) then return v end
+  return nil, "url"
+end
+function K.vrec_file(v)
+  if type(v) == "string" and v:match("^call_[%w_%-]+%.wav$") then return v end
+  return nil, "file"
+end
 
 M.COMMANDS = {
   voice_ext_add = { args = { ext = "vext", label = "vlabel?" } },
@@ -338,6 +482,14 @@ M.COMMANDS = {
     outbound_proxy = "vhost?", user_agent = "vtstr?",
   } },
   voice_core_ctl = { args = { action = "vaction" } },
+  voice_ai = { args = {
+    enabled = "vbool", provider = "vai_prov", api_key = "vtpass?", model = "vtstr?",
+    agent_id = "vtstr?", voice = "vtstr?", system_prompt = "vprompt?",
+    answer_after_s = "vai_sec?", mode = "vai_mode?",
+  } },
+  voice_record = { args = { enabled = "vbool", target = "vrec_target?", custom_dir = "vrec_dir?", max_mb = "vrec_mb?" } },
+  voice_webhook = { args = { enabled = "vbool", url = "vurl?", secret = "vtpass?" } },
+  voice_rec_del = { args = { file = "vrec_file" } },
 }
 
 function M.handlers(ctx)
@@ -464,6 +616,71 @@ function M.handlers(ctx)
         return { ok = true, action = args.action }
       end
       return nil, "action"
+    end,
+
+    voice_ai = function(args)
+      local cfg = cfg_now()
+      local d = load_store(sys, cfg, ctx.base)
+      local ai = d.ai or {}
+      ai.enabled = args.enabled == true
+      ai.provider = args.provider
+      if args.api_key ~= nil and args.api_key ~= "" then ai.api_key = args.api_key end
+      if args.model ~= nil then ai.model = args.model end
+      if args.agent_id ~= nil then ai.agent_id = args.agent_id end
+      if args.voice ~= nil and args.voice ~= "" then ai.voice = args.voice end
+      if args.system_prompt ~= nil then ai.system_prompt = args.system_prompt end
+      if args.answer_after_s ~= nil then ai.answer_after_s = args.answer_after_s end
+      if args.mode ~= nil then ai.mode = args.mode end
+      d.ai = ai
+      local ok, why = save_store(sys, cfg, ctx.base, d)
+      if not ok then return nil, why end
+      signal_core_reload(sys, cfg)
+      return { ok = true, enabled = ai.enabled, provider = ai.provider, origin = M.ORIGIN }
+    end,
+
+    voice_record = function(args)
+      local cfg = cfg_now()
+      local d = load_store(sys, cfg, ctx.base)
+      local rec = d.record or {}
+      rec.enabled = args.enabled == true
+      if args.target ~= nil then rec.target = args.target end
+      if args.custom_dir ~= nil then rec.custom_dir = args.custom_dir end
+      if args.max_mb ~= nil then rec.max_mb = args.max_mb end
+      d.record = rec
+      local ok, why = save_store(sys, cfg, ctx.base, d)
+      if not ok then return nil, why end
+      signal_core_reload(sys, cfg)
+      return { ok = true, enabled = rec.enabled, dir = resolve_rec_dir(sys, cfg, ctx.base, rec), origin = M.ORIGIN }
+    end,
+
+    voice_webhook = function(args)
+      local cfg = cfg_now()
+      local d = load_store(sys, cfg, ctx.base)
+      local wh = d.webhook or {}
+      wh.enabled = args.enabled == true
+      if args.url ~= nil then wh.url = args.url end
+      if args.secret ~= nil and args.secret ~= "" then wh.secret = args.secret end
+      d.webhook = wh
+      local ok, why = save_store(sys, cfg, ctx.base, d)
+      if not ok then return nil, why end
+      signal_core_reload(sys, cfg)
+      return { ok = true, enabled = wh.enabled, origin = M.ORIGIN }
+    end,
+
+    voice_rec_del = function(args)
+      local cfg = cfg_now()
+      local p, why = M.rec_file_path({ sys = sys, cfg = cfg, base = ctx.base }, args.file)
+      if not p then return nil, why end
+      sys.remove(p)
+      local cp = calls_path(cfg, ctx.base)
+      local calls = sys.loadjson(cp, nil)
+      if type(calls) == "table" then
+        for _, c in ipairs(calls) do
+          if c.rec_file == args.file then c.rec_file = nil end
+        end
+        sys.writef(cp, sys.json.stringify(calls, true) .. "\n")
+      end
+      return { ok = true, removed = args.file }
     end,
   }
 end

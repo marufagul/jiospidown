@@ -66,9 +66,9 @@ Two-pane daily device usage log (`30` days kept on USB or flash) alongside a sea
 
 ![Logs](images/logs.png)
 
-### Voice Hub, Browser Calling & Home VPN
+### Voice Hub, Browser Calling, AI Screening & Home VPN
 
-Make and receive calls directly from a browser microphone (`https://router:9443/voice` + `wss://router:9444`) using the optional lightweight `jio-voice-core` engine (~`1.9 MB` static C++17 with Mbed TLS 3.6.8), or scan QR codes / copy manual SIP credentials (`Server`, `Port`, `Transport`, `Username`, `Auth ID`, `Password`) for Linphone, Zoiper Free, and MicroSIP. Supports free local intercom (`1001`–`1016`), simultaneous fork-ringing, upstream **Jio AirFiber JUICE (`:5068 TLS`)**, **JioFiber VLAN 406**, and **Asterisk / BYO SIP trunks**, plus built-in **WireGuard Home VPN (`wg_home`)** endpoint switching. Built on our earlier work in [openwrt-jiofiber-voice-lan](https://github.com/marufagul/openwrt-jiofiber-voice-lan) and [jiofiber-asterisk-global-pbx](https://github.com/marufagul/jiofiber-asterisk-global-pbx).
+Make and receive calls directly from a browser microphone (`https://router:9443/voice` + `wss://router:9444`) using the optional lightweight `jio-voice-core` engine (~`2.0 MB` static C++17 with Mbed TLS 3.6.8), or scan QR codes / copy manual SIP credentials (`Server`, `Port`, `Transport`, `Username`, `Auth ID`, `Password`) for Linphone, Zoiper Free, and MicroSIP. Supports free local intercom (`1001`–`1016`), simultaneous fork-ringing, upstream **Jio AirFiber JUICE (`:5068 TLS`)**, **JioFiber VLAN 406**, and **Asterisk / BYO SIP trunks**, optional direct **OpenAI / ElevenLabs / Gemini AI** call answering/screening with one-click browser **Take over call**, USB-first 8 kHz WAV recording + inline Call History playback, async HMAC-SHA256 webhooks, and built-in **WireGuard Home VPN (`wg_home`)** endpoint switching. Built on our earlier work in [openwrt-jiofiber-voice-lan](https://github.com/marufagul/openwrt-jiofiber-voice-lan) and [jiofiber-asterisk-global-pbx](https://github.com/marufagul/jiofiber-asterisk-global-pbx).
 
 ![Voice Tab UI](screens/voice.png)
 

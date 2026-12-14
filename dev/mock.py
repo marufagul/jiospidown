@@ -43,7 +43,7 @@ clears it, and every POST needs the X-Jiospidown: 1 header
 or a JSON content type. The LuCI hand-off code is
 00000000000000000000000000000000 (once per mock start): open /#luci=<that>.
 `dev/check-schema.py` imports this file and validates state() in every switch combination."""
-import json, random, re, time, math, os, sys
+import json, random, re, time, math, os, sys, struct
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mock_setup, mock_sync, mock_remote, mock_spool, mock_channels
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
@@ -378,7 +378,8 @@ def adstate():
             'link': None if managed else 'http://192.168.1.1:3000'}
 WRITES = ('rename', 'block', 'unblock', 'capture', 'adblock', 'adblock_update', 'adblock_allow', 'wifi_save', 'wifi_del',
           'features', 'sync_apply', 'sync_remove', 'sync_test', 'chan_set', 'dot_preset',
-          'voice_ext_add', 'voice_ext_del', 'voice_ext_reveal', 'voice_prefs', 'voice_trunk', 'voice_core_ctl')
+          'voice_ext_add', 'voice_ext_del', 'voice_ext_reveal', 'voice_prefs', 'voice_trunk', 'voice_core_ctl',
+          'voice_ai', 'voice_record', 'voice_webhook', 'voice_rec_del')
 VOICE = {
     'prefs': {'sip_port': 5060, 'ws_port': 9444, 'transport': 'udp', 'gateway_host': ''},
     'trunk': {
@@ -386,19 +387,43 @@ VOICE = {
         'user': '+911140001234', 'password': 'JioMockTrunkSecret',
         'domain': 'ims.jio.com', 'realm': '', 'outbound_proxy': '', 'user_agent': 'JUICEJFV-1.4.11',
     },
+    'ai': {
+        'enabled': True, 'provider': 'openai', 'api_key': 'sk-demo-key',
+        'model': 'gpt-4o-realtime-preview', 'agent_id': '', 'voice': 'alloy',
+        'system_prompt': 'Greet caller politely and ask how to help.', 'answer_after_s': 6, 'mode': 'assistant',
+    },
+    'record': {
+        'enabled': True, 'target': 'usb', 'custom_dir': '',
+        'dir': '/mnt/sda1/jiospidown/voice/rec', 'max_mb': 200,
+    },
+    'webhook': {
+        'enabled': False, 'url': '', 'secret': '',
+    },
     'core_running': True,
     'extensions': [{'ext': '1001', 'label': 'Primary Phone', 'secret': 'JioMockSip1001Sec', 'created_at': int(time.time()) - 86400}],
     'calls': [
-        {'id': 'c1', 'ts': int(time.time()) - 3200, 'dir': 'out', 'peer': '+911122334455', 'ext': '1001', 'dur': 142, 'status': 'answered'},
-        {'id': 'c2', 'ts': int(time.time()) - 9800, 'dir': 'in', 'peer': '+919876543210', 'ext': '1001', 'dur': 0, 'status': 'missed'},
+        {'id': 'c1', 'ts': int(time.time()) - 3200, 'dir': 'out', 'peer': '+911122334455', 'ext': '1001', 'dur': 142, 'status': 'answered', 'rec_file': 'call_demo1.wav'},
+        {'id': 'c2', 'ts': int(time.time()) - 9800, 'dir': 'in', 'peer': '+919876543210', 'ext': 'ai:openai', 'dur': 28, 'status': 'answered', 'rec_file': 'call_demo2.wav', 'ai_handled': True},
     ],
 }
+def voice_sample_wav():
+    sr, n = 8000, 8000
+    samples = bytearray()
+    for i in range(n):
+        v = int(6500 * math.sin(2 * math.pi * 440.0 * i / sr) * (0.4 + 0.6 * abs(math.sin(math.pi * i / 2000))))
+        samples += struct.pack('<h', max(-32768, min(32767, v)))
+    hdr = b'RIFF' + struct.pack('<I', 36 + len(samples)) + b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 1, 1, sr, sr * 2, 2, 16) + b'data' + struct.pack('<I', len(samples))
+    return hdr + bytes(samples)
 def voice_status():
     vpn_ip = '10.66.66.1' if REMOTE[0] and REMOTE[0].wg.get('managed') else None
     tr = VOICE['trunk']
+    ai = VOICE['ai']
+    rec = VOICE['record']
+    wh = VOICE['webhook']
     running = bool(VOICE.get('core_running', True))
     sip_port = int(VOICE['prefs'].get('sip_port') or 5060)
     ws_port = int(VOICE['prefs'].get('ws_port') or 9444)
+    recs = sum(1 for c in VOICE['calls'] if c.get('rec_file'))
     return {
         'v': 1,
         'origin': {'author': 'marufagul', 'repo': 'https://github.com/marufagul/jiospidown', 'module': 'jiospidown-voice-v1'},
@@ -421,6 +446,19 @@ def voice_status():
             'mode': tr['mode'], 'host': tr['host'], 'port': tr['port'], 'transport': tr['transport'],
             'user': tr['user'], 'has_password': bool(tr.get('password')), 'domain': tr['domain'],
             'realm': tr['realm'], 'outbound_proxy': tr['outbound_proxy'], 'user_agent': tr['user_agent'],
+        },
+        'ai': {
+            'enabled': bool(ai['enabled']), 'provider': ai['provider'], 'has_api_key': bool(ai.get('api_key')),
+            'model': ai['model'], 'agent_id': ai['agent_id'], 'voice': ai['voice'],
+            'system_prompt': ai['system_prompt'], 'answer_after_s': ai['answer_after_s'], 'mode': ai['mode'],
+        },
+        'record': {
+            'enabled': bool(rec['enabled']), 'target': rec['target'], 'custom_dir': rec['custom_dir'],
+            'dir': '' if rec['target'] == 'off' else rec['dir'], 'usb_available': True,
+            'max_mb': rec['max_mb'], 'file_count': recs, 'used_kb': recs * 96,
+        },
+        'webhook': {
+            'enabled': bool(wh['enabled']), 'url': wh['url'], 'has_secret': bool(wh.get('secret')),
         },
         'extensions': [{'ext': e['ext'], 'label': e['label'], 'created_at': e['created_at'], 'has_secret': True} for e in VOICE['extensions']],
         'calls': VOICE['calls'],
@@ -457,6 +495,33 @@ def write(op, a):
         if act == 'stop': VOICE['core_running'] = False
         elif act in ('start', 'restart'): VOICE['core_running'] = True
         return 200, {'ok': True, 'action': act}
+    if op == 'voice_ai':
+        ai = VOICE['ai']
+        ai['enabled'] = a['enabled']
+        ai['provider'] = a['provider']
+        for k in ('model', 'agent_id', 'voice', 'system_prompt', 'answer_after_s', 'mode'):
+            if k in a and a[k] is not None: ai[k] = a[k]
+        if a.get('api_key'): ai['api_key'] = a['api_key']
+        return 200, {'ok': True, 'enabled': ai['enabled'], 'provider': ai['provider'], 'origin': {'author': 'marufagul', 'repo': 'https://github.com/marufagul/jiospidown', 'module': 'jiospidown-voice-v1'}}
+    if op == 'voice_record':
+        rec = VOICE['record']
+        rec['enabled'] = a['enabled']
+        for k in ('target', 'custom_dir', 'max_mb'):
+            if k in a and a[k] is not None: rec[k] = a[k]
+        return 200, {'ok': True, 'enabled': rec['enabled'], 'dir': '' if rec['target'] == 'off' else rec['dir'], 'origin': {'author': 'marufagul', 'repo': 'https://github.com/marufagul/jiospidown', 'module': 'jiospidown-voice-v1'}}
+    if op == 'voice_webhook':
+        wh = VOICE['webhook']
+        wh['enabled'] = a['enabled']
+        if 'url' in a: wh['url'] = a['url']
+        if a.get('secret'): wh['secret'] = a['secret']
+        return 200, {'ok': True, 'enabled': wh['enabled'], 'origin': {'author': 'marufagul', 'repo': 'https://github.com/marufagul/jiospidown', 'module': 'jiospidown-voice-v1'}}
+    if op == 'voice_rec_del':
+        fn = a['file']
+        found = any(c.get('rec_file') == fn for c in VOICE['calls'])
+        if not found: return 400, {'error': 'not_found'}
+        for c in VOICE['calls']:
+            if c.get('rec_file') == fn: c.pop('rec_file', None)
+        return 200, {'ok': True, 'removed': fn}
     if op == 'dot_preset':
         p = a['preset']; prov, host = DOT_MAP[p]
         DOT_PRESET.update({'preset': p, 'provider': prov, 'auth_host': host})
@@ -553,6 +618,13 @@ class H(SimpleHTTPRequestHandler):
             return self.j(202, {'queued': mock_spool.submit(answer)}) if OPT.get('queue') else self.j(*answer)
         if op in ('sync', 'history_hello'): return self.j(*mock_sync.route(op, {}, FEATURES, len(FX['devices'])))
         if op == 'voice_status': return self.j(200, voice_status())
+        if op == 'voice_rec':
+            fn = q.get('file', [''])[0]
+            if not re.fullmatch(r'call_[A-Za-z0-9_-]+\.wav', fn): return self.j(400, {'error': 'file'})
+            if not any(c.get('rec_file') == fn for c in VOICE['calls']): return self.j(404, {'error': 'not_found'})
+            b = voice_sample_wav()
+            self.send_response(200); self.send_header('Content-Type', 'audio/wav'); self.send_header('Content-Length', str(len(b)))
+            self.send_header('Content-Disposition', f'inline; filename="{fn}"'); self.end_headers(); self.wfile.write(b); return
         if op == 'remote':   # lib/jiospidown/remote_status.lua: read only
             if not OPT.get('remote'): return self.j(200, {'managed': False, 'tailscale': {'installed': False, 'running': False}, 'cloudflare': {'installed': False, 'running': False}})
             return self.j(200, {'managed': False,

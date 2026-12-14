@@ -34,7 +34,7 @@ Runs directly on your router at port <code>9080</code> — zero extra hardware, 
 - **Wi-Fi 4/5/6/7 Health, Airtime & Live Channel Scanner**: Displays per-client **MIMO streams** (`1×1` / `2×2`), **Wi-Fi generation**, live **airtime share %**, retry histograms, on-demand **Scan nearby Wi-Fi** channel surveys, DFS radar history, and a room-by-room coverage walkthrough with **Before/After dBm comparison** & **Report Export**.
 - **Privacy-First DNS & Ad Blocker**: Switch `stubby` DNS-over-TLS presets (`Cloudflare`, `Quad9`, `AdGuard Public`, or custom DoT) directly from Settings, toggle built-in `dnsmasq` ad blocking (`StevenBlack Unified` with atomic inode-safe host updates), and manage allowed domains.
 - **USB Storage & Local Homelab Visibility**: Surfaces mounted `/mnt/sd*` storage, flash-saving USB history database mode, `samba4`/`ksmbd`, `minidlna` (`:8200`), SIP voice (`hgw-voice`), USB print servers (`:9100`), and WireGuard/tun interfaces.
-- **Voice Hub, Native C++ SIP Core & Companion HTTPS (`:9443` / `:9444`)**: Call straight from your browser (`AudioWorklet` over HTTPS/WSS) or connect Zoiper / Linphone / MicroSIP via **1-scan QR OR copyable manual SIP credentials** (`1001`–`1016`), fork-ring across browser + phones, bridge **Jio AirFiber JUICE (`:5068 TLS`)**, **JioFiber VLAN 406**, or **Asterisk / BYO SIP trunks**, and browse live Call History via the optional **`1.9 MB` static `jio-voice-core`** engine (`jiospidown voice install`).
+- **Voice Hub, Native C++ SIP Core & Companion HTTPS (`:9443` / `:9444`)**: Call straight from your browser (`AudioWorklet` over HTTPS/WSS) or connect Zoiper / Linphone / MicroSIP via **1-scan QR OR copyable manual SIP credentials** (`1001`–`1016`), fork-ring across browser + phones, bridge **Jio AirFiber JUICE (`:5068 TLS`)**, **JioFiber VLAN 406**, or **Asterisk / BYO SIP trunks**, screen/answer calls with optional **OpenAI / ElevenLabs / Gemini AI keys**, record calls as WAV to USB, and browse/play Call History via the optional **`~2.0 MB` static `jio-voice-core`** engine (`jiospidown voice install`).
 - **Built-in WireGuard Home VPN (`< 0.5 MB`)**: Configure a dedicated `wg_home` kernel WireGuard VPN in **Settings -> Remote access**, detect CGNAT vs IPv6 endpoints, and mint per-device `.conf` profiles & QR codes cleanly alongside existing tunnels.
 - **History, Global Data Map & Actions**: `1H` to `30D` traffic charts, 30-day behavioral Insights, offline DB-IP/iptoasn country & latency globe, instant `nftables` device blocking, and 30-second `.pcap` captures.
 
@@ -77,13 +77,14 @@ Turn any OpenWrt router into a self-hosted voice hub — make and receive **free
 - **One-Scan QR + Manual SIP Credentials (`1001`–`1016`)**: Add up to 16 local/VPN extensions and provision Linphone, Zoiper Free, MicroSIP, or IP desk phones in seconds — either scan the QR code or click **Show / Copy** for individual `Server`, `Port`, `Transport`, `Username`, `Auth ID`, and `Password` fields (`0640` protected on router flash).
 - **Simultaneous Fork-Ringing & Free Intercom**: Dial extension-to-extension (`1001` ↔ `1002` ↔ `Browser`) with zero carrier charges, or have incoming trunk/PSTN calls ring your browser and registered phones at the same time — first to answer wins cleanly.
 - **Built-in Jio & Asterisk Trunk Support**: Switch cleanly between **Local Intercom Only**, **Jio AirFiber JUICE (`127.0.0.1:5068` TLS)**, or **JioFiber / Asterisk / BYO SIP Trunk** (`UDP / TCP / TLS` with MD5 Digest auth).
+- **Optional Direct AI Call Assistant, USB WAV Recording & Webhooks**: Paste your own **OpenAI Realtime**, **ElevenLabs ConvAI**, or **Google Gemini Live** API key (stored `0640 root:jiospidown`) to screen/answer calls after a configurable ring delay — click **Take over call** anytime to bridge back into your browser. Automatically record calls to USB (`/mnt/sd*`) as lightweight 8 kHz mono WAV files with inline Call History playback, plus optional HMAC-SHA256 webhook alerts (`call.ringing`, `call.answered`, `call.ended`).
 - **Call Anywhere Over Built-In WireGuard Home VPN (`< 0.5 MB`)**: Configure `wg_home` in **Settings -> Remote Access** and flip the Voice credential box between **Home LAN (`192.168.1.1`)** and **WireGuard VPN (`10.66.66.1`)** so you can answer your home number over mobile 5G/Wi-Fi without opening SIP ports to the internet.
 - **Built on Our Prior Jio Voice Projects**: Continues the research and production setups from **[marufagul/openwrt-jiofiber-voice-lan](https://github.com/marufagul/openwrt-jiofiber-voice-lan)** (native JioFiber VLAN 406 SIP routing on OpenWrt) and **[marufagul/jiofiber-asterisk-global-pbx](https://github.com/marufagul/jiofiber-asterisk-global-pbx)** (global WireGuard + Asterisk PJSIP calling from anywhere).
 
 | Component | Package / Binary | Footprint | Install |
 |---|---|---|---|
 | Dashboard + Lua control plane + `wg_home` | `jiospidown` (`PKGARCH=all`) | ~`350 KB` | Default install |
-| Optional Native SIP + Media Engine (`Mbed TLS 3.6.8`) | `jio-voice-core` (`static`, zero `.so` deps) | ~`1.9 MB` (ARM64) | `jiospidown voice install` |
+| Optional Native SIP + AI + Media Engine (`Mbed TLS 3.6.8`) | `jio-voice-core` (`static`, zero `.so` deps) | ~`2.0 MB` (ARM64) | `jiospidown voice install` |
 
 ---
 
@@ -101,10 +102,25 @@ wget -qO- https://raw.githubusercontent.com/marufagul/jiospidown/dist/install.sh
 
 The installer detects your OpenWrt package manager (`.apk` on 25.12, `.ipk` on 24.10, or generic tarball elsewhere), verifies `SHA256SUMS`, preserves at least `1 MB` free flash before unpacking, leaves firewall/DNS untouched until you apply setup, and prints your setup URL (`http://192.168.1.1:9080/`).
 
-- Upgrade anytime: re-run the same command
-- Pin version: `sh -s -- --version 1.0.1`
+- Upgrade anytime: re-run the same command (or `jiospidown update` on `1.1.0+`)
+- Pin version: `sh -s -- --version 1.1.0`
 - Remove cleanly: `sh -s -- --uninstall`
 - Push from your computer if the router lacks HTTPS: `curl -fsSL https://raw.githubusercontent.com/marufagul/jiospidown/dist/install.sh | sh -s -- --to root@192.168.1.1`
+
+### Upgrading from Previous Versions (`v1.0.x` & Older)
+
+Already running an older build of `jiospidown` without the **Voice** tab, **WireGuard `wg_home`**, or future releases? You can upgrade in place without losing your device history, setup completion, dashboard key, or settings (`/etc/config/jiospidown` and `/etc/jiospidown/` are preserved automatically):
+
+1. **Upgrade the router package / dashboard + enable Voice UI & HTTPS (`:9443`):**
+   ```sh
+   wget -qO- https://raw.githubusercontent.com/marufagul/jiospidown/dist/install.sh | sh
+   ```
+   *(On future `1.1.0+` builds, simply run **`jiospidown update`** or **`jiospidown update --voice`** over SSH — or run `--to root@192.168.1.1` from your PC if your router lacks HTTPS/CA certs.)*
+2. **Add the optional `jio-voice-core` calling engine (`~2.0 MB`):**
+   ```sh
+   jiospidown voice install
+   ```
+   *(If upgrading manually before a new GitHub Release runs, build with `sh dev/build-voice-core.sh` and install via `jiospidown voice install --file ./jio-voice-core-linux-arm64`, or grab the latest `.apk`/`.ipk` from Releases once built.)*
 
 ### Manual Package Install
 
@@ -112,9 +128,9 @@ Grab release artifacts from **[GitHub Releases](https://github.com/marufagul/jio
 
 | Target Firmware | Install Command | Port |
 |---|---|---|
-| OpenWrt `25.12+` (`apk`) | `apk add --allow-untrusted ./jiospidown-1.0.1-r1.apk` | `9080` |
-| OpenWrt `24.10` (`opkg`) | `opkg update && opkg install ./jiospidown_1.0.1-r1_all.ipk` | `9080` |
-| <a id="standalone-install"></a>Standalone / Legacy OpenWrt | `mkdir -p /opt/jiospidown && tar xzf jiospidown-1.0.1-generic.tgz -C /opt/jiospidown && /opt/jiospidown/install.sh` | `9080` |
+| OpenWrt `25.12+` (`apk`) | `apk add --allow-untrusted ./jiospidown-1.1.0-r1.apk` | `9080` |
+| OpenWrt `24.10` (`opkg`) | `opkg update && opkg install ./jiospidown_1.1.0-r1_all.ipk` | `9080` |
+| <a id="standalone-install"></a>Standalone / Legacy OpenWrt | `mkdir -p /opt/jiospidown && tar xzf jiospidown-1.1.0-generic.tgz -C /opt/jiospidown && /opt/jiospidown/install.sh` | `9080` |
 
 Recommended companion packages on OpenWrt:
 - `luci-app-jiospidown` (adds **Status -> JioSpidown** with one-click LuCI handoff login)
@@ -133,8 +149,9 @@ jiospidown status        # Service state, PIDs (HTTP + TLS :9443 + voice-core) &
 jiospidown url           # Print dashboard HTTP & HTTPS URLs
 jiospidown key           # Print or regenerate (--new) dashboard access key
 jiospidown listen        # Set listen port / addresses or --tls off|port
-jiospidown voice install # Download/install static jio-voice-core (~1.9 MB) for browser/SIP calling
+jiospidown voice install # Download/install static jio-voice-core (~2.0 MB) for browser/SIP calling
 jiospidown voice status  # Show jio-voice-core engine, WSS port & SIP registration status
+jiospidown update        # Check/upgrade jiospidown in place (--check | --voice)
 jiospidown doctor        # Check router capabilities & show missing package fixes
 jiospidown geo update    # Download/refresh offline geo.bin database for Data Map
 jiospidown logs          # View recent collector logs

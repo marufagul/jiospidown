@@ -6,8 +6,11 @@
 #include "dns_min.hpp"
 
 #include <arpa/inet.h>
+#include <cctype>
 #include <cerrno>
+#include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <fcntl.h>
 #include <functional>
@@ -18,6 +21,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 #ifndef JVC_NO_TLS
@@ -402,6 +406,443 @@ private:
 #endif
     if (c->fd >= 0) ::close(c->fd);
     delete c;
+  }
+};
+
+struct ParsedUrl {
+  std::string scheme;
+  std::string host;
+  uint16_t port = 0;
+  std::string path = "/";
+  bool use_tls = false;
+};
+
+inline bool parse_url(const std::string& raw, ParsedUrl& out) {
+  auto pos = raw.find("://");
+  if (pos == std::string::npos) return false;
+  out = ParsedUrl{};
+  out.scheme = raw.substr(0, pos);
+  for (char& ch : out.scheme) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+  out.use_tls = (out.scheme == "wss" || out.scheme == "https");
+  if (!out.use_tls && out.scheme != "ws" && out.scheme != "http") return false;
+
+  std::string rest = raw.substr(pos + 3);
+  auto slash = rest.find('/');
+  std::string hostport = (slash == std::string::npos) ? rest : rest.substr(0, slash);
+  out.path = (slash == std::string::npos) ? "/" : rest.substr(slash);
+
+  if (!hostport.empty() && hostport.front() == '[') {
+    auto rb = hostport.find(']');
+    if (rb == std::string::npos) return false;
+    out.host = hostport.substr(1, rb - 1);
+    if (rb + 1 < hostport.size() && hostport[rb + 1] == ':')
+      out.port = uint16_t(std::atoi(hostport.substr(rb + 2).c_str()));
+  } else {
+    auto col = hostport.rfind(':');
+    if (col != std::string::npos) {
+      out.host = hostport.substr(0, col);
+      out.port = uint16_t(std::atoi(hostport.substr(col + 1).c_str()));
+    } else {
+      out.host = hostport;
+    }
+  }
+  if (out.host.empty()) return false;
+  if (out.port == 0) out.port = out.use_tls ? 443 : 80;
+  return true;
+}
+
+inline std::vector<uint8_t> build_ws_client_frame(uint8_t opcode, const uint8_t* data, size_t len) {
+  std::vector<uint8_t> out;
+  out.reserve(len + 14);
+  out.push_back(uint8_t(0x80 | (opcode & 0x0F)));
+  if (len <= 125) {
+    out.push_back(uint8_t(0x80 | len));
+  } else if (len <= 65535) {
+    out.push_back(0x80 | 126);
+    out.push_back(uint8_t(len >> 8));
+    out.push_back(uint8_t(len & 0xff));
+  } else {
+    out.push_back(0x80 | 127);
+    for (int i = 7; i >= 0; --i) out.push_back(uint8_t((uint64_t(len) >> (i * 8)) & 0xff));
+  }
+  static uint32_t rng = 0x7A91C34Bu;
+  rng ^= uint32_t(len) + 0x9e3779b9u;
+  rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
+  uint8_t mk[4] = { uint8_t(rng >> 24), uint8_t(rng >> 16), uint8_t(rng >> 8), uint8_t(rng) };
+  out.insert(out.end(), mk, mk + 4);
+  for (size_t i = 0; i < len; ++i) out.push_back(uint8_t(data[i] ^ mk[i & 3]));
+  return out;
+}
+
+// Non-blocking outbound WebSocket client (ws:// and wss:// via Mbed TLS 3.6.8) for AI bridges.
+class WsClient {
+public:
+  ~WsClient() { close(); }
+
+  bool connect(const std::string& url, const std::vector<std::pair<std::string, std::string>>& headers) {
+    close();
+    ParsedUrl u;
+    if (!parse_url(url, u)) return false;
+    NetAddr addr{};
+    if (!resolve_host(u.host, u.port, addr)) return false;
+
+    use_tls_ = u.use_tls;
+    fd_ = ::socket(addr.family, SOCK_STREAM, 0);
+    if (fd_ < 0) return false;
+    int fl = ::fcntl(fd_, F_GETFL, 0);
+    if (fl >= 0) ::fcntl(fd_, F_SETFL, fl | O_NONBLOCK);
+    int one = 1;
+    ::setsockopt(fd_, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+    int r = ::connect(fd_, reinterpret_cast<const sockaddr*>(&addr.ss), addr.len);
+    if (r < 0 && errno != EINPROGRESS) { close(); return false; }
+
+#ifndef JVC_NO_TLS
+    if (use_tls_) {
+      static bool psa_done = false;
+      if (!psa_done) { psa_crypto_init(); psa_done = true; }
+      mbedtls_entropy_init(&entropy_);
+      mbedtls_ctr_drbg_init(&ctr_drbg_);
+      mbedtls_ssl_config_init(&conf_);
+      mbedtls_ssl_init(&ssl_);
+      tls_init_ = true;
+      static const char* pers = "jvc-ai-wss";
+      if (mbedtls_ctr_drbg_seed(&ctr_drbg_, mbedtls_entropy_func, &entropy_,
+          reinterpret_cast<const unsigned char*>(pers), std::strlen(pers)) != 0) { close(); return false; }
+      if (mbedtls_ssl_config_defaults(&conf_, MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT) != 0) { close(); return false; }
+      mbedtls_ssl_conf_authmode(&conf_, MBEDTLS_SSL_VERIFY_NONE);
+      mbedtls_ssl_conf_rng(&conf_, mbedtls_ctr_drbg_random, &ctr_drbg_);
+      if (mbedtls_ssl_setup(&ssl_, &conf_) != 0) { close(); return false; }
+      if (!u.host.empty()) mbedtls_ssl_set_hostname(&ssl_, u.host.c_str());
+      mbedtls_ssl_set_bio(&ssl_, &fd_, mbed_fd_send, mbed_fd_recv, nullptr);
+    } else {
+      tls_done_ = true;
+    }
+#else
+    if (use_tls_) { close(); return false; }
+    tls_done_ = true;
+#endif
+
+    std::string raw_k = random_hex(8);
+    std::string b64_k = base64_encode(reinterpret_cast<const uint8_t*>(raw_k.data()), raw_k.size());
+    std::string req = "GET " + u.path + " HTTP/1.1\r\n"
+      "Host: " + u.host + (u.port != 80 && u.port != 443 ? (":" + std::to_string(u.port)) : "") + "\r\n"
+      "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\n"
+      "Sec-WebSocket-Key: " + b64_k + "\r\nUser-Agent: JioSpidown-Voice/1.0 (marufagul)\r\n";
+    for (const auto& h : headers) {
+      if (!h.first.empty() && !h.second.empty()) req += h.first + ": " + h.second + "\r\n";
+    }
+    req += "\r\n";
+    tx_buf_.assign(req.begin(), req.end());
+    return true;
+  }
+
+  bool is_open() const { return fd_ >= 0; }
+  bool is_ready() const { return fd_ >= 0 && ws_done_; }
+
+  void send_text(const std::string& s) {
+    if (fd_ < 0 || !ws_done_ || tx_buf_.size() > 524288) return;
+    auto f = build_ws_client_frame(0x1, reinterpret_cast<const uint8_t*>(s.data()), s.size());
+    tx_buf_.insert(tx_buf_.end(), f.begin(), f.end());
+  }
+
+  void send_binary(const uint8_t* data, size_t len) {
+    if (fd_ < 0 || !ws_done_ || tx_buf_.size() > 262144) return;
+    auto f = build_ws_client_frame(0x2, data, len);
+    tx_buf_.insert(tx_buf_.end(), f.begin(), f.end());
+  }
+
+  template<typename OnText, typename OnBin, typename OnClose>
+  void step(OnText&& on_text, OnBin&& on_bin, OnClose&& on_close) {
+    if (fd_ < 0) return;
+    if (!tcp_done_) {
+      pollfd p{ fd_, POLLOUT, 0 };
+      if (::poll(&p, 1, 0) <= 0) return;
+      int err = 0; socklen_t el = sizeof(err);
+      if (::getsockopt(fd_, SOL_SOCKET, SO_ERROR, &err, &el) != 0 || err != 0) { close(); on_close(); return; }
+      tcp_done_ = true;
+    }
+#ifndef JVC_NO_TLS
+    if (use_tls_ && !tls_done_) {
+      int r = mbedtls_ssl_handshake(&ssl_);
+      if (r == 0) tls_done_ = true;
+      else if (r != MBEDTLS_ERR_SSL_WANT_READ && r != MBEDTLS_ERR_SSL_WANT_WRITE) { close(); on_close(); return; }
+      else return;
+    }
+#endif
+    flush_tx();
+    if (fd_ < 0) { on_close(); return; }
+
+    uint8_t buf[8192];
+    for (int k = 0; k < 8 && fd_ >= 0; ++k) {
+      int r = read_bytes(buf, sizeof(buf));
+      if (r < 0) { close(); on_close(); return; }
+      if (r == 0) break;
+      if (!ws_done_) {
+        rx_http_.append(reinterpret_cast<char*>(buf), size_t(r));
+        if (rx_http_.size() > 16384) { close(); on_close(); return; }
+        auto end = rx_http_.find("\r\n\r\n");
+        if (end != std::string::npos) {
+          std::string hdr = rx_http_.substr(0, end);
+          std::string rest = rx_http_.substr(end + 4);
+          rx_http_.clear();
+          if (hdr.find(" 101 ") == std::string::npos) { close(); on_close(); return; }
+          ws_done_ = true;
+          if (!rest.empty()) rx_ws_.insert(rx_ws_.end(), rest.begin(), rest.end());
+          if (!rx_ws_.empty()) parse_frames(on_text, on_bin, on_close);
+        }
+      } else {
+        rx_ws_.insert(rx_ws_.end(), buf, buf + r);
+        parse_frames(on_text, on_bin, on_close);
+      }
+    }
+    flush_tx();
+  }
+
+  void close() {
+#ifndef JVC_NO_TLS
+    if (tls_init_) {
+      mbedtls_ssl_free(&ssl_);
+      mbedtls_ssl_config_free(&conf_);
+      mbedtls_ctr_drbg_free(&ctr_drbg_);
+      mbedtls_entropy_free(&entropy_);
+      tls_init_ = false;
+    }
+#endif
+    if (fd_ >= 0) { ::close(fd_); fd_ = -1; }
+    use_tls_ = false; tcp_done_ = false; tls_done_ = false; ws_done_ = false;
+    rx_http_.clear(); rx_ws_.clear(); tx_buf_.clear();
+  }
+
+private:
+  int fd_ = -1;
+  bool use_tls_ = false, tcp_done_ = false, tls_done_ = false, ws_done_ = false;
+  std::string rx_http_;
+  std::vector<uint8_t> rx_ws_, tx_buf_;
+#ifndef JVC_NO_TLS
+  bool tls_init_ = false;
+  mbedtls_entropy_context entropy_{};
+  mbedtls_ctr_drbg_context ctr_drbg_{};
+  mbedtls_ssl_config conf_{};
+  mbedtls_ssl_context ssl_{};
+#endif
+
+  int read_bytes(uint8_t* dst, size_t cap) {
+#ifndef JVC_NO_TLS
+    if (use_tls_) {
+      int r = mbedtls_ssl_read(&ssl_, dst, cap);
+      if (r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE) return 0;
+      return r <= 0 ? -1 : r;
+    }
+#endif
+    ssize_t r = ::recv(fd_, dst, cap, 0);
+    if (r > 0) return int(r);
+    if (r == 0) return -1;
+    return (errno == EAGAIN || errno == EWOULDBLOCK) ? 0 : -1;
+  }
+
+  void flush_tx() {
+    size_t off = 0;
+    while (off < tx_buf_.size()) {
+#ifndef JVC_NO_TLS
+      int w = use_tls_
+        ? mbedtls_ssl_write(&ssl_, tx_buf_.data() + off, tx_buf_.size() - off)
+        : int(::send(fd_, tx_buf_.data() + off, tx_buf_.size() - off, MSG_NOSIGNAL));
+      if (use_tls_ && (w == MBEDTLS_ERR_SSL_WANT_READ || w == MBEDTLS_ERR_SSL_WANT_WRITE)) break;
+#else
+      ssize_t w = ::send(fd_, tx_buf_.data() + off, tx_buf_.size() - off, MSG_NOSIGNAL);
+#endif
+      if (!use_tls_ && w < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) break;
+      if (w <= 0) { close(); return; }
+      off += size_t(w);
+    }
+    if (off > 0) tx_buf_.erase(tx_buf_.begin(), tx_buf_.begin() + off);
+  }
+
+  template<typename OnText, typename OnBin, typename OnClose>
+  void parse_frames(OnText&& on_text, OnBin&& on_bin, OnClose&& on_close) {
+    while (rx_ws_.size() >= 2 && fd_ >= 0) {
+      uint8_t opcode = rx_ws_[0] & 0x0F;
+      bool masked = (rx_ws_[1] & 0x80) != 0;
+      uint64_t plen = rx_ws_[1] & 0x7F;
+      size_t pos = 2;
+      if (plen == 126) {
+        if (rx_ws_.size() < 4) return;
+        plen = (uint64_t(rx_ws_[2]) << 8) | rx_ws_[3];
+        pos = 4;
+      } else if (plen == 127) {
+        if (rx_ws_.size() < 10) return;
+        plen = 0;
+        for (int i = 0; i < 8; ++i) plen = (plen << 8) | rx_ws_[2 + i];
+        pos = 10;
+      }
+      if (plen > 1048576) { close(); on_close(); return; }
+      size_t need = pos + (masked ? 4 : 0) + size_t(plen);
+      if (rx_ws_.size() < need) return;
+      std::vector<uint8_t> payload(rx_ws_.begin() + pos + (masked ? 4 : 0), rx_ws_.begin() + need);
+      if (masked) {
+        const uint8_t* mk = rx_ws_.data() + pos;
+        for (size_t i = 0; i < payload.size(); ++i) payload[i] ^= mk[i & 3];
+      }
+      rx_ws_.erase(rx_ws_.begin(), rx_ws_.begin() + need);
+      if (opcode == 0x8) { close(); on_close(); return; }
+      if (opcode == 0x9) {
+        auto pong = build_ws_client_frame(0xA, payload.data(), payload.size());
+        tx_buf_.insert(tx_buf_.end(), pong.begin(), pong.end());
+      } else if (opcode == 0x1) {
+        on_text(std::string(payload.begin(), payload.end()));
+      } else if (opcode == 0x2) {
+        on_bin(payload.data(), payload.size());
+      }
+    }
+  }
+};
+
+// Lightweight non-blocking async HTTP/HTTPS JSON Webhook dispatcher.
+class WebhookPoster {
+  struct Job {
+    int fd = -1;
+    bool use_tls = false, tcp_done = false, tls_done = false;
+    int64_t started_ms = 0;
+    std::string req;
+    size_t sent = 0;
+#ifndef JVC_NO_TLS
+    bool tls_init = false;
+    mbedtls_entropy_context entropy{};
+    mbedtls_ctr_drbg_context ctr_drbg{};
+    mbedtls_ssl_config conf{};
+    mbedtls_ssl_context ssl{};
+#endif
+  };
+  std::vector<Job*> jobs_;
+
+  static int64_t now_ms() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+      std::chrono::steady_clock::now().time_since_epoch()).count();
+  }
+  static void destroy_job(Job* j) {
+#ifndef JVC_NO_TLS
+    if (j->tls_init) {
+      mbedtls_ssl_free(&j->ssl); mbedtls_ssl_config_free(&j->conf);
+      mbedtls_ctr_drbg_free(&j->ctr_drbg); mbedtls_entropy_free(&j->entropy);
+    }
+#endif
+    if (j->fd >= 0) ::close(j->fd);
+    delete j;
+  }
+
+public:
+  ~WebhookPoster() { for (auto* j : jobs_) destroy_job(j); jobs_.clear(); }
+
+  void enqueue(const std::string& url, const std::string& json_body, const std::string& secret = "") {
+    if (url.empty() || jobs_.size() >= 6) return;
+    ParsedUrl u;
+    if (!parse_url(url, u)) return;
+    NetAddr addr{};
+    if (!resolve_host(u.host, u.port, addr)) return;
+    int s = ::socket(addr.family, SOCK_STREAM, 0);
+    if (s < 0) return;
+    int fl = ::fcntl(s, F_GETFL, 0);
+    if (fl >= 0) ::fcntl(s, F_SETFL, fl | O_NONBLOCK);
+    int r = ::connect(s, reinterpret_cast<const sockaddr*>(&addr.ss), addr.len);
+    if (r < 0 && errno != EINPROGRESS) { ::close(s); return; }
+
+    auto* j = new Job();
+    j->fd = s;
+    j->use_tls = u.use_tls;
+    j->started_ms = now_ms();
+#ifndef JVC_NO_TLS
+    if (u.use_tls) {
+      static bool psa_done = false;
+      if (!psa_done) { psa_crypto_init(); psa_done = true; }
+      mbedtls_entropy_init(&j->entropy);
+      mbedtls_ctr_drbg_init(&j->ctr_drbg);
+      mbedtls_ssl_config_init(&j->conf);
+      mbedtls_ssl_init(&j->ssl);
+      j->tls_init = true;
+      static const char* pers = "jvc-hook";
+      if (mbedtls_ctr_drbg_seed(&j->ctr_drbg, mbedtls_entropy_func, &j->entropy,
+          reinterpret_cast<const unsigned char*>(pers), std::strlen(pers)) != 0 ||
+          mbedtls_ssl_config_defaults(&j->conf, MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT) != 0) {
+        destroy_job(j); return;
+      }
+      mbedtls_ssl_conf_authmode(&j->conf, MBEDTLS_SSL_VERIFY_NONE);
+      mbedtls_ssl_conf_rng(&j->conf, mbedtls_ctr_drbg_random, &j->ctr_drbg);
+      if (mbedtls_ssl_setup(&j->ssl, &j->conf) != 0) { destroy_job(j); return; }
+      if (!u.host.empty()) mbedtls_ssl_set_hostname(&j->ssl, u.host.c_str());
+      mbedtls_ssl_set_bio(&j->ssl, &j->fd, mbed_fd_send, mbed_fd_recv, nullptr);
+    } else {
+      j->tls_done = true;
+    }
+#else
+    if (u.use_tls) { destroy_job(j); return; }
+    j->tls_done = true;
+#endif
+    j->req = "POST " + u.path + " HTTP/1.1\r\nHost: " + u.host +
+             (u.port != 80 && u.port != 443 ? (":" + std::to_string(u.port)) : "") + "\r\n"
+             "Content-Type: application/json\r\nUser-Agent: JioSpidown-Voice/1.0 (marufagul)\r\n"
+             "X-JioSpidown-Origin: marufagul/jiospidown\r\n";
+    if (!secret.empty()) {
+      std::string ts = std::to_string(static_cast<long long>(::time(nullptr)));
+      j->req += "X-JioSpidown-Signature: t=" + ts + ",v1=" + hmac_sha256_hex(secret, ts + "." + json_body) + "\r\n";
+    }
+    j->req += "Content-Length: " + std::to_string(json_body.size()) + "\r\nConnection: close\r\n\r\n" + json_body;
+    jobs_.push_back(j);
+  }
+
+  void step() {
+    int64_t t = now_ms();
+    for (size_t i = 0; i < jobs_.size();) {
+      Job* j = jobs_[i];
+      bool drop = (t - j->started_ms > 4500);
+      if (!drop && !j->tcp_done) {
+        pollfd p{ j->fd, POLLOUT, 0 };
+        if (::poll(&p, 1, 0) > 0) {
+          int err = 0; socklen_t el = sizeof(err);
+          if (::getsockopt(j->fd, SOL_SOCKET, SO_ERROR, &err, &el) != 0 || err != 0) drop = true;
+          else j->tcp_done = true;
+        }
+      }
+#ifndef JVC_NO_TLS
+      if (!drop && j->tcp_done && j->use_tls && !j->tls_done) {
+        int r = mbedtls_ssl_handshake(&j->ssl);
+        if (r == 0) j->tls_done = true;
+        else if (r != MBEDTLS_ERR_SSL_WANT_READ && r != MBEDTLS_ERR_SSL_WANT_WRITE) drop = true;
+      }
+#endif
+      if (!drop && j->tcp_done && j->tls_done) {
+        while (j->sent < j->req.size()) {
+#ifndef JVC_NO_TLS
+          int w = j->use_tls
+            ? mbedtls_ssl_write(&j->ssl, reinterpret_cast<const unsigned char*>(j->req.data() + j->sent), j->req.size() - j->sent)
+            : int(::send(j->fd, j->req.data() + j->sent, j->req.size() - j->sent, MSG_NOSIGNAL));
+          if (j->use_tls && (w == MBEDTLS_ERR_SSL_WANT_READ || w == MBEDTLS_ERR_SSL_WANT_WRITE)) break;
+#else
+          ssize_t w = ::send(j->fd, j->req.data() + j->sent, j->req.size() - j->sent, MSG_NOSIGNAL);
+#endif
+          if (!j->use_tls && w < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) break;
+          if (w <= 0) { drop = true; break; }
+          j->sent += size_t(w);
+        }
+        if (j->sent >= j->req.size()) {
+          // Non-blocking drain once before closing cleanly
+          char tmp[128];
+          ssize_t dr = 0;
+#ifndef JVC_NO_TLS
+          if (!j->use_tls) dr = ::recv(j->fd, tmp, sizeof(tmp), 0);
+          else { (void)dr; mbedtls_ssl_close_notify(&j->ssl); }
+#else
+          dr = ::recv(j->fd, tmp, sizeof(tmp), 0); (void)dr;
+#endif
+          drop = true;
+        }
+      }
+      if (drop) {
+        destroy_job(j);
+        jobs_.erase(jobs_.begin() + i);
+      } else {
+        ++i;
+      }
+    }
   }
 };
 

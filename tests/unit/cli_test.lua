@@ -188,3 +188,16 @@ T.test("_handoff: the setup code during setup, then a one-time sign-in code api.
   T.match(login, "^Status: 200 OK"); T.match(login, "HttpOnly")
   T.eq(T.readf(d .. "/run/handoff/" .. j.code), nil, "used once")
 end)
+
+T.test("update --check compares local VERSION against remote dist VERSION", function()
+  local d = base()
+  local bin = d .. "/fbin"
+  os.execute("mkdir -p " .. q(bin))
+  T.writef(bin .. "/uclient-fetch", "#!/bin/sh\nout=''\nwhile [ $# -gt 0 ]; do case \"$1\" in -O) out=$2; shift ;; esac; shift; done\necho '9.9.9' > \"$out\"\n")
+  os.execute("chmod +x " .. q(bin .. "/uclient-fetch"))
+  local o = T.sh("cd " .. q(d) .. " && JIOSPIDOWN_BASE=" .. q(d) .. " JIOSPIDOWN_FETCH_PATH=" .. q(bin) ..
+    " lua " .. q(REPO .. "/router/cli.lua") .. " update --check 2>&1; echo \"rc=$?\"")
+  T.eq(tonumber(o:match("rc=(%d+)%s*$")), 0)
+  T.match(o, "latest:%s+9%.9%.9")
+  T.match(o, "update available")
+end)

@@ -5,12 +5,19 @@
 #include "codec.hpp"
 #include "dns_min.hpp"
 
+#include <algorithm>
 #include <arpa/inet.h>
+#include <cerrno>
+#include <cstdio>
 #include <cstdint>
 #include <cstring>
+#include <deque>
+#include <dirent.h>
 #include <fcntl.h>
 #include <netinet/in.h>
+#include <string>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
 
@@ -192,6 +199,161 @@ struct RtpLeg {
       return true;
     }
     return true;
+  }
+};
+
+inline bool ensure_dir_p(const std::string& path, mode_t mode = 0755) {
+  if (path.empty()) return false;
+  std::string cur;
+  for (size_t i = 0; i < path.size(); ++i) {
+    cur.push_back(path[i]);
+    if ((path[i] == '/' && cur.size() > 1) || i + 1 == path.size()) {
+      if (::mkdir(cur.c_str(), mode) != 0 && errno != EEXIST) return false;
+    }
+  }
+  return true;
+}
+
+class WavRecorder {
+public:
+  ~WavRecorder() { close(); }
+
+  bool open(const std::string& dir, const std::string& filename) {
+    close();
+    if (dir.empty() || filename.empty()) return false;
+    if (!ensure_dir_p(dir, 0755)) return false;
+    path_ = dir + "/" + filename;
+    fd_ = ::open(path_.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd_ < 0) { path_.clear(); return false; }
+    ::fchmod(fd_, 0644);
+    uint8_t hdr[44]{};
+    write_wav_header(hdr, 0);
+    if (::write(fd_, hdr, sizeof(hdr)) != sizeof(hdr)) { close(); return false; }
+    data_bytes_ = 0;
+    rx_q_.clear();
+    tx_q_.clear();
+    return true;
+  }
+
+  bool is_open() const { return fd_ >= 0; }
+  const std::string& file_path() const { return path_; }
+  uint32_t data_bytes() const { return data_bytes_; }
+
+  void push_rx_8k(const int16_t* pcm, size_t n) {
+    if (fd_ < 0 || !pcm || n == 0 || rx_q_.size() > 64000) return;
+    rx_q_.insert(rx_q_.end(), pcm, pcm + n);
+  }
+
+  void push_tx_8k(const int16_t* pcm, size_t n) {
+    if (fd_ < 0 || !pcm || n == 0 || tx_q_.size() > 64000) return;
+    tx_q_.insert(tx_q_.end(), pcm, pcm + n);
+  }
+
+  void push_rx_g711(const uint8_t* g711, size_t n, uint8_t pt) {
+    if (fd_ < 0 || !g711 || n == 0 || rx_q_.size() > 64000) return;
+    const auto& tbl = (pt == PT_PCMA) ? alaw_dec_table() : ulaw_dec_table();
+    for (size_t i = 0; i < n; ++i) rx_q_.push_back(tbl[g711[i]]);
+  }
+
+  void push_tx_g711(const uint8_t* g711, size_t n, uint8_t pt) {
+    if (fd_ < 0 || !g711 || n == 0 || tx_q_.size() > 64000) return;
+    const auto& tbl = (pt == PT_PCMA) ? alaw_dec_table() : ulaw_dec_table();
+    for (size_t i = 0; i < n; ++i) tx_q_.push_back(tbl[g711[i]]);
+  }
+
+  // Mixes aligned 8 kHz Rx & Tx streams into the mono 16-bit WAV file
+  void flush(bool drain_all = false) {
+    if (fd_ < 0) return;
+    size_t n = drain_all ? std::max(rx_q_.size(), tx_q_.size()) : std::min(rx_q_.size(), tx_q_.size());
+    if (!drain_all && n < 160) {
+      // Avoid stalling if only one leg produces audio (e.g. half-duplex AI playback or hold)
+      size_t big = std::max(rx_q_.size(), tx_q_.size());
+      if (big >= 800) n = big - 160;
+    }
+    if (n == 0) return;
+    if (data_bytes_ > 60u * 1024u * 1024u) { rx_q_.clear(); tx_q_.clear(); return; } // 60 MB safety cap
+    std::vector<int16_t> mix(n);
+    for (size_t i = 0; i < n; ++i) {
+      int32_t a = 0, b = 0;
+      if (!rx_q_.empty()) { a = rx_q_.front(); rx_q_.pop_front(); }
+      if (!tx_q_.empty()) { b = tx_q_.front(); tx_q_.pop_front(); }
+      int32_t s = a + b;
+      if (s > 32767) s = 32767;
+      if (s < -32768) s = -32768;
+      mix[i] = int16_t(s);
+    }
+    uint32_t bytes = uint32_t(mix.size() * sizeof(int16_t));
+    ssize_t w = ::write(fd_, mix.data(), bytes);
+    if (w > 0) data_bytes_ += uint32_t(w);
+  }
+
+  void close() {
+    if (fd_ < 0) return;
+    flush(true);
+    uint8_t hdr[44]{};
+    write_wav_header(hdr, data_bytes_);
+    ::lseek(fd_, 0, SEEK_SET);
+    ssize_t w = ::write(fd_, hdr, sizeof(hdr));
+    (void)w;
+    ::close(fd_);
+    fd_ = -1;
+  }
+
+  static void prune_dir(const std::string& dir, int max_mb, int max_files = 100) {
+    if (dir.empty()) return;
+    DIR* dp = ::opendir(dir.c_str());
+    if (!dp) return;
+    struct RecEnt { std::string path; time_t mtime; uint64_t size; };
+    std::vector<RecEnt> ents;
+    uint64_t total = 0;
+    while (auto* de = ::readdir(dp)) {
+      std::string fn = de->d_name;
+      if (fn.size() < 9 || fn.compare(0, 5, "call_") != 0 || fn.compare(fn.size() - 4, 4, ".wav") != 0) continue;
+      std::string fp = dir + "/" + fn;
+      struct stat st{};
+      if (::stat(fp.c_str(), &st) == 0 && S_ISREG(st.st_mode)) {
+        ents.push_back({ fp, st.st_mtime, uint64_t(st.st_size) });
+        total += uint64_t(st.st_size);
+      }
+    }
+    ::closedir(dp);
+    if (ents.empty()) return;
+    std::sort(ents.begin(), ents.end(), [](const RecEnt& a, const RecEnt& b) { return a.mtime < b.mtime; });
+    uint64_t cap = uint64_t(std::max(1, max_mb)) * 1024ULL * 1024ULL;
+    size_t left = ents.size();
+    for (const auto& e : ents) {
+      if (left <= size_t(std::max(1, max_files)) && total <= cap) break;
+      if (::unlink(e.path.c_str()) == 0) {
+        if (total >= e.size) total -= e.size;
+        --left;
+      }
+    }
+  }
+
+private:
+  int fd_ = -1;
+  std::string path_;
+  uint32_t data_bytes_ = 0;
+  std::deque<int16_t> rx_q_;
+  std::deque<int16_t> tx_q_;
+
+  static void write_le16(uint8_t* p, uint16_t v) { p[0] = v & 0xff; p[1] = (v >> 8) & 0xff; }
+  static void write_le32(uint8_t* p, uint32_t v) {
+    p[0] = v & 0xff; p[1] = (v >> 8) & 0xff; p[2] = (v >> 16) & 0xff; p[3] = (v >> 24) & 0xff;
+  }
+  static void write_wav_header(uint8_t* h, uint32_t data_len) {
+    std::memcpy(h + 0, "RIFF", 4);
+    write_le32(h + 4, 36u + data_len);
+    std::memcpy(h + 8, "WAVEfmt ", 8);
+    write_le32(h + 16, 16);     // PCM chunk size
+    write_le16(h + 20, 1);      // format = PCM
+    write_le16(h + 22, 1);      // mono
+    write_le32(h + 24, 8000);   // 8 kHz
+    write_le32(h + 28, 16000);  // byte rate (8000 * 1 * 2)
+    write_le16(h + 32, 2);      // block align
+    write_le16(h + 34, 16);     // bits per sample
+    std::memcpy(h + 36, "data", 4);
+    write_le32(h + 40, data_len);
   }
 };
 

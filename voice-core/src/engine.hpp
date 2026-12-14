@@ -69,9 +69,35 @@ struct CoreConfig {
   std::string lan_ip = "192.168.1.1";
   std::vector<ExtAccount> extensions;
   TrunkConfig trunk;
+
+  struct AiConfig {
+    bool enabled = false;
+    std::string provider = "none"; // "none" | "openai" | "elevenlabs" | "gemini"
+    std::string api_key;
+    std::string model;
+    std::string agent_id;
+    std::string voice = "alloy";
+    std::string system_prompt;
+    std::string ws_url;            // optional test / self-hosted endpoint override
+    int answer_after_s = 6;
+    std::string mode = "assistant"; // "assistant" | "screen"
+  } ai;
+
+  struct RecordConfig {
+    bool enabled = false;
+    std::string dir;
+    int max_mb = 200;
+    int max_files = 100;
+  } record;
+
+  struct WebhookConfig {
+    bool enabled = false;
+    std::string url;
+    std::string secret;
+  } webhook;
 };
 
-enum class LegKind { None, Browser, SipExt, Trunk };
+enum class LegKind { None, Browser, SipExt, Trunk, AiBot };
 
 struct OutInvite {
   std::string call_id;
@@ -352,7 +378,16 @@ public:
       }
     );
 
-    // 4. Bridge RTP packets + 20ms pacing
+    // 3B. Check AI auto-answer timer, step outbound AI WebSocket & webhooks
+    if (call_.state == "ringing" && call_.a_kind != LegKind::Browser &&
+        cfg_.ai.enabled && cfg_.ai.provider != "none" && !ai_ws_.is_open() &&
+        (t - call_.created_ms) >= int64_t(std::max(0, cfg_.ai.answer_after_s)) * 1000) {
+      answer_ai_call();
+    }
+    step_ai_ws();
+    webhooks_.step();
+
+    // 4. Bridge RTP packets + 20ms pacing + WAV recording
     pump_media(t);
 
     // 5. Prune expired registrations & write status periodically
@@ -416,6 +451,16 @@ private:
   int64_t last_prune_ms_ = 0;
   int64_t last_status_ms_ = 0;
   int64_t last_rtp_tx_ms_ = 0;
+
+  // Milestone 4: WAV recording, AI Call Assistant WebSocket & Webhooks
+  WavRecorder recorder_;
+  std::string current_rec_file_;
+  bool ai_handled_ = false;
+  WsClient ai_ws_;
+  bool ai_session_init_ = false;
+  std::deque<uint8_t> ai_rx_ulaw_q_;
+  std::deque<int16_t> ai_rx_pcm8_q_;
+  WebhookPoster webhooks_;
 
   static int64_t now_ms() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -493,6 +538,29 @@ private:
       nc.trunk.outbound_proxy = tr->str_or("outbound_proxy");
       nc.trunk.user_agent = tr->str_or("user_agent", "JUICEJFV-1.4.11");
       nc.trunk.instance_id = tr->str_or("instance_id");
+    }
+    if (auto* ai = root.find("ai")) {
+      nc.ai.enabled = ai->bool_or("enabled", false);
+      nc.ai.provider = ai->str_or("provider", "none");
+      nc.ai.api_key = ai->str_or("api_key");
+      nc.ai.model = ai->str_or("model");
+      nc.ai.agent_id = ai->str_or("agent_id");
+      nc.ai.voice = ai->str_or("voice", "alloy");
+      nc.ai.system_prompt = ai->str_or("system_prompt");
+      nc.ai.ws_url = ai->str_or("ws_url");
+      nc.ai.answer_after_s = int(ai->int_or("answer_after_s", 6));
+      nc.ai.mode = ai->str_or("mode", "assistant");
+    }
+    if (auto* rec = root.find("record")) {
+      nc.record.enabled = rec->bool_or("enabled", false);
+      nc.record.dir = rec->str_or("dir");
+      nc.record.max_mb = int(rec->int_or("max_mb", 200));
+      nc.record.max_files = int(rec->int_or("max_files", 100));
+    }
+    if (auto* wh = root.find("webhook")) {
+      nc.webhook.enabled = wh->bool_or("enabled", false);
+      nc.webhook.url = wh->str_or("url");
+      nc.webhook.secret = wh->str_or("secret");
     }
     bool trunk_changed = (nc.trunk.mode != cfg_.trunk.mode || nc.trunk.host != cfg_.trunk.host ||
                           nc.trunk.port != cfg_.trunk.port || nc.trunk.transport != cfg_.trunk.transport ||
@@ -882,6 +950,8 @@ private:
 
         call_.state = "active";
         call_.answered_ms = now_ms();
+        start_call_recording();
+        emit_webhook("call.answered", call_.remote_num, call_.ext_used, 0, "");
         if (call_.a_kind == LegKind::SipExt || call_.a_kind == LegKind::Trunk) {
           std::string asdp = build_sdp(local_ip_for(call_.a_sig_addr), call_.rtp_a.local_port, call_.rtp_a.dtmf_pt);
           send_sip(build_sip_reply(call_.a_inv_req, 200, "OK",
@@ -933,6 +1003,7 @@ private:
     call_.rtp_a.dtmf_pt = sdp.dtmf_pt;
 
     send_sip(build_sip_reply(msg, 180, "Ringing"), from, from_trunk);
+    emit_webhook("call.ringing", caller, dest, 0, "");
 
     // Routing logic: browser, local extension, upstream trunk, or fork-all for inbound PSTN
     auto bs = bindings_for(dest);
@@ -1029,13 +1100,20 @@ private:
       call_.b_invites.push_back(std::move(inv));
     }
 
+    emit_webhook("call.ringing", target, "browser", 0, "");
     emit_ws_state();
     write_status();
     return true;
   }
 
   bool answer_browser_call() {
-    if (call_.state != "ringing" || call_.a_kind == LegKind::Browser) return false;
+    bool take_from_ai = (call_.state == "active" && call_.b_kind == LegKind::AiBot);
+    if ((call_.state != "ringing" && !take_from_ai) || call_.a_kind == LegKind::Browser) return false;
+    ai_ws_.close();
+    ai_session_init_ = false;
+    ai_rx_ulaw_q_.clear();
+    ai_rx_pcm8_q_.clear();
+
     // Cancel any other forked SIP phones
     for (const auto& inv : call_.b_invites) send_cancel(inv);
     call_.b_invites.clear();
@@ -1044,7 +1122,62 @@ private:
     call_.b_kind = LegKind::Browser;
     call_.ext_used = "browser";
     call_.state = "active";
+    if (!take_from_ai) {
+      call_.answered_ms = now_ms();
+      start_call_recording();
+      emit_webhook("call.answered", call_.remote_num, "browser", 0, "");
+      std::string asdp = build_sdp(local_ip_for(call_.a_sig_addr), call_.rtp_a.local_port, call_.rtp_a.dtmf_pt);
+      send_sip(build_sip_reply(call_.a_inv_req, 200, "OK",
+               "Contact: <sip:jiospidown@" + local_ip_for(call_.a_sig_addr) + ":" + std::to_string(bound_sip_port_) + ">\r\n",
+               asdp), call_.a_sig_addr, call_.a_via_trunk);
+    }
+    emit_ws_state();
+    write_status();
+    return true;
+  }
+
+  bool answer_ai_call() {
+    if (call_.state != "ringing" || call_.a_kind == LegKind::Browser) return false;
+    if (!cfg_.ai.enabled || cfg_.ai.provider == "none") return false;
+    std::string url = cfg_.ai.ws_url;
+    std::vector<std::pair<std::string, std::string>> hdrs;
+    if (cfg_.ai.provider == "openai") {
+      if (url.empty()) {
+        std::string mdl = cfg_.ai.model.empty() ? "gpt-4o-realtime-preview" : cfg_.ai.model;
+        url = "wss://api.openai.com/v1/realtime?model=" + mdl;
+      }
+      if (!cfg_.ai.api_key.empty()) hdrs.emplace_back("Authorization", "Bearer " + cfg_.ai.api_key);
+      hdrs.emplace_back("OpenAI-Beta", "realtime=v1");
+    } else if (cfg_.ai.provider == "elevenlabs") {
+      if (url.empty()) {
+        std::string ag = cfg_.ai.agent_id.empty() ? cfg_.ai.model : cfg_.ai.agent_id;
+        url = "wss://api.elevenlabs.io/v1/convai/conversation?agent_id=" + ag;
+      }
+      if (!cfg_.ai.api_key.empty()) hdrs.emplace_back("xi-api-key", cfg_.ai.api_key);
+    } else if (cfg_.ai.provider == "gemini") {
+      if (url.empty()) {
+        url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=" + cfg_.ai.api_key;
+      }
+    } else {
+      return false;
+    }
+
+    ai_session_init_ = false;
+    ai_rx_ulaw_q_.clear();
+    ai_rx_pcm8_q_.clear();
+    if (!ai_ws_.connect(url, hdrs)) return false;
+
+    for (const auto& inv : call_.b_invites) send_cancel(inv);
+    call_.b_invites.clear();
+    call_.rtp_b.close();
+
+    call_.b_kind = LegKind::AiBot;
+    call_.ext_used = "ai:" + cfg_.ai.provider;
+    call_.state = "active";
     call_.answered_ms = now_ms();
+    ai_handled_ = true;
+    start_call_recording();
+    emit_webhook("call.answered", call_.remote_num, call_.ext_used, 0, "");
 
     std::string asdp = build_sdp(local_ip_for(call_.a_sig_addr), call_.rtp_a.local_port, call_.rtp_a.dtmf_pt);
     send_sip(build_sip_reply(call_.a_inv_req, 200, "OK",
@@ -1086,13 +1219,155 @@ private:
     }
 
     int dur_s = (call_.answered_ms > 0) ? int((now_ms() - call_.answered_ms) / 1000) : 0;
+    std::string final_st = call_.answered_ms > 0 ? "answered" : final_status;
+    ai_ws_.close();
+    ai_session_init_ = false;
+    ai_rx_ulaw_q_.clear();
+    ai_rx_pcm8_q_.clear();
+    if (recorder_.is_open()) {
+      recorder_.close();
+      WavRecorder::prune_dir(cfg_.record.dir, cfg_.record.max_mb, cfg_.record.max_files);
+    }
     append_call_history(call_.id, call_.direction, call_.remote_num, call_.ext_used, dur_s,
-                        call_.answered_ms > 0 ? "answered" : final_status);
+                        final_st, current_rec_file_, ai_handled_);
+    emit_webhook("call.ended", call_.remote_num, call_.ext_used, dur_s, final_st);
+    current_rec_file_.clear();
+    ai_handled_ = false;
     call_.rtp_a.close();
     call_.rtp_b.close();
     call_ = ActiveCall{};
     emit_ws_state();
     write_status();
+  }
+
+  void start_call_recording() {
+    if (!cfg_.record.enabled || cfg_.record.dir.empty() || recorder_.is_open()) return;
+    std::string fname = "call_" + call_.id + ".wav";
+    if (recorder_.open(cfg_.record.dir, fname)) current_rec_file_ = fname;
+  }
+
+  void emit_webhook(const std::string& ev, const std::string& peer, const std::string& ext,
+                    int dur, const std::string& status) {
+    if (!cfg_.webhook.enabled || cfg_.webhook.url.empty()) return;
+    Json p = Json::make_obj();
+    p.obj["event"] = Json::make_str(ev);
+    p.obj["call_id"] = Json::make_str(call_.id);
+    p.obj["direction"] = Json::make_str(call_.direction);
+    p.obj["remote"] = Json::make_str(peer);
+    p.obj["ext"] = Json::make_str(ext);
+    p.obj["duration"] = Json::make_num(dur);
+    if (!status.empty()) p.obj["status"] = Json::make_str(status);
+    p.obj["ai_handled"] = Json::make_bool(ai_handled_);
+    if (!current_rec_file_.empty()) p.obj["rec_file"] = Json::make_str(current_rec_file_);
+    p.obj["origin"] = Json::make_str(VOICE_CORE_ORIGIN);
+    webhooks_.enqueue(cfg_.webhook.url, p.dump(), cfg_.webhook.secret);
+  }
+
+  void step_ai_ws() {
+    if (!ai_ws_.is_open()) return;
+    if (ai_ws_.is_ready() && !ai_session_init_) {
+      ai_session_init_ = true;
+      std::string prompt = cfg_.ai.system_prompt.empty()
+        ? "You are a helpful home receptionist answering the router landline. Greet briefly, ask who is calling and their message."
+        : cfg_.ai.system_prompt;
+      if (cfg_.ai.provider == "openai") {
+        Json su = Json::make_obj();
+        su.obj["type"] = Json::make_str("session.update");
+        Json sess = Json::make_obj();
+        sess.obj["input_audio_format"] = Json::make_str("g711_ulaw");
+        sess.obj["output_audio_format"] = Json::make_str("g711_ulaw");
+        if (!cfg_.ai.voice.empty()) sess.obj["voice"] = Json::make_str(cfg_.ai.voice);
+        sess.obj["instructions"] = Json::make_str(prompt);
+        su.obj["session"] = std::move(sess);
+        ai_ws_.send_text(su.dump());
+      } else if (cfg_.ai.provider == "elevenlabs") {
+        Json init = Json::make_obj();
+        init.obj["type"] = Json::make_str("conversation_initiation_client_data");
+        if (!cfg_.ai.system_prompt.empty()) {
+          Json ov = Json::make_obj(); Json ag = Json::make_obj(); Json pr = Json::make_obj();
+          pr.obj["prompt"] = Json::make_str(prompt);
+          ag.obj["prompt"] = std::move(pr);
+          ov.obj["agent"] = std::move(ag);
+          init.obj["conversation_config_override"] = std::move(ov);
+        }
+        ai_ws_.send_text(init.dump());
+      } else if (cfg_.ai.provider == "gemini") {
+        Json setup = Json::make_obj();
+        Json sc = Json::make_obj();
+        std::string mdl = cfg_.ai.model.empty() ? "models/gemini-2.0-flash-live-001" : cfg_.ai.model;
+        if (mdl.compare(0, 7, "models/") != 0) mdl = "models/" + mdl;
+        sc.obj["model"] = Json::make_str(mdl);
+        Json gc = Json::make_obj();
+        Json mods = Json::make_arr(); mods.arr.push_back(Json::make_str("AUDIO"));
+        gc.obj["responseModalities"] = std::move(mods);
+        sc.obj["generationConfig"] = std::move(gc);
+        Json sys = Json::make_obj(); Json parts = Json::make_arr(); Json pt = Json::make_obj();
+        pt.obj["text"] = Json::make_str(prompt);
+        parts.arr.push_back(std::move(pt));
+        sys.obj["parts"] = std::move(parts);
+        sc.obj["systemInstruction"] = std::move(sys);
+        setup.obj["setup"] = std::move(sc);
+        ai_ws_.send_text(setup.dump());
+      }
+    }
+
+    ai_ws_.step(
+      [&](const std::string& txt) { on_ai_text(txt); },
+      [&](const uint8_t* bin, size_t len) {
+        if (len >= 2) {
+          size_t ns = len / 2;
+          const int16_t* s = reinterpret_cast<const int16_t*>(bin);
+          for (size_t i = 0; i < ns && ai_rx_pcm8_q_.size() < 48000; ++i) ai_rx_pcm8_q_.push_back(s[i]);
+        }
+      },
+      [&]() {
+        if (call_.state == "active" && call_.b_kind == LegKind::AiBot) hangup_call("ended");
+      }
+    );
+  }
+
+  void on_ai_text(const std::string& txt) {
+    Json j;
+    if (!parse_json(txt, j)) return;
+    if (cfg_.ai.provider == "openai") {
+      std::string tp = j.str_or("type");
+      if (tp == "response.audio.delta" || tp == "response.output_audio.delta") {
+        auto raw = base64_decode(j.str_or("delta"));
+        for (uint8_t u : raw) if (ai_rx_ulaw_q_.size() < 48000) ai_rx_ulaw_q_.push_back(u);
+      }
+      return;
+    }
+    if (cfg_.ai.provider == "elevenlabs") {
+      std::string b64;
+      if (auto* ae = j.find("audio_event")) b64 = ae->str_or("audio_base_64");
+      else b64 = j.str_or("audio");
+      if (!b64.empty()) {
+        auto raw = base64_decode(b64);
+        const int16_t* pcm16 = reinterpret_cast<const int16_t*>(raw.data());
+        size_t n16 = raw.size() / 2;
+        for (size_t i = 0; i + 1 < n16 && ai_rx_pcm8_q_.size() < 48000; i += 2) {
+          ai_rx_pcm8_q_.push_back(int16_t((int32_t(pcm16[i]) + int32_t(pcm16[i + 1])) >> 1));
+        }
+      }
+      return;
+    }
+    if (cfg_.ai.provider == "gemini") {
+      auto* sc = j.find("serverContent");
+      auto* mt = sc ? sc->find("modelTurn") : nullptr;
+      auto* pts = mt ? mt->find("parts") : nullptr;
+      if (pts && pts->kind == Json::Arr) {
+        for (const auto& pt : pts->arr) {
+          auto* id = pt.find("inlineData");
+          if (!id) continue;
+          auto raw = base64_decode(id->str_or("data"));
+          const int16_t* pcm24 = reinterpret_cast<const int16_t*>(raw.data());
+          size_t n24 = raw.size() / 2;
+          for (size_t i = 0; i + 2 < n24 && ai_rx_pcm8_q_.size() < 48000; i += 3) {
+            ai_rx_pcm8_q_.push_back(int16_t((int32_t(pcm24[i]) + int32_t(pcm24[i + 1]) + int32_t(pcm24[i + 2])) / 3));
+          }
+        }
+      }
+    }
   }
 
   void pump_media(int64_t t) {
@@ -1103,15 +1378,45 @@ private:
     while (call_.rtp_a.poll_recv(r)) {
       if (r.dtmf) emit_ws_event("dtmf", r.dtmf);
       if (r.has_audio) {
+        recorder_.push_rx_g711(r.g711.data(), r.g711.size(), r.audio_pt);
         if (call_.b_kind == LegKind::Browser) {
           int16_t pcm16k[640];
           size_t n8 = std::min<size_t>(r.g711.size(), 320);
           g711_to_pcm16k(r.g711.data(), n8, r.audio_pt, pcm16k, call_.rtp_a.prev_up);
           ws_.broadcast_audio(pcm16k, n8 * 2);
+        } else if (call_.b_kind == LegKind::AiBot && ai_ws_.is_ready()) {
+          if (cfg_.ai.provider == "openai") {
+            uint8_t ub[320];
+            size_t n = std::min<size_t>(r.g711.size(), sizeof(ub));
+            g711_transcode(r.g711.data(), n, r.audio_pt, PT_PCMU, ub);
+            Json f = Json::make_obj();
+            f.obj["type"] = Json::make_str("input_audio_buffer.append");
+            f.obj["audio"] = Json::make_str(base64_encode(ub, n));
+            ai_ws_.send_text(f.dump());
+          } else {
+            int16_t pcm16k[640];
+            size_t n8 = std::min<size_t>(r.g711.size(), 320);
+            g711_to_pcm16k(r.g711.data(), n8, r.audio_pt, pcm16k, call_.rtp_a.prev_up);
+            std::string b64 = base64_encode(reinterpret_cast<const uint8_t*>(pcm16k), n8 * 4);
+            if (cfg_.ai.provider == "elevenlabs") {
+              Json f = Json::make_obj();
+              f.obj["user_audio_chunk"] = Json::make_str(b64);
+              ai_ws_.send_text(f.dump());
+            } else if (cfg_.ai.provider == "gemini") {
+              Json f = Json::make_obj(), ri = Json::make_obj(), mcs = Json::make_arr(), mc = Json::make_obj();
+              mc.obj["mimeType"] = Json::make_str("audio/pcm;rate=16000");
+              mc.obj["data"] = Json::make_str(b64);
+              mcs.arr.push_back(std::move(mc));
+              ri.obj["mediaChunks"] = std::move(mcs);
+              f.obj["realtimeInput"] = std::move(ri);
+              ai_ws_.send_text(f.dump());
+            }
+          }
         } else if (call_.rtp_b.has_remote) {
           uint8_t out[320];
           size_t n = std::min<size_t>(r.g711.size(), sizeof(out));
           g711_transcode(r.g711.data(), n, r.audio_pt, call_.rtp_b.pt, out);
+          recorder_.push_tx_g711(out, n, call_.rtp_b.pt);
           call_.rtp_b.send_g711(out, n);
         }
       }
@@ -1122,11 +1427,13 @@ private:
       if (r.dtmf) emit_ws_event("dtmf", r.dtmf);
       if (r.has_audio) {
         if (call_.a_kind == LegKind::Browser) {
+          recorder_.push_rx_g711(r.g711.data(), r.g711.size(), r.audio_pt);
           int16_t pcm16k[640];
           size_t n8 = std::min<size_t>(r.g711.size(), 320);
           g711_to_pcm16k(r.g711.data(), n8, r.audio_pt, pcm16k, call_.rtp_b.prev_up);
           ws_.broadcast_audio(pcm16k, n8 * 2);
         } else if (call_.rtp_a.has_remote) {
+          recorder_.push_tx_g711(r.g711.data(), r.g711.size(), r.audio_pt);
           uint8_t out[320];
           size_t n = std::min<size_t>(r.g711.size(), sizeof(out));
           g711_transcode(r.g711.data(), n, r.audio_pt, call_.rtp_a.pt, out);
@@ -1135,16 +1442,37 @@ private:
       }
     }
 
-    // 20 ms pacer from Browser -> SIP leg
-    if ((call_.a_kind == LegKind::Browser || call_.b_kind == LegKind::Browser) && (t - last_rtp_tx_ms_ >= 20)) {
+    // 20 ms pacer from Browser / AI Bot -> SIP leg
+    if ((t - last_rtp_tx_ms_ >= 20)) {
       last_rtp_tx_ms_ = t;
-      RtpLeg& sip_leg = (call_.a_kind == LegKind::Browser) ? call_.rtp_b : call_.rtp_a;
-      if (!call_.browser_mic_q.empty() && sip_leg.has_remote) {
-        auto frame = std::move(call_.browser_mic_q.front());
-        call_.browser_mic_q.pop_front();
-        if (call_.muted) std::fill(frame.begin(), frame.end(), int16_t(0));
-        sip_leg.send_pcm16k(frame.data(), frame.size());
+      if (call_.a_kind == LegKind::Browser || call_.b_kind == LegKind::Browser) {
+        RtpLeg& sip_leg = (call_.a_kind == LegKind::Browser) ? call_.rtp_b : call_.rtp_a;
+        if (!call_.browser_mic_q.empty() && sip_leg.has_remote) {
+          auto frame = std::move(call_.browser_mic_q.front());
+          call_.browser_mic_q.pop_front();
+          if (call_.muted) std::fill(frame.begin(), frame.end(), int16_t(0));
+          int16_t p8[320];
+          size_t n8 = std::min<size_t>(frame.size() / 2, 320);
+          resample_16k_to_8k(frame.data(), n8 * 2, p8);
+          recorder_.push_tx_8k(p8, n8);
+          sip_leg.send_pcm16k(frame.data(), frame.size());
+        }
+      } else if (call_.b_kind == LegKind::AiBot && call_.rtp_a.has_remote) {
+        if (ai_rx_ulaw_q_.size() >= 160) {
+          uint8_t u160[160], out[160];
+          for (int i = 0; i < 160; ++i) { u160[i] = ai_rx_ulaw_q_.front(); ai_rx_ulaw_q_.pop_front(); }
+          g711_transcode(u160, 160, PT_PCMU, call_.rtp_a.pt, out);
+          recorder_.push_tx_g711(u160, 160, PT_PCMU);
+          call_.rtp_a.send_g711(out, 160);
+        } else if (ai_rx_pcm8_q_.size() >= 160) {
+          int16_t p160[160]; uint8_t out[160];
+          for (int i = 0; i < 160; ++i) { p160[i] = ai_rx_pcm8_q_.front(); ai_rx_pcm8_q_.pop_front(); }
+          for (int i = 0; i < 160; ++i) out[i] = (call_.rtp_a.pt == PT_PCMA) ? linear_to_alaw(p160[i]) : linear_to_ulaw(p160[i]);
+          recorder_.push_tx_8k(p160, 160);
+          call_.rtp_a.send_g711(out, 160);
+        }
       }
+      recorder_.flush(false);
     }
   }
 
@@ -1186,6 +1514,8 @@ private:
     c.obj["remote"] = Json::make_str(call_.remote_num);
     c.obj["ext"] = Json::make_str(call_.ext_used);
     c.obj["muted"] = Json::make_bool(call_.muted);
+    c.obj["ai_handled"] = Json::make_bool(ai_handled_);
+    c.obj["recording"] = Json::make_bool(recorder_.is_open());
     c.obj["dur"] = Json::make_num(call_.answered_ms > 0 ? int((now_ms() - call_.answered_ms) / 1000) : 0);
     st.obj["call"] = std::move(c);
     ws_.broadcast_text(st.dump());
@@ -1235,6 +1565,8 @@ private:
     cl.obj["state"] = Json::make_str(call_.state);
     cl.obj["dir"] = Json::make_str(call_.direction);
     cl.obj["remote"] = Json::make_str(call_.remote_num);
+    cl.obj["ai_handled"] = Json::make_bool(ai_handled_);
+    cl.obj["recording"] = Json::make_bool(recorder_.is_open());
     cl.obj["dur"] = Json::make_num(call_.answered_ms > 0 ? int((now_ms() - call_.answered_ms) / 1000) : 0);
     root.obj["call"] = std::move(cl);
 
@@ -1242,7 +1574,8 @@ private:
   }
 
   void append_call_history(const std::string& cid, const std::string& dir, const std::string& peer,
-                           const std::string& ext, int dur, const std::string& status) {
+                           const std::string& ext, int dur, const std::string& status,
+                           const std::string& rec_file = "", bool ai_handled = false) {
     if (calls_path_.empty()) return;
     Json existing;
     std::string raw = read_file_str(calls_path_);
@@ -1256,6 +1589,8 @@ private:
     row.obj["ext"] = Json::make_str(ext);
     row.obj["duration"] = Json::make_num(dur);
     row.obj["status"] = Json::make_str(status);
+    if (!rec_file.empty()) row.obj["rec_file"] = Json::make_str(rec_file);
+    if (ai_handled) row.obj["ai_handled"] = Json::make_bool(true);
 
     Json next = Json::make_arr();
     next.arr.push_back(std::move(row));

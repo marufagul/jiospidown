@@ -76,6 +76,10 @@ def build():
     voice_doc = mock.voice_status()
     voice_doc['hosts']['vpn'] = '10.66.66.1'
     voice_doc['secrets'] = {'1001': 'JioDemoSip1001Key'}
+    if voice_doc.get('calls'):
+        for c in voice_doc['calls']:
+            if 'remote' not in c and 'peer' in c:
+                c['remote'] = c['peer']
 
     return {
         'generated_at': now,

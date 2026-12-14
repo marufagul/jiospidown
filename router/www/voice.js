@@ -18,7 +18,7 @@ const VO = {
   mic: { on: false, lvl: 0, err: '', stream: null, ctx: null, raf: 0 },
   ws: null,
   wsOk: false,
-  call: { state: 'idle', dir: '', remote: '', ext: '', muted: false, dur: 0, timer: 0, since: 0 },
+  call: { state: 'idle', dir: '', remote: '', ext: '', muted: false, ai_handled: false, recording: false, dur: 0, timer: 0, since: 0 },
   audio: { ctx: null, stream: null, worklet: null, proc: null, playNext: 0 },
   sig: '',
 };
@@ -282,6 +282,8 @@ function connectWs() {
           VO.call.dir = msg.call.dir || '';
           VO.call.remote = msg.call.remote || '';
           VO.call.muted = !!msg.call.muted;
+          VO.call.ai_handled = !!msg.call.ai_handled;
+          VO.call.recording = !!msg.call.recording;
           VO.call.dur = Number(msg.call.dur || 0);
           if (VO.call.state === 'active' && prev !== 'active') {
             VO.call.since = Date.now() - VO.call.dur * 1000;
@@ -395,17 +397,21 @@ function paintCallBanner(st) {
   if (cs === 'idle') return '';
   const dur = fmtDur(c.since ? (Date.now() - c.since) / 1000 : c.dur);
   const incoming = cs === 'ringing' && c.dir === 'in';
+  const canTakeOver = incoming || (cs === 'active' && c.ai_handled && !VO.audio.ctx);
   return `<div class="vocall ${incoming ? 'in' : ''}">
     <div class="vocall-top">
       <div>
-        <b>${incoming ? 'Incoming call' : cs === 'ringing' ? 'Ringing…' : 'In call'}</b>
+        <b>${incoming ? 'Incoming call' : cs === 'ringing' ? 'Ringing…' : c.ai_handled ? 'AI handling call' : 'In call'}</b>
         <div class="mono sen">${esc(c.remote || 'Unknown')}</div>
       </div>
-      <code class="mono" id="voCallDur">${esc(dur)}</code>
+      <div class="voplay">
+        ${c.recording ? '<span class="tag ok">REC</span>' : ''}
+        <code class="mono" id="voCallDur">${esc(dur)}</code>
+      </div>
     </div>
     <div class="vobar">
-      ${incoming ? `<button type="button" class="btn2" data-vact="answer">Answer</button>` : ''}
-      ${cs === 'active' ? `<button type="button" class="btn2 ghost" data-vact="mute">${c.muted ? 'Unmute' : 'Mute'}</button>` : ''}
+      ${canTakeOver ? `<button type="button" class="btn2" data-vact="answer">${cs === 'active' ? 'Take over call' : 'Answer'}</button>` : ''}
+      ${cs === 'active' && !canTakeOver ? `<button type="button" class="btn2 ghost" data-vact="mute">${c.muted ? 'Unmute' : 'Mute'}</button>` : ''}
       <button type="button" class="btn2 ghost dng" data-vact="hangup">${incoming ? 'Decline' : 'Hang up'}</button>
     </div>
   </div>`;
@@ -413,7 +419,7 @@ function paintCallBanner(st) {
 
 function paint(force) {
   const el = $('voiceBody'); if (!el || !$('v-voice').classList.contains('on')) return;
-  const sig = JSON.stringify([VO.st, VO.err, VO.revealed, VO.showPass, VO.epMode, VO.busy, VO.mic.on, VO.mic.err, VO.wsOk, VO.call.state, VO.call.muted, VO.call.remote]);
+  const sig = JSON.stringify([VO.st, VO.err, VO.revealed, VO.showPass, VO.epMode, VO.busy, VO.mic.on, VO.mic.err, VO.wsOk, VO.call.state, VO.call.muted, VO.call.ai_handled, VO.call.recording, VO.call.remote]);
   if (!force && sig === VO.sig) return;
   VO.sig = sig;
 
@@ -434,6 +440,9 @@ function paint(force) {
   const prefs = st.prefs || {};
   const core = st.core || {};
   const trk = st.trunk || {};
+  const ai = st.ai || {};
+  const rec = st.record || {};
+  const wh = st.webhook || {};
   const exts = Array.isArray(st.extensions) ? st.extensions : [];
   const calls = Array.isArray(st.calls) ? st.calls : [];
   const onlineSet = new Set((core.registered_exts || []).map(x => String(x.ext)));
@@ -560,23 +569,32 @@ function paint(force) {
     : `<div class="nod">No SIP extensions yet. Add one above to generate a QR code and manual login fields.</div>`;
 
   const callRows = calls.length
-    ? `<div class="tblwrap"><table class="t-mid"><thead><tr><th>Time</th><th>Direction</th><th>Number</th><th>Device</th><th class="r">Duration</th><th>Status</th></tr></thead><tbody>
+    ? `<div class="tblwrap"><table class="t-mid"><thead><tr><th>Time</th><th>Direction</th><th>Number</th><th>Device</th><th class="r">Duration</th><th>Recording</th><th>Status</th></tr></thead><tbody>
         ${calls.slice(0, 50).map(c => {
           const when = c.time || (c.ts && ago ? ago(c.ts) : '—');
           const dir = c.direction || c.dir || '—';
           const num = c.remote || c.peer || '—';
           const dur = c.duration != null ? c.duration : c.dur;
+          const rf = c.rec_file ? String(c.rec_file) : '';
+          const recCell = rf
+            ? `<span class="voplay"><audio class="vowav" controls preload="none" src="api/x?op=voice_rec&amp;file=${encodeURIComponent(rf)}"></audio><button type="button" class="btn2 ghost dng vsm" data-vact="del-rec" data-vrec="${esc(rf)}" title="Delete recording">Del</button></span>`
+            : '<span class="dim">—</span>';
           return `<tr>
             <td>${esc(when)}</td>
             <td>${esc(dir)}</td>
             <td class="sen">${esc(num)}</td>
             <td class="sen">${esc(c.ext || '—')}</td>
             <td class="r">${dur != null ? esc(String(dur)) + 's' : '—'}</td>
-            <td><span class="tag">${esc(c.status || 'logged')}</span></td>
+            <td>${recCell}</td>
+            <td><span class="tag">${esc(c.status || 'logged')}</span>${c.ai_handled ? ' <span class="tag ok">AI</span>' : ''}</td>
           </tr>`;
         }).join('')}
       </tbody></table></div>`
     : `<div class="nod">No calls logged yet. Calls across browser, softphones, and trunk appear here automatically.</div>`;
+
+  const recInfo = rec.dir
+    ? `${rec.usb_available ? 'USB detected' : 'Router storage'}: ${rec.dir} · ${rec.file_count || 0} files (${((rec.used_kb || 0) / 1024).toFixed(1)} MB)`
+    : 'Recording disabled';
 
   const rightMain = `<div class="mainc">
     <div class="card2">
@@ -593,6 +611,56 @@ function paint(force) {
     <div class="card2">
       <div class="th"><h2>Call history</h2><div class="r"><button type="button" class="btn2 ghost vsm" data-vact="refresh">Refresh</button></div></div>
       ${callRows}
+    </div>
+
+    <div class="card2">
+      <div class="th"><h2>AI call assistant, USB recording &amp; webhooks</h2>${ai.enabled && ai.provider !== 'none' ? `<div class="r"><span class="tag ok">${esc(ai.provider)}</span></div>` : ''}</div>
+      <form class="votrk" id="voAiForm" novalidate>
+        <div class="voform-grid">
+          <label><span>AI provider</span>
+            <select class="xin" id="vaProv">
+              <option value="none"${(!ai.enabled || ai.provider === 'none') ? ' selected' : ''}>Off (ring browser &amp; phones only)</option>
+              <option value="openai"${ai.provider === 'openai' ? ' selected' : ''}>OpenAI Realtime (G.711)</option>
+              <option value="elevenlabs"${ai.provider === 'elevenlabs' ? ' selected' : ''}>ElevenLabs ConvAI</option>
+              <option value="gemini"${ai.provider === 'gemini' ? ' selected' : ''}>Google Gemini Live</option>
+            </select>
+          </label>
+          <label><span>API key (kept 0640 on router)</span><input class="xin sen" id="vaKey" type="password" autocomplete="off" placeholder="${ai.has_api_key ? '•••••• (saved)' : 'Paste provider key'}" value=""></label>
+        </div>
+        <div class="voform-grid">
+          <label><span>Model / Agent ID</span><input class="xin" id="vaModel" type="text" placeholder="gpt-4o-realtime-preview / agent_..." value="${esc(ai.provider === 'elevenlabs' ? (ai.agent_id || ai.model || '') : (ai.model || ''))}"></label>
+          <label><span>Answer after (seconds ringing)</span><input class="xin" id="vaDelay" type="number" min="0" max="30" value="${esc(String(ai.answer_after_s != null ? ai.answer_after_s : 6))}"></label>
+        </div>
+        <label><span>Assistant instructions</span><input class="xin sen" id="vaPrompt" type="text" maxlength="512" placeholder="Greet caller politely, ask their name and purpose, and offer to connect." value="${esc(ai.system_prompt || '')}"></label>
+        <div class="vobar">
+          <button type="submit" class="btn2 ghost" ${VO.busy ? 'disabled' : ''}>Save AI assistant</button>
+          <span class="note">Click <b>Take over call</b> anytime while AI is talking to bridge straight into your browser.</span>
+        </div>
+      </form>
+
+      <form class="votrk vodiv" id="voRecForm" novalidate>
+        <div class="vorec-meta">
+          <label class="vocheck"><input type="checkbox" id="vrEnabled"${rec.enabled ? ' checked' : ''}> <b>Record calls as WAV (8 kHz mono)</b></label>
+          <span class="sen">${esc(recInfo)}</span>
+        </div>
+        <div class="voform-grid">
+          <label><span>Recording storage</span>
+            <select class="xin" id="vrTarget">
+              <option value="usb"${rec.target === 'usb' ? ' selected' : ''}>USB drive (auto /mnt/sd* -> fallback flash)</option>
+              <option value="custom"${rec.target === 'custom' ? ' selected' : ''}>Custom path</option>
+              <option value="off"${rec.target === 'off' ? ' selected' : ''}>Off</option>
+            </select>
+          </label>
+          <label><span>Custom folder (optional)</span><input class="xin sen" id="vrDir" type="text" placeholder="/mnt/sda1/jiospidown/rec" value="${esc(rec.custom_dir || '')}"></label>
+        </div>
+        <div class="voform-grid">
+          <label><span>Call event webhook URL (POST JSON)</span><input class="xin sen" id="vwUrl" type="url" placeholder="https://example.com/voice-hook" value="${esc(wh.url || '')}"></label>
+          <label><span>Webhook HMAC secret (optional)</span><input class="xin sen" id="vwSec" type="password" autocomplete="off" placeholder="${wh.has_secret ? '•••••• (saved)' : 'Optional'}" value=""></label>
+        </div>
+        <div class="vobar">
+          <button type="submit" class="btn2 ghost" ${VO.busy ? 'disabled' : ''}>Save recording &amp; webhook</button>
+        </div>
+      </form>
     </div>
   </div>`;
 
@@ -687,6 +755,17 @@ document.addEventListener('click', async e => {
     } catch (f) { toast(say(f) || 'Could not remove extension.', 'bad'); }
     finally { VO.busy = false; paint(true); }
   }
+
+  if (a === 'del-rec') {
+    const file = act.dataset.vrec;
+    VO.busy = true; paint(true);
+    try {
+      await call('x', 'voice_rec_del', { file });
+      toast('Deleted call recording');
+      await load(true);
+    } catch (f) { toast(say(f) || 'Could not delete recording.', 'bad'); }
+    finally { VO.busy = false; paint(true); }
+  }
 });
 
 document.addEventListener('submit', async e => {
@@ -744,6 +823,46 @@ document.addEventListener('submit', async e => {
       await load(true);
     } catch (err) {
       toast(say(err) || 'Could not save voice settings.', 'bad');
+    } finally { VO.busy = false; paint(true); }
+  }
+
+  if (f.id === 'voAiForm') {
+    e.preventDefault();
+    const prov = $('vaProv')?.value || 'none';
+    const enabled = prov !== 'none';
+    const api_key = $('vaKey')?.value || '';
+    const modVal = ($('vaModel')?.value || '').trim();
+    const answer_after_s = Number($('vaDelay')?.value || 6);
+    const system_prompt = ($('vaPrompt')?.value || '').trim();
+    VO.busy = true; paint(true);
+    try {
+      await call('x', 'voice_ai', {
+        enabled, provider: prov, answer_after_s, system_prompt,
+        ...(api_key ? { api_key } : {}),
+        ...(prov === 'elevenlabs' ? { agent_id: modVal } : { model: modVal }),
+      });
+      toast(enabled ? `Saved ${prov} AI assistant` : 'AI call assistant disabled');
+      await load(true);
+    } catch (err) {
+      toast(say(err) || 'Could not save AI settings.', 'bad');
+    } finally { VO.busy = false; paint(true); }
+  }
+
+  if (f.id === 'voRecForm') {
+    e.preventDefault();
+    const enabled = !!$('vrEnabled')?.checked;
+    const target = $('vrTarget')?.value || 'usb';
+    const custom_dir = ($('vrDir')?.value || '').trim();
+    const whUrl = ($('vwUrl')?.value || '').trim();
+    const whSec = $('vwSec')?.value || '';
+    VO.busy = true; paint(true);
+    try {
+      await call('x', 'voice_record', { enabled, target, custom_dir });
+      await call('x', 'voice_webhook', { enabled: !!whUrl, url: whUrl, ...(whSec ? { secret: whSec } : {}) });
+      toast('Saved recording & webhook settings');
+      await load(true);
+    } catch (err) {
+      toast(say(err) || 'Could not save recording / webhook settings.', 'bad');
     } finally { VO.busy = false; paint(true); }
   }
 });

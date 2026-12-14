@@ -18,6 +18,15 @@ T.test("voice: provenance metadata and validation rules", function()
   T.ok(not CMD.validate("voice_trunk", { mode = "invalid" }), "unknown trunk mode rejected")
   T.ok(CMD.validate("voice_core_ctl", { action = "restart" }))
   T.ok(not CMD.validate("voice_core_ctl", { action = "destroy" }), "invalid core action rejected")
+  T.ok(CMD.validate("voice_ai", { enabled = true, provider = "openai", api_key = "sk-x", model = "gpt-4o-realtime-preview", answer_after_s = 6, system_prompt = "Greet caller" }))
+  T.ok(not CMD.validate("voice_ai", { enabled = true, provider = "unknown" }), "unknown AI provider rejected")
+  T.ok(not CMD.validate("voice_ai", { enabled = true, provider = "openai", answer_after_s = 99 }), "excessive ring delay rejected")
+  T.ok(CMD.validate("voice_record", { enabled = true, target = "usb", max_mb = 200 }))
+  T.ok(not CMD.validate("voice_record", { enabled = true, target = "custom", custom_dir = "/tmp/../etc" }), "path traversal in custom_dir rejected")
+  T.ok(CMD.validate("voice_webhook", { enabled = true, url = "https://example.com/hook", secret = "shh" }))
+  T.ok(not CMD.validate("voice_webhook", { enabled = true, url = "ftp://bad.host/x" }), "non-http webhook url rejected")
+  T.ok(CMD.validate("voice_rec_del", { file = "call_abc123.wav" }))
+  T.ok(not CMD.validate("voice_rec_del", { file = "../secret.wav" }), "path traversal recording filename rejected")
 end)
 
 T.test("voice: extension lifecycle keeps secrets out of status() polling", function()
@@ -113,5 +122,34 @@ T.test("voice: trunk config, ws_token, and core binary lifecycle", function()
   local rl = h.voice_core_ctl({ action = "reload" })
   T.ok(rl and rl.ok)
   T.eq(rl.action, "reload")
+
+  -- Milestone 4: AI assistant, WAV recording & webhook redaction + rec_file_path + deletion
+  local ai_r, ai_e = h.voice_ai({
+    enabled = true, provider = "openai", api_key = "sk-secret-key-val",
+    model = "gpt-4o-realtime-preview", answer_after_s = 4, system_prompt = "Screen calls",
+  })
+  T.ok(ai_r and ai_r.ok, ai_e)
+  local rec_r, rec_e = h.voice_record({ enabled = true, target = "usb", max_mb = 150 })
+  T.ok(rec_r and rec_r.ok, rec_e)
+  local wh_r, wh_e = h.voice_webhook({ enabled = true, url = "https://hooks.example.com/voice", secret = "whsec_val" })
+  T.ok(wh_r and wh_r.ok, wh_e)
+
+  local st3 = VOICE.status(ctx)
+  T.eq(st3.ai.enabled, true); T.eq(st3.ai.provider, "openai"); T.eq(st3.ai.has_api_key, true); T.eq(st3.ai.api_key, nil)
+  T.eq(st3.webhook.enabled, true); T.eq(st3.webhook.has_secret, true); T.eq(st3.webhook.secret, nil)
+  T.eq(st3.record.enabled, true); T.eq(st3.record.target, "usb")
+
+  -- Create sample WAV & calls.json entry, verify safe lookup and deletion
+  local rec_dir = st3.record.dir
+  local wav_path = rec_dir .. "/call_sample1.wav"
+  sb.sys.writef(wav_path, "RIFFdemo")
+  sb.sys.writef((sb.cfg.data_dir or (sb.cfg.base .. "/data")) .. "/voice/calls.json", '[{"id":"c1","rec_file":"call_sample1.wav"}]')
+  local got_p = VOICE.rec_file_path(ctx, "call_sample1.wav")
+  T.ok(got_p and got_p:find("call_sample1%.wav$"))
+  local bad_p, bad_err = VOICE.rec_file_path(ctx, "../key")
+  T.eq(bad_p, nil); T.eq(bad_err, "file")
+  local dr = h.voice_rec_del({ file = "call_sample1.wav" })
+  T.ok(dr and dr.ok)
+  T.eq(sb.sys.exists(wav_path), false)
   sb:close()
 end)

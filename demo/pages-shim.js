@@ -47,6 +47,75 @@
     }
   }
 
+  function makeDemoWav() {
+    const sr = 8000, n = 8000, buf = new ArrayBuffer(44 + n * 2), dv = new DataView(buf);
+    const w4 = (o, s) => { for (let i = 0; i < 4; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+    w4(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); w4(8, 'WAVE'); w4(12, 'fmt ');
+    dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+    dv.setUint32(24, sr, true); dv.setUint32(28, sr * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+    w4(36, 'data'); dv.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) {
+      const v = Math.round(5200 * Math.sin(2 * Math.PI * 440 * i / sr) * Math.sin(Math.PI * i / n));
+      dv.setInt16(44 + i * 2, v, true);
+    }
+    return new Uint8Array(buf);
+  }
+
+  // Virtual WSS shim for the static GitHub Pages demo so browser dial/mute/DTMF/hangup work interactively.
+  const RealWS = window.WebSocket;
+  if (RealWS) {
+    window.WebSocket = function(url, protocols) {
+      if (String(url).includes('token=demo_ws_token_')) {
+        const sock = {
+          url, readyState: 0, binaryType: 'arraybuffer',
+          onopen: null, onmessage: null, onclose: null, onerror: null,
+          _call: { id: '', state: 'idle', dir: 'out', remote: '', ext: 'browser', muted: false, dur: 0 },
+          _ringTimer: 0, _t0: 0,
+          _emit(obj) {
+            if (sock.readyState === 1 && sock.onmessage) {
+              sock.onmessage({ data: JSON.stringify(obj) });
+            }
+          },
+          send(raw) {
+            if (typeof raw !== 'string') return;
+            let m; try { m = JSON.parse(raw); } catch (_) { return; }
+            if (m.type === 'hello' || m.type === 'status') {
+              sock._emit({ type: 'status', call: sock._call });
+            } else if (m.type === 'dial' && m.target) {
+              clearTimeout(sock._ringTimer);
+              sock._call = { id: 'demo_' + Math.floor(Date.now() / 1000), state: 'ringing', dir: 'out', remote: String(m.target), ext: 'browser', muted: false, dur: 0, recording: !!(DB && DB.voice && DB.voice.record && DB.voice.record.enabled) };
+              sock._emit({ type: 'status', call: sock._call });
+              sock._ringTimer = setTimeout(() => {
+                if (sock._call.state !== 'ringing') return;
+                sock._t0 = Date.now();
+                sock._call.state = 'active';
+                sock._emit({ type: 'status', call: sock._call });
+              }, 900);
+            } else if (m.type === 'mute') {
+              sock._call.muted = !!m.on;
+              sock._emit({ type: 'status', call: sock._call });
+            } else if (m.type === 'hangup') {
+              clearTimeout(sock._ringTimer);
+              if (sock._call.state !== 'idle' && DB && DB.voice && Array.isArray(DB.voice.calls)) {
+                const dur = sock._t0 ? Math.max(1, Math.round((Date.now() - sock._t0) / 1000)) : 0;
+                const rec = (DB.voice.record && DB.voice.record.enabled && dur > 0) ? (`call_demo_${Math.floor(Date.now() / 1000)}.wav`) : '';
+                DB.voice.calls.unshift({ id: sock._call.id || 'dc', ts: Math.floor(Date.now() / 1000), dir: 'Outgoing', remote: sock._call.remote, ext: 'browser', duration: dur, status: dur > 0 ? 'answered' : 'ended', ...(rec ? { rec_file: rec } : {}) });
+              }
+              sock._t0 = 0;
+              sock._call = { id: '', state: 'idle', dir: '', remote: '', ext: '', muted: false, dur: 0 };
+              sock._emit({ type: 'status', call: sock._call });
+            }
+          },
+          close() { clearTimeout(sock._ringTimer); sock.readyState = 3; if (sock.onclose) sock.onclose({}); }
+        };
+        setTimeout(() => { sock.readyState = 1; if (sock.onopen) sock.onopen({}); }, 60);
+        return sock;
+      }
+      return protocols !== undefined ? new RealWS(url, protocols) : new RealWS(url);
+    };
+    window.WebSocket.CONNECTING = 0; window.WebSocket.OPEN = 1; window.WebSocket.CLOSING = 2; window.WebSocket.CLOSED = 3;
+  }
+
   function jsonRes(obj, status = 200) {
     return new Response(JSON.stringify(obj), {
       status,
@@ -182,7 +251,14 @@
       DB.state.features = Object.assign(DB.state.features || {}, body);
       return jsonRes({ ok: true, features: DB.state.features });
     }
-    if (op === 'voice_status') return jsonRes(DB.voice || { v: 1, origin: { author: 'marufagul' }, https: { port: 9443, enabled: true, listening: true, has_tls_lib: true }, hosts: { lan: '192.168.1.1', vpn: '10.66.66.1' }, gateway: { kind: 'core', juice: true, core: true, core_installed: true, core_running: true, sip_ready: true, ports: { sip_5060: true, juice_5068: true } }, core: { installed: true, running: true, version: '1.0.0', uptime_s: 420, sip_port: 5060, ws_port: 9444, ws_token: 'demo_ws_token_0000', registered_exts: [], trunk: { mode: 'hgw', registered: true, code: 200 }, call: { state: 'idle' } }, prefs: { sip_port: 5060, ws_port: 9444, transport: 'udp', gateway_host: '' }, trunk: { mode: 'hgw', host: '127.0.0.1', port: 5068, transport: 'tls', user: '+911140001234', has_password: true, domain: 'ims.jio.com', realm: '', outbound_proxy: '', user_agent: 'JUICEJFV-1.4.11' }, extensions: [], calls: [] });
+    if (op === 'voice_status') return jsonRes(DB.voice || { v: 1, origin: { author: 'marufagul' }, https: { port: 9443, enabled: true, listening: true, has_tls_lib: true }, hosts: { lan: '192.168.1.1', vpn: '10.66.66.1' }, gateway: { kind: 'core', juice: true, core: true, core_installed: true, core_running: true, sip_ready: true, ports: { sip_5060: true, juice_5068: true } }, core: { installed: true, running: true, version: '1.0.0', uptime_s: 420, sip_port: 5060, ws_port: 9444, ws_token: 'demo_ws_token_0000', registered_exts: [], trunk: { mode: 'hgw', registered: true, code: 200 }, call: { state: 'idle' } }, prefs: { sip_port: 5060, ws_port: 9444, transport: 'udp', gateway_host: '' }, trunk: { mode: 'hgw', host: '127.0.0.1', port: 5068, transport: 'tls', user: '+911140001234', has_password: true, domain: 'ims.jio.com', realm: '', outbound_proxy: '', user_agent: 'JUICEJFV-1.4.11' }, ai: { enabled: true, provider: 'openai', has_api_key: true, model: 'gpt-4o-realtime-preview', agent_id: '', voice: 'alloy', system_prompt: '', answer_after_s: 6, mode: 'assistant' }, record: { enabled: true, target: 'usb', custom_dir: '', dir: '/mnt/sda1/jiospidown/voice/rec', usb_available: true, max_mb: 200, file_count: 1, used_kb: 96 }, webhook: { enabled: false, url: '', has_secret: false }, extensions: [], calls: [] });
+    if (op === 'voice_rec') {
+      const fn = u.searchParams.get('file') || '';
+      if (!/^call_[A-Za-z0-9_-]+\.wav$/.test(fn)) return jsonRes({ error: 'file' }, 400);
+      if (!DB.voice || !(DB.voice.calls || []).some(c => c.rec_file === fn)) return jsonRes({ error: 'not_found' }, 404);
+      const wav = makeDemoWav();
+      return new Response(wav, { status: 200, headers: { 'Content-Type': 'audio/wav', 'Content-Length': String(wav.byteLength), 'Content-Disposition': `inline; filename="${fn}"` } });
+    }
     if (op === 'voice_ext_add') {
       const vo = DB.voice || (DB.voice = { extensions: [], secrets: {}, prefs: { sip_port: 5060, ws_port: 9444, transport: 'udp', gateway_host: '' }, hosts: { lan: '192.168.1.1' }, calls: [] });
       const ext = String(body.ext || '').trim();
@@ -245,6 +321,48 @@
         }
       }
       return jsonRes({ ok: true, action: body.action });
+    }
+    if (op === 'voice_ai') {
+      const vo = DB.voice;
+      if (vo) {
+        const ai = vo.ai || (vo.ai = {});
+        ai.enabled = !!body.enabled;
+        ai.provider = body.provider || 'none';
+        for (const k of ['model', 'agent_id', 'voice', 'system_prompt', 'answer_after_s', 'mode']) {
+          if (body[k] !== undefined) ai[k] = body[k];
+        }
+        if (body.api_key) ai.has_api_key = true;
+      }
+      return jsonRes({ ok: true, enabled: !!body.enabled, provider: body.provider || 'none' });
+    }
+    if (op === 'voice_record') {
+      const vo = DB.voice;
+      if (vo) {
+        const rec = vo.record || (vo.record = {});
+        rec.enabled = !!body.enabled;
+        if (body.target !== undefined) rec.target = body.target;
+        if (body.custom_dir !== undefined) rec.custom_dir = body.custom_dir;
+        if (body.max_mb !== undefined) rec.max_mb = body.max_mb;
+        rec.dir = rec.target === 'off' ? '' : (rec.target === 'custom' && rec.custom_dir ? rec.custom_dir : '/mnt/sda1/jiospidown/voice/rec');
+      }
+      return jsonRes({ ok: true, enabled: !!body.enabled });
+    }
+    if (op === 'voice_webhook') {
+      const vo = DB.voice;
+      if (vo) {
+        const wh = vo.webhook || (vo.webhook = {});
+        wh.enabled = !!body.enabled;
+        if (body.url !== undefined) wh.url = body.url;
+        if (body.secret) wh.has_secret = true;
+      }
+      return jsonRes({ ok: true, enabled: !!body.enabled });
+    }
+    if (op === 'voice_rec_del') {
+      const vo = DB.voice;
+      if (vo && Array.isArray(vo.calls)) {
+        for (const c of vo.calls) if (c.rec_file === body.file) delete c.rec_file;
+      }
+      return jsonRes({ ok: true, removed: body.file });
     }
     if (op === 'capture') return jsonRes({ ok: true, ready_in: 31 });
     if (op === 'login' || op === 'logout' || op === 'auth_set') return jsonRes({ ok: true });

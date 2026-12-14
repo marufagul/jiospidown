@@ -3,6 +3,14 @@
 All notable changes to jiospidown. Versions follow `packaging/VERSION`; the packages are
 `<version>-r<release>`.
 
+## 1.1.0
+
+- **Voice Hub & Companion HTTPS (`:9443`):** Added dedicated **Voice** view (`voice.js`, `qr.js`, `voice.lua`) with dialpad, live WebRTC microphone test, 1-scan QR codes + copyable manual SIP credentials (`1001`–`1016`), LAN/VPN endpoint switching, and companion `uhttpd -s :9443` TLS server with `0640` key permissions.
+- **Native C++17 `jio-voice-core` (`1.9–2.0 MB` static ARM64):** Optional static Mbed TLS 3.6.8 SIP Registrar, B2BUA, forked ringing across Browser + SIP extensions, `wss://:9444` 16 kHz AudioWorklet bridge, G.711 PCMU/PCMA + DTMF, and upstream Jio AirFiber JUICE (`:5068 TLS`) / JioFiber / Asterisk SIP trunking.
+- **AI Call Assistant, USB WAV Recording & Webhooks (Milestone 4):** Optional BYO keys for **OpenAI Realtime**, **ElevenLabs ConvAI**, and **Gemini Live** over outbound `wss://` to answer/screen calls (with instant live **Take over call**), USB-first 8 kHz mono WAV recording + inline Call History audio playback, and async HMAC-SHA256 webhooks.
+- **Built-In WireGuard Home VPN (`wg_home`):** Native OpenWrt kernel WireGuard management (`< 0.5 MB`) in **Settings -> Remote Access** with CGNAT/IPv6 reachability checks, non-colliding `wg_home` provisioning, per-device `.conf` + QR export, and automatic Voice VPN endpoint integration.
+- **Live Updater & Interactive Demo:** Added `jiospidown update [--check] [--voice]` CLI updater preserving settings/history/keys across `.apk`/`.ipk`/tarballs, plus full Voice / AI / WAV / virtual browser-calling demo support in `demo/` and `dev/mock.py`.
+
 ## 1.0.1
 
 - Replaced the mandatory 26-character setup token screen with OpenWrt router login (`rpcd`/`ubus` username & password) on supported OpenWrt routers, while keeping the SSH setup code as a collapsed fallback.

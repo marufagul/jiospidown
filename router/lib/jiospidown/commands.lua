@@ -58,13 +58,17 @@ M.LIST = {
   dot_preset = JD,
   -- Sign-in mode and dashboard credentials (auth.lua)
   auth_set = AU,
-  -- Voice tab: SIP extensions, trunk, engine control and preferences (voice.lua)
+  -- Voice tab: SIP extensions, trunk, AI screening, recording, webhooks and preferences (voice.lua)
   voice_ext_add = VO,
   voice_ext_del = VO,
   voice_ext_reveal = VO,
   voice_prefs = VO,
   voice_trunk = VO,
   voice_core_ctl = VO,
+  voice_ai = VO,
+  voice_record = VO,
+  voice_webhook = VO,
+  voice_rec_del = VO,
 }
 
 -- Argument kinds every feature may use. Each returns the cleaned value, or nil and a reason.

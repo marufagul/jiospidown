@@ -104,6 +104,35 @@ def vtpass(v):
     return v, None
 def vaction(v):
     return (v, None) if v in ('start', 'stop', 'restart', 'reload') else (None, 'action')
+def vbool(v):
+    return (v, None) if isinstance(v, bool) else (None, 'bool')
+def vai_prov(v):
+    return (v, None) if v in ('none', 'openai', 'elevenlabs', 'gemini') else (None, 'provider')
+def vai_mode(v):
+    return (v, None) if v in ('assistant', 'screen') else (None, 'mode')
+def vai_sec(v):
+    try: n = int(v)
+    except (TypeError, ValueError): return None, 'answer_after_s'
+    return (n, None) if 0 <= n <= 30 else (None, 'answer_after_s')
+def vprompt(v):
+    if not isinstance(v, str) or len(v) > 512 or re.search(r'[\x00-\x1f\x7f]', v): return None, 'system_prompt'
+    return v.strip(), None
+def vrec_target(v):
+    return (v, None) if v in ('usb', 'custom', 'off') else (None, 'target')
+def vrec_dir(v):
+    if not isinstance(v, str): return None, 'custom_dir'
+    if v == '' or (len(v) <= 128 and re.fullmatch(r'/[\w./\-]+', v) and '..' not in v): return v, None
+    return None, 'custom_dir'
+def vrec_mb(v):
+    try: n = int(v)
+    except (TypeError, ValueError): return None, 'max_mb'
+    return (n, None) if 10 <= n <= 50000 else (None, 'max_mb')
+def vurl(v):
+    if not isinstance(v, str): return None, 'url'
+    if v == '' or (len(v) <= 256 and re.match(r'^https?://[\w.\-_\[\]:]+', v) and not re.search(r'[\s\x00-\x1f\x7f<>"]', v)): return v, None
+    return None, 'url'
+def vrec_file(v):
+    return (v, None) if isinstance(v, str) and re.fullmatch(r'call_[A-Za-z0-9_-]+\.wav', v) else (None, 'file')
 
 # spool.lua ACTIONS, the dashboard's part ("?": optional)
 ACTIONS = {
@@ -125,6 +154,14 @@ ACTIONS = {
         'outbound_proxy?': vhost, 'user_agent?': vtstr,
     },
     'voice_core_ctl': {'action': vaction},
+    'voice_ai': {
+        'enabled': vbool, 'provider': vai_prov, 'api_key?': vtpass, 'model?': vtstr,
+        'agent_id?': vtstr, 'voice?': vtstr, 'system_prompt?': vprompt,
+        'answer_after_s?': vai_sec, 'mode?': vai_mode,
+    },
+    'voice_record': {'enabled': vbool, 'target?': vrec_target, 'custom_dir?': vrec_dir, 'max_mb?': vrec_mb},
+    'voice_webhook': {'enabled': vbool, 'url?': vurl, 'secret?': vtpass},
+    'voice_rec_del': {'file': vrec_file},
 }
 
 def validate(action, args):

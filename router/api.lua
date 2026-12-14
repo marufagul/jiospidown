@@ -214,6 +214,14 @@ local function remote_status() return res("200 OK", require("jiospidown.remote_s
 local function voice_status()
   return res("200 OK", require("jiospidown.voice").status({ sys = sys, cfg = cfg, base = BASE }))
 end
+local function voice_rec(req)
+  local fname = req.q("file") or ""
+  local p, why = require("jiospidown.voice").rec_file_path({ sys = sys, cfg = cfg, base = BASE }, fname)
+  if not p then return res(why == "file" and "400 Bad Request" or "404 Not Found", { error = why or "not_found" }) end
+  local d = readf(p)
+  if not d then return res("404 Not Found", { error = "not_found" }) end
+  return res("200 OK", nil, { raw = d, ctype = "audio/wav", headers = { ["Content-Disposition"] = 'inline; filename="' .. fname .. '"' } })
+end
 
 -- the outcome of a queued action (202 { queued } while the collector has not run it yet)
 local function result(req) return res(D.result(req.q("id") or "")) end
@@ -280,10 +288,17 @@ local OPS = {
   dot_preset = { method = "POST", action = "dot_preset" },
   auth_set = { method = "POST", action = "auth_set" },
   voice_status = { run = voice_status },
+  voice_rec = { run = voice_rec },
   voice_ext_add = { method = "POST", action = "voice_ext_add" },
   voice_ext_del = { method = "POST", action = "voice_ext_del" },
   voice_ext_reveal = { method = "POST", action = "voice_ext_reveal" },
   voice_prefs = { method = "POST", action = "voice_prefs" },
+  voice_trunk = { method = "POST", action = "voice_trunk" },
+  voice_core_ctl = { method = "POST", action = "voice_core_ctl" },
+  voice_ai = { method = "POST", action = "voice_ai" },
+  voice_record = { method = "POST", action = "voice_record" },
+  voice_webhook = { method = "POST", action = "voice_webhook" },
+  voice_rec_del = { method = "POST", action = "voice_rec_del" },
 }
 
 ------------------------------------------------------------------ routes

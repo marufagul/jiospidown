@@ -448,6 +448,185 @@ static void test_upstream_trunk_and_incoming_fork() {
   ::close(tr_fd);
 }
 
+static void test_wav_recorder_and_hmac() {
+  ++g_tests;
+  // Verify HMAC-SHA256 & base64_decode round-trip (RFC 4231 Test Case 2)
+  T_CHECK(hmac_sha256_hex("Jefe", "what do ya want for nothing?") ==
+          "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+  std::string msg = "Hello Jio Voice AI!";
+  auto b64 = base64_encode(reinterpret_cast<const uint8_t*>(msg.data()), msg.size());
+  auto dec = base64_decode(b64);
+  T_CHECK(std::string(dec.begin(), dec.end()) == msg);
+
+  std::string dir = "/tmp/jvc_rec_" + std::to_string(::getpid());
+  {
+    WavRecorder rec;
+    T_CHECK(rec.open(dir, "call_test1.wav"));
+    int16_t rx[160], tx[160];
+    for (int i = 0; i < 160; ++i) { rx[i] = 1000; tx[i] = 500; }
+    rec.push_rx_8k(rx, 160);
+    rec.push_tx_8k(tx, 160);
+    rec.flush(false);
+    rec.close();
+    T_CHECK(rec.data_bytes() == 320);
+  }
+  std::string wav = read_file_str(dir + "/call_test1.wav");
+  T_CHECK(wav.size() == 44 + 320);
+  T_CHECK(wav.compare(0, 4, "RIFF") == 0 && wav.compare(8, 8, "WAVEfmt ") == 0 && wav.compare(36, 4, "data") == 0);
+  int16_t first_sample = int16_t(uint8_t(wav[44]) | (uint8_t(wav[45]) << 8));
+  T_CHECK(first_sample == 1500);
+  std::string rm = "rm -rf '" + dir + "'";
+  if (::system(rm.c_str()) != 0) {}
+}
+
+static void test_ai_ws_bridge_and_webhook() {
+  ++g_tests;
+  // Loopback HTTP webhook sink + loopback OpenAI-compatible WS server
+  int hk_srv = ::socket(AF_INET, SOCK_STREAM, 0);
+  int ws_srv = ::socket(AF_INET, SOCK_STREAM, 0);
+  int one = 1;
+  ::setsockopt(hk_srv, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+  ::setsockopt(ws_srv, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+  sockaddr_in ha{}; ha.sin_family = AF_INET; ha.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  sockaddr_in wa{}; wa.sin_family = AF_INET; wa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  T_CHECK(::bind(hk_srv, reinterpret_cast<sockaddr*>(&ha), sizeof(ha)) == 0 && ::listen(hk_srv, 4) == 0);
+  T_CHECK(::bind(ws_srv, reinterpret_cast<sockaddr*>(&wa), sizeof(wa)) == 0 && ::listen(ws_srv, 4) == 0);
+  socklen_t hl = sizeof(ha); ::getsockname(hk_srv, reinterpret_cast<sockaddr*>(&ha), &hl);
+  socklen_t wl = sizeof(wa); ::getsockname(ws_srv, reinterpret_cast<sockaddr*>(&wa), &wl);
+  uint16_t hk_port = ntohs(ha.sin_port), ws_port = ntohs(wa.sin_port);
+
+  std::string dir = "/tmp/jvc_ai_" + std::to_string(::getpid());
+  std::string calls_f = dir + "/calls.json";
+  std::string rec_dir = dir + "/rec";
+
+  CoreConfig cfg;
+  cfg.sip_port = 0; cfg.ws_port = 0; cfg.ws_use_tls = false; cfg.ws_token = "tok_ai";
+  cfg.lan_ip = "127.0.0.1";
+  cfg.trunk.mode = "sip";
+  cfg.trunk.host = "127.0.0.1";
+  cfg.trunk.transport = "udp";
+  cfg.ai.enabled = true;
+  cfg.ai.provider = "openai";
+  cfg.ai.api_key = "sk-test-key";
+  cfg.ai.ws_url = "ws://127.0.0.1:" + std::to_string(ws_port) + "/realtime";
+  cfg.ai.answer_after_s = 0;
+  cfg.ai.system_prompt = "Answer test";
+  cfg.record.enabled = true;
+  cfg.record.dir = rec_dir;
+  cfg.webhook.enabled = true;
+  cfg.webhook.url = "http://127.0.0.1:" + std::to_string(hk_port) + "/hook";
+  cfg.webhook.secret = "wh_sec_123";
+
+  int tr_fd = ::socket(AF_INET, SOCK_DGRAM, 0);
+  sockaddr_in ta{}; ta.sin_family = AF_INET; ta.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  T_CHECK(::bind(tr_fd, reinterpret_cast<sockaddr*>(&ta), sizeof(ta)) == 0);
+  socklen_t tl = sizeof(ta); ::getsockname(tr_fd, reinterpret_cast<sockaddr*>(&ta), &tl);
+  cfg.trunk.port = ntohs(ta.sin_port);
+
+  int rtp_fd = ::socket(AF_INET, SOCK_DGRAM, 0);
+  sockaddr_in ra{}; ra.sin_family = AF_INET; ra.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  T_CHECK(::bind(rtp_fd, reinterpret_cast<sockaddr*>(&ra), sizeof(ra)) == 0);
+  socklen_t rl = sizeof(ra); ::getsockname(rtp_fd, reinterpret_cast<sockaddr*>(&ra), &rl);
+  uint16_t caller_rtp_port = ntohs(ra.sin_port);
+
+  VoiceEngine eng("", "", calls_f);
+  T_CHECK(eng.start(&cfg));
+
+  // Inbound call on trunk triggers webhook -> immediate answer_ai_call (answer_after_s = 0) -> WS upgrade
+  std::string sdp = "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\nm=audio " +
+                    std::to_string(caller_rtp_port) + " RTP/AVP 0\r\na=rtpmap:0 PCMU/8000\r\n";
+  std::string inv = "INVITE sip:01140001234@127.0.0.1 SIP/2.0\r\nVia: SIP/2.0/UDP 127.0.0.1:" + std::to_string(cfg.trunk.port) +
+                    ";branch=z9hG4bKai1\r\nFrom: <sip:+919800011122@127.0.0.1>;tag=t1\r\nTo: <sip:01140001234@127.0.0.1>\r\n"
+                    "Call-ID: ai-call-1\r\nCSeq: 1 INVITE\r\nContact: <sip:+919800011122@127.0.0.1:" + std::to_string(cfg.trunk.port) +
+                    ">\r\nContent-Type: application/sdp\r\nContent-Length: " + std::to_string(sdp.size()) + "\r\n\r\n" + sdp;
+  NetAddr eng_a{}; parse_numeric_ip("127.0.0.1", eng.sip_port(), eng_a);
+  ::sendto(tr_fd, inv.data(), inv.size(), 0, reinterpret_cast<sockaddr*>(&eng_a.ss), eng_a.len);
+
+  int ws_cli = -1, hk_cli = -1;
+  std::string ws_req_rx, hk_req_rx;
+  bool got_hook = false, sent_101 = false, got_200 = false;
+  uint16_t eng_rtp_port = 0;
+  for (int i = 0; i < 200 && (!got_hook || !got_200 || !sent_101); ++i) {
+    eng.step(2);
+    pollfd hp{ hk_srv, POLLIN, 0 };
+    if (hk_cli < 0 && ::poll(&hp, 1, 0) > 0) {
+      hk_cli = ::accept(hk_srv, nullptr, nullptr);
+      if (hk_cli >= 0) ::fcntl(hk_cli, F_SETFL, O_NONBLOCK);
+    }
+    if (hk_cli >= 0 && !got_hook) {
+      char hb[2048]; ssize_t hn = ::recv(hk_cli, hb, sizeof(hb), 0);
+      if (hn > 0) hk_req_rx.append(hb, size_t(hn));
+      if (hk_req_rx.find("\r\n\r\n") != std::string::npos && hk_req_rx.find("call.ringing") != std::string::npos) {
+        got_hook = true;
+        const char* okr = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok";
+        ssize_t sw = ::send(hk_cli, okr, std::strlen(okr), 0); (void)sw;
+        ::close(hk_cli); hk_cli = -1;
+      }
+    }
+    pollfd wp{ ws_srv, POLLIN, 0 };
+    if (ws_cli < 0 && ::poll(&wp, 1, 0) > 0) {
+      ws_cli = ::accept(ws_srv, nullptr, nullptr);
+      if (ws_cli >= 0) ::fcntl(ws_cli, F_SETFL, O_NONBLOCK);
+    }
+    if (ws_cli >= 0 && !sent_101) {
+      char wb[2048]; ssize_t wn = ::recv(ws_cli, wb, sizeof(wb), 0);
+      if (wn > 0) ws_req_rx.append(wb, size_t(wn));
+      if (ws_req_rx.find("\r\n\r\n") != std::string::npos) {
+        T_CHECK(ws_req_rx.find("Authorization: Bearer sk-test-key") != std::string::npos);
+        auto kp = ws_req_rx.find("Sec-WebSocket-Key: ");
+        T_CHECK(kp != std::string::npos);
+        std::string wk = ws_req_rx.substr(kp + 19, ws_req_rx.find("\r\n", kp + 19) - (kp + 19));
+        std::string resp = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
+                           ws_accept_key(wk) + "\r\n\r\n";
+        ssize_t sw = ::send(ws_cli, resp.data(), resp.size(), 0); (void)sw;
+        sent_101 = true;
+      }
+    }
+    pollfd tp{ tr_fd, POLLIN, 0 };
+    if (::poll(&tp, 1, 0) > 0) {
+      char sb[4096]; ssize_t sn = ::recv(tr_fd, sb, sizeof(sb), 0);
+      SipMsg sm;
+      if (sn > 0 && parse_sip_msg(std::string(sb, size_t(sn)), sm) && sm.status == 200) {
+        got_200 = true;
+        eng_rtp_port = parse_sdp(sm.body).port;
+      }
+    }
+  }
+  T_CHECK(got_hook && hk_req_rx.find("X-JioSpidown-Signature: t=") != std::string::npos && hk_req_rx.find("call.ringing") != std::string::npos);
+  T_CHECK(got_200 && eng_rtp_port > 0 && sent_101);
+
+  // Send OpenAI delta frame from mock WS -> expect RTP PCMU packet arrives at caller rtp_fd
+  uint8_t ulaw160[160]; std::memset(ulaw160, 0x55, sizeof(ulaw160));
+  std::string delta_json = "{\"type\":\"response.audio.delta\",\"delta\":\"" + base64_encode(ulaw160, 160) + "\"}";
+  auto wf = build_ws_frame(0x1, reinterpret_cast<const uint8_t*>(delta_json.data()), delta_json.size());
+  ssize_t ws_tx = ::send(ws_cli, wf.data(), wf.size(), 0); (void)ws_tx;
+
+  bool got_ai_rtp = false;
+  for (int i = 0; i < 60 && !got_ai_rtp; ++i) {
+    eng.step(2);
+    pollfd rp{ rtp_fd, POLLIN, 0 };
+    if (::poll(&rp, 1, 2) > 0) {
+      uint8_t rpkt[512]; ssize_t rn = ::recv(rtp_fd, rpkt, sizeof(rpkt), 0);
+      if (rn >= 172 && (rpkt[1] & 0x7F) == PT_PCMU) got_ai_rtp = true;
+    }
+  }
+  T_CHECK(got_ai_rtp);
+
+  eng.browser_hangup();
+  for (int i = 0; i < 20; ++i) eng.step(2);
+  std::string ch = read_file_str(calls_f);
+  Json cj;
+  T_CHECK(parse_json(ch, cj) && cj.kind == Json::Arr && !cj.arr.empty());
+  std::string rec_fn = cj.arr[0].str_or("rec_file");
+  T_CHECK(cj.arr[0].bool_or("ai_handled") && !rec_fn.empty());
+  T_CHECK(read_file_str(rec_dir + "/" + rec_fn).compare(0, 4, "RIFF") == 0);
+
+  eng.stop();
+  ::close(ws_cli); ::close(ws_srv); ::close(hk_srv); ::close(tr_fd); ::close(rtp_fd);
+  std::string rm = "rm -rf '" + dir + "'";
+  if (::system(rm.c_str()) != 0) {}
+}
+
 int main() {
   test_crypto();
   test_codec_and_dtmf();
@@ -456,6 +635,8 @@ int main() {
   test_live_b2bua_sip_rtp_and_wss();
   test_live_wss_tls();
   test_upstream_trunk_and_incoming_fork();
+  test_wav_recorder_and_hmac();
+  test_ai_ws_bridge_and_webhook();
   std::printf("voice-core: %d test groups passed (%s)\n", g_tests, VOICE_CORE_ORIGIN);
   return 0;
 }

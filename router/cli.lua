@@ -792,6 +792,49 @@ function CMD.voice(a)
   return 2
 end
 
+function CMD.update(a)
+  local raw = os.getenv("JIOSPIDOWN_RAW") or "https://raw.githubusercontent.com/marufagul/jiospidown/dist"
+  if a.url and a.url ~= "" then raw = a.url:gsub("/+$", "") end
+  local cur = version()
+  local vfile = "/tmp/jiospidown-upd-ver." .. tostring(sys.getuid())
+  local r, why = fetch(raw .. "/VERSION", vfile)
+  local latest = r and okexec(r) and (sys.readf(vfile) or ""):gsub("%s+$", "") or nil
+  sys.remove(vfile)
+  if not latest or not latest:match("^%d+%.%d+%.%d+$") then
+    err("could not check latest version from ", raw, why and (": " .. why) or "")
+    return 1
+  end
+  say("installed: ", cur)
+  say("latest:    ", latest)
+  if cur == latest and not a.force then
+    say("jiospidown is already up to date.")
+    return 0
+  end
+  if a.check then
+    say("update available: run `jiospidown update` to upgrade in place (settings & history stay intact).")
+    return 0
+  end
+  local sfile = "/tmp/jiospidown-upd-inst." .. tostring(sys.getuid())
+  local sr, swhy = fetch(raw .. "/install.sh", sfile)
+  local body = sr and okexec(sr) and sys.readf(sfile) or nil
+  if not body or not body:match("^#!/bin/sh") then
+    sys.remove(sfile)
+    err("failed to download valid installer from ", raw, swhy and (": " .. swhy) or "")
+    return 1
+  end
+  say("upgrading jiospidown ", cur, " -> ", latest, " ...")
+  local rc = sys.exec("JIOSPIDOWN_RAW=" .. q(raw) .. " sh " .. q(sfile))
+  sys.remove(sfile)
+  if not okexec(rc) then err("upgrade failed"); return 1 end
+  local cfg = cfgload()
+  local VO = require "jiospidown.voice"
+  if a.voice or VO.core_bin(sys, cfg) then
+    say("updating jio-voice-core companion engine ...")
+    CMD.voice({ "install" })
+  end
+  return 0
+end
+
 -- ensure a readable TLS keypair exists for the unprivileged web user (0640 root:jiospidown)
 function CMD._tls_cert()
   local hp = https_port()
@@ -857,6 +900,7 @@ local function help()
   say("  geo update [--url URL] [--sha256 HEX | --no-verify]   download the location database")
   say("  geo status                     which location database is in use")
   say("  voice [status|install|start|stop|restart]   local SIP & browser calling core")
+  say("  update [--check] [--voice]     check or upgrade jiospidown in place")
   say("  sync [status]                  cloud sync destinations: level, last upload, queue")
   say("  sync test [ID]                 reach a destination (libSQL: show its table layout)")
   say("  sync upgrade [ID] [--yes] [--old-rows-router ID]   move libSQL tables to layout 2 (asks first)")
@@ -881,6 +925,9 @@ local function parse(argv)
     local x = argv[i]
     if x == "--json" then a.json = true
     elseif x == "--reset" then a.reset = true
+    elseif x == "--check" then a.check = true
+    elseif x == "--force" then a.force = true
+    elseif x == "--voice" then a.voice = true
     elseif x == "--show-token" then a.show_token = true
     elseif x == "--no-verify" then a.no_verify = true
     elseif x == "--report" then a.report = true

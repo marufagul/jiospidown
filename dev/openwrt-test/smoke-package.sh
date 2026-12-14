@@ -90,7 +90,7 @@ check "doctor --report is redacted JSON" eval 'jiospidown doctor --report 2>/dev
 echo "  -- jiospidown setup"; jiospidown setup | mask
 check "setup --show-token prints the code in groups of five" eval '[ "$(jiospidown setup --show-token | tr -d - | tr a-z A-Z)" = "$(cat /etc/jiospidown/setup-token)" ] && jiospidown setup --show-token | grep -qx "[0-9a-z]\{5\}-[0-9a-z]\{5\}-[0-9a-z]\{5\}-[0-9a-z]\{5\}-[0-9a-z]\{6\}"'
 echo "  -- jiospidown logs -n 3"; jiospidown logs -n 3 | mask
-check "jiospidown url" eval '[ "$(jiospidown url)" = "http://127.0.0.1:9080/" ]'
+check "jiospidown url" eval 'U=$(jiospidown url); echo "$U" | grep -qx "http://127.0.0.1:9080/" && ! echo "$U" | grep -v "^http://127\.0\.0\.1:9080/$" | grep -qv "^https://127\.0\.0\.1:9443/$"'
 check "unknown command exits 2" eval 'jiospidown frobnicate >/dev/null 2>&1; [ $? = 2 ]'
 
 step "geo update from a local server"

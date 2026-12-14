@@ -34,7 +34,7 @@ Runs directly on your router at port <code>9080</code> — zero extra hardware, 
 - **Wi-Fi 4/5/6/7 Health, Airtime & Live Channel Scanner**: Displays per-client **MIMO streams** (`1×1` / `2×2`), **Wi-Fi generation**, live **airtime share %**, retry histograms, on-demand **Scan nearby Wi-Fi** channel surveys, DFS radar history, and a room-by-room coverage walkthrough with **Before/After dBm comparison** & **Report Export**.
 - **Privacy-First DNS & Ad Blocker**: Switch `stubby` DNS-over-TLS presets (`Cloudflare`, `Quad9`, `AdGuard Public`, or custom DoT) directly from Settings, toggle built-in `dnsmasq` ad blocking (`StevenBlack Unified` with atomic inode-safe host updates), and manage allowed domains.
 - **USB Storage & Local Homelab Visibility**: Surfaces mounted `/mnt/sd*` storage, flash-saving USB history database mode, `samba4`/`ksmbd`, `minidlna` (`:8200`), SIP voice (`hgw-voice`), USB print servers (`:9100`), and WireGuard/tun interfaces.
-- **Voice Hub & Companion HTTPS (`:9443`)**: Dedicated **Voice** view with dialpad, HTTPS microphone permission tester, SIP extension management (**QR setup + copyable manual credentials** for Linphone/Zoiper/MicroSIP), gateway LAN/WireGuard endpoint switching, and call history.
+- **Voice Hub, Native C++ SIP Core & Companion HTTPS (`:9443` / `:9444`)**: Call straight from your browser (`AudioWorklet` over HTTPS/WSS) or connect Zoiper / Linphone / MicroSIP via **1-scan QR OR copyable manual SIP credentials** (`1001`–`1016`), fork-ring across browser + phones, bridge **Jio AirFiber JUICE (`:5068 TLS`)**, **JioFiber VLAN 406**, or **Asterisk / BYO SIP trunks**, and browse live Call History via the optional **`1.9 MB` static `jio-voice-core`** engine (`jiospidown voice install`).
 - **Built-in WireGuard Home VPN (`< 0.5 MB`)**: Configure a dedicated `wg_home` kernel WireGuard VPN in **Settings -> Remote access**, detect CGNAT vs IPv6 endpoints, and mint per-device `.conf` profiles & QR codes cleanly alongside existing tunnels.
 - **History, Global Data Map & Actions**: `1H` to `30D` traffic charts, 30-day behavioral Insights, offline DB-IP/iptoasn country & latency globe, instant `nftables` device blocking, and 30-second `.pcap` captures.
 
@@ -51,7 +51,39 @@ Runs directly on your router at port <code>9080</code> — zero extra hardware, 
   </tr>
 </table>
 
-See every page (Insights, Topology, Radios, Live Channel Scanner, Live Connections, Logs, Settings) in **[docs/features.md](docs/features.md)** with screenshots stored in **[docs/images/](docs/images/)** and supported hardware in **[docs/hardware.md](docs/hardware.md)**.
+See every page (Voice Hub, Insights, Topology, Radios, Live Channel Scanner, Live Connections, Logs, Settings) in **[docs/features.md](docs/features.md)** with screenshots stored in **[docs/images/](docs/images/)** and supported hardware in **[docs/hardware.md](docs/hardware.md)**.
+
+---
+
+<a id="voice-hub"></a>
+
+## Voice Hub, Browser Calling & Home VPN Topology
+
+Turn any OpenWrt router into a self-hosted voice hub — make and receive **free LAN/VPN intercom calls** or bridge your **Jio landline / Asterisk PBX** straight from a browser tab or softphone, with **no mobile voice pack needed** while roaming.
+
+### Architecture & End-to-End Call Flow
+
+<p align="center">
+  <a href="docs/screens/voice-topo.png"><img src="docs/screens/voice-topo.png" alt="jiospidown Voice and WireGuard Home VPN End-to-End Architecture Topology" width="100%"></a>
+</p>
+
+### What You Can Do on the Voice Tab
+
+<p align="center">
+  <a href="docs/screens/voice.png"><img src="docs/screens/voice.png" alt="jiospidown Voice Tab UI showing Dialer, Upstream SIP/Jio Trunk, Extension QR and Manual SIP Credentials, and Call History" width="100%"></a>
+</p>
+
+- **Zero-App Browser Calling (HTTPS `:9443` + WSS `:9444`)**: Open the Voice tab over HTTPS and talk directly from your laptop or phone mic using the built-in 16 kHz `AudioWorklet` bridge (PCMU/PCMA G.711 transcoding + RFC 4733 DTMF tones inside `jio-voice-core`).
+- **One-Scan QR + Manual SIP Credentials (`1001`–`1016`)**: Add up to 16 local/VPN extensions and provision Linphone, Zoiper Free, MicroSIP, or IP desk phones in seconds — either scan the QR code or click **Show / Copy** for individual `Server`, `Port`, `Transport`, `Username`, `Auth ID`, and `Password` fields (`0640` protected on router flash).
+- **Simultaneous Fork-Ringing & Free Intercom**: Dial extension-to-extension (`1001` ↔ `1002` ↔ `Browser`) with zero carrier charges, or have incoming trunk/PSTN calls ring your browser and registered phones at the same time — first to answer wins cleanly.
+- **Built-in Jio & Asterisk Trunk Support**: Switch cleanly between **Local Intercom Only**, **Jio AirFiber JUICE (`127.0.0.1:5068` TLS)**, or **JioFiber / Asterisk / BYO SIP Trunk** (`UDP / TCP / TLS` with MD5 Digest auth).
+- **Call Anywhere Over Built-In WireGuard Home VPN (`< 0.5 MB`)**: Configure `wg_home` in **Settings -> Remote Access** and flip the Voice credential box between **Home LAN (`192.168.1.1`)** and **WireGuard VPN (`10.66.66.1`)** so you can answer your home number over mobile 5G/Wi-Fi without opening SIP ports to the internet.
+- **Built on Our Prior Jio Voice Projects**: Continues the research and production setups from **[marufagul/openwrt-jiofiber-voice-lan](https://github.com/marufagul/openwrt-jiofiber-voice-lan)** (native JioFiber VLAN 406 SIP routing on OpenWrt) and **[marufagul/jiofiber-asterisk-global-pbx](https://github.com/marufagul/jiofiber-asterisk-global-pbx)** (global WireGuard + Asterisk PJSIP calling from anywhere).
+
+| Component | Package / Binary | Footprint | Install |
+|---|---|---|---|
+| Dashboard + Lua control plane + `wg_home` | `jiospidown` (`PKGARCH=all`) | ~`350 KB` | Default install |
+| Optional Native SIP + Media Engine (`Mbed TLS 3.6.8`) | `jio-voice-core` (`static`, zero `.so` deps) | ~`1.9 MB` (ARM64) | `jiospidown voice install` |
 
 ---
 
@@ -97,15 +129,15 @@ Recommended companion packages on OpenWrt:
 On first visit, JioSpidown lets you sign in directly with your **OpenWrt router login** (`rpcd`/`ubus`) or configure a dedicated **dashboard username & password** (switchable anytime in **Settings -> This browser**).
 
 ```sh
-jiospidown status     # Service state, PID, setup completion & LAN URL
-jiospidown url        # Print dashboard address
-jiospidown key        # Print or regenerate (--new) dashboard access key
-jiospidown status     # Service state, PIDs (HTTP + TLS :9443) & LAN URL
-jiospidown url        # Print dashboard HTTP & HTTPS URLs
-jiospidown listen     # Set listen port / addresses or --tls off|port
-jiospidown doctor     # Check router capabilities & show missing package fixes
-jiospidown geo update # Download/refresh offline geo.bin database for Data Map
-jiospidown logs       # View recent collector logs
+jiospidown status        # Service state, PIDs (HTTP + TLS :9443 + voice-core) & URLs
+jiospidown url           # Print dashboard HTTP & HTTPS URLs
+jiospidown key           # Print or regenerate (--new) dashboard access key
+jiospidown listen        # Set listen port / addresses or --tls off|port
+jiospidown voice install # Download/install static jio-voice-core (~1.9 MB) for browser/SIP calling
+jiospidown voice status  # Show jio-voice-core engine, WSS port & SIP registration status
+jiospidown doctor        # Check router capabilities & show missing package fixes
+jiospidown geo update    # Download/refresh offline geo.bin database for Data Map
+jiospidown logs          # View recent collector logs
 ```
 
 For secure remote viewing over built-in **WireGuard Home VPN**, **Tailscale**, or **Cloudflare Tunnel**, see **[docs/remote-access.md](docs/remote-access.md)**. For optional long-term worker sync, see **[docs/cloud-sync.md](docs/cloud-sync.md)**.

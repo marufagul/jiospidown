@@ -66,9 +66,17 @@ Two-pane daily device usage log (`30` days kept on USB or flash) alongside a sea
 
 ![Logs](images/logs.png)
 
+### Voice Hub, Browser Calling & Home VPN
+
+Make and receive calls directly from a browser microphone (`https://router:9443/voice` + `wss://router:9444`) using the optional lightweight `jio-voice-core` engine (~`1.9 MB` static C++17 with Mbed TLS 3.6.8), or scan QR codes / copy manual SIP credentials (`Server`, `Port`, `Transport`, `Username`, `Auth ID`, `Password`) for Linphone, Zoiper Free, and MicroSIP. Supports free local intercom (`1001`–`1016`), simultaneous fork-ringing, upstream **Jio AirFiber JUICE (`:5068 TLS`)**, **JioFiber VLAN 406**, and **Asterisk / BYO SIP trunks**, plus built-in **WireGuard Home VPN (`wg_home`)** endpoint switching. Built on our earlier work in [openwrt-jiofiber-voice-lan](https://github.com/marufagul/openwrt-jiofiber-voice-lan) and [jiofiber-asterisk-global-pbx](https://github.com/marufagul/jiofiber-asterisk-global-pbx).
+
+![Voice Tab UI](screens/voice.png)
+
+![Voice & Home VPN Architecture](screens/voice-topo.png)
+
 ### Settings
 
-Jio router services card (WAN VLAN / `464XLAT` / WED offload telemetry, one-click `stubby` DoT upstream switcher, USB mounts, Samba/MiniDLNA, SIP voice, USB printer, tunnels), router resources, Ad Blocker toggle/allowlist, recording & privacy toggles, cloud sync, Tailscale / Cloudflare Tunnel setup, setup wizard deep links, and OpenWrt / custom dashboard authentication switcher.
+Jio router services card (WAN VLAN / `464XLAT` / WED offload telemetry, one-click `stubby` DoT upstream switcher, USB mounts, Samba/MiniDLNA, SIP voice, USB printer, tunnels), router resources, Ad Blocker toggle/allowlist, recording & privacy toggles, cloud sync, Tailscale / WireGuard Home VPN (`wg_home`) / Cloudflare Tunnel setup, setup wizard deep links, and OpenWrt / custom dashboard authentication switcher.
 
 ![Settings](images/settings.png)
 
@@ -85,6 +93,8 @@ Jio router services card (WAN VLAN / `464XLAT` / WED offload telemetry, one-clic
 | Device internet block | `nftables` (`fw4`) or `iptables` | Button disabled |
 | Crash diagnostics | Kernel `pstore` / `ramoops` | Restarts logged without cause |
 | Packet capture | `tcpdump-mini` | Button disabled |
+| Browser & SIP trunk calling | `jio-voice-core` (`jiospidown voice install`) | QR/manual SIP extension & mic check only |
+| Built-in WireGuard Home VPN | `wireguard-tools` + kernel `wireguard` | WireGuard toggle shows install hint |
 
 Run `jiospidown doctor` over SSH to inspect every check and copy-paste commands for missing capabilities.
 

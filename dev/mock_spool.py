@@ -94,6 +94,16 @@ def vtrans(v):
     return (v, None) if v in ('udp', 'tcp', 'tls') else (None, 'transport')
 def vhost(v):
     return (v, None) if isinstance(v, str) and len(v) <= 128 and re.fullmatch(r'[\w.\-:]*', v) else (None, 'gateway_host')
+def vtmode(v):
+    return (v, None) if v in ('none', 'hgw', 'sip') else (None, 'mode')
+def vtstr(v):
+    if not isinstance(v, str) or len(v) > 128 or re.search(r'[\x00-\x1f\x7f<>"\']', v): return None, 'trunk'
+    return v.strip(), None
+def vtpass(v):
+    if not isinstance(v, str) or len(v) > 128 or re.search(r'[\x00-\x1f\x7f]', v): return None, 'password'
+    return v, None
+def vaction(v):
+    return (v, None) if v in ('start', 'stop', 'restart', 'reload') else (None, 'action')
 
 # spool.lua ACTIONS, the dashboard's part ("?": optional)
 ACTIONS = {
@@ -109,6 +119,12 @@ ACTIONS = {
     'voice_ext_del': {'ext': vext},
     'voice_ext_reveal': {'ext': vext},
     'voice_prefs': {'sip_port?': vport, 'transport?': vtrans, 'gateway_host?': vhost},
+    'voice_trunk': {
+        'mode': vtmode, 'host?': vhost, 'port?': vport, 'transport?': vtrans,
+        'user?': vtstr, 'password?': vtpass, 'domain?': vhost, 'realm?': vtstr,
+        'outbound_proxy?': vhost, 'user_agent?': vtstr,
+    },
+    'voice_core_ctl': {'action': vaction},
 }
 
 def validate(action, args):

@@ -1,7 +1,8 @@
-/* jiospidown Voice page (www/voice.js): HTTPS mic check, dialpad, SIP extensions with QR + manual credentials,
-   and call history. Copyright (c) 2026 marufagul (https://github.com/marufagul/jiospidown) — Personal, Non-Commercial License. */
+/* jiospidown Voice page (www/voice.js): HTTPS mic check, live AudioWorklet WSS calling, SIP extensions
+   with QR + manual credentials, upstream Jio/SIP trunk setup, and call history.
+   Copyright (c) 2026 marufagul (https://github.com/marufagul/jiospidown) — Personal, Non-Commercial License. */
 (() => {
-const { $, esc, toast, copyText } = window.JIOSPIDOWN_KIT;
+const { $, esc, toast, copyText, ago } = window.JIOSPIDOWN_KIT;
 const { call, say } = window.JIOSPIDOWN_CALL;
 const QR = window.JIOSPIDOWN_QR;
 
@@ -10,11 +11,15 @@ const VO = {
   err: '',
   at: 0,
   num: '',
-  revealed: null,    // { ext, label, secret }
+  revealed: null,
   showPass: false,
-  epMode: 'lan',     // 'lan' | 'vpn'
+  epMode: 'lan',
   busy: false,
   mic: { on: false, lvl: 0, err: '', stream: null, ctx: null, raf: 0 },
+  ws: null,
+  wsOk: false,
+  call: { state: 'idle', dir: '', remote: '', ext: '', muted: false, dur: 0, timer: 0, since: 0 },
+  audio: { ctx: null, stream: null, worklet: null, proc: null, playNext: 0 },
   sig: '',
 };
 
@@ -29,18 +34,49 @@ function cleanPhone(v) {
   return String(v || '').replace(/[^\d+*# -]/g, '').slice(0, 24);
 }
 
+function fmtDur(s) {
+  const n = Math.max(0, Math.floor(Number(s) || 0));
+  const m = Math.floor(n / 60), r = n % 60;
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+}
+
+function resampleTo16k(floatBuf, inRate) {
+  if (!floatBuf || !floatBuf.length || !inRate) return new Int16Array(0);
+  if (inRate === 16000) {
+    const out = new Int16Array(floatBuf.length);
+    for (let i = 0; i < floatBuf.length; i++) {
+      const s = Math.max(-1, Math.min(1, floatBuf[i]));
+      out[i] = s < 0 ? Math.round(s * 32768) : Math.round(s * 32767);
+    }
+    return out;
+  }
+  const ratio = inRate / 16000;
+  const outLen = Math.max(1, Math.floor(floatBuf.length / ratio));
+  const out = new Int16Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const pos = i * ratio;
+    const idx = Math.floor(pos), frac = pos - idx;
+    const a = floatBuf[idx] || 0;
+    const b = floatBuf[Math.min(idx + 1, floatBuf.length - 1)] || a;
+    const v = Math.max(-1, Math.min(1, a + (b - a) * frac));
+    out[i] = v < 0 ? Math.round(v * 32768) : Math.round(v * 32767);
+  }
+  return out;
+}
+
 function httpsUrl(port) {
-  const p = port || 9443;
-  const h = location.hostname;
-  return `https://${h}:${p}/voice`;
+  return `https://${location.hostname}:${port || 9443}/voice`;
 }
 
 function gwSummary(st) {
   const g = (st && st.gateway) || {};
-  if (g.core) return ['ok', 'Voice core ready'];
-  if (g.juice) return ['ok', 'Jio JUICE gateway detected (:5068)'];
+  const c = (st && st.core) || {};
+  if (c.running && c.trunk && c.trunk.registered) return ['ok', `Engine + ${c.trunk.mode.toUpperCase()} online`];
+  if (c.running) return ['ok', 'Voice core online'];
+  if (g.juice) return ['ok', 'Jio JUICE gateway (:5068)'];
+  if (g.core_installed || g.core) return ['warn', 'Voice core stopped'];
   if (g.sip_ready) return ['ok', 'SIP port active'];
-  return ['off', 'Local intercom / SIP config mode'];
+  return ['off', 'SIP provisioning mode'];
 }
 
 function toneFor(digit) {
@@ -79,7 +115,7 @@ async function toggleMic() {
     return paint(true);
   }
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     const AC = window.AudioContext || window.webkitAudioContext;
     const ctx = new AC();
     const src = ctx.createMediaStreamSource(stream);
@@ -104,6 +140,179 @@ async function toggleMic() {
       : 'No working microphone was found on this device.';
     paint(true);
   }
+}
+
+// Inline AudioWorklet processor capturing 16 kHz mono Int16 in 320-sample (20 ms) frames
+const WORKLET_CODE = `
+class JvcCapture extends AudioWorkletProcessor {
+  constructor(opts) {
+    super();
+    this.ratio = sampleRate / 16000;
+    this.frac = 0;
+    this.last = 0;
+    this.buf = new Int16Array(320);
+    this.pos = 0;
+  }
+  process(inputs) {
+    const ch = inputs && inputs[0] && inputs[0][0];
+    if (!ch) return true;
+    while (this.frac < ch.length) {
+      const idx = Math.floor(this.frac), f = this.frac - idx;
+      const a = idx >= 0 ? ch[idx] : this.last;
+      const b = idx + 1 < ch.length ? ch[idx + 1] : a;
+      const s = Math.max(-1, Math.min(1, a + (b - a) * f));
+      this.buf[this.pos++] = s < 0 ? (s * 32768) | 0 : (s * 32767) | 0;
+      if (this.pos >= 320) {
+        const send = this.buf;
+        this.buf = new Int16Array(320);
+        this.pos = 0;
+        this.port.postMessage(send.buffer, [send.buffer]);
+      }
+      this.frac += this.ratio;
+    }
+    this.frac -= ch.length;
+    this.last = ch[ch.length - 1] || 0;
+    return true;
+  }
+}
+registerProcessor('jvc-capture', JvcCapture);
+`;
+
+function stopCallAudio() {
+  if (VO.call.timer) { clearInterval(VO.call.timer); VO.call.timer = 0; }
+  if (VO.audio.worklet) { try { VO.audio.worklet.disconnect(); } catch (e) {} VO.audio.worklet = null; }
+  if (VO.audio.proc) { try { VO.audio.proc.disconnect(); } catch (e) {} VO.audio.proc = null; }
+  if (VO.audio.stream) VO.audio.stream.getTracks().forEach(t => t.stop());
+  VO.audio.stream = null;
+  if (VO.audio.ctx) VO.audio.ctx.close().catch(() => {});
+  VO.audio.ctx = null;
+  VO.audio.playNext = 0;
+}
+
+async function startCallAudio() {
+  if (VO.audio.ctx) return true;
+  if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    toast('Open HTTPS :' + ((VO.st && VO.st.https && VO.st.https.port) || 9443) + ' for live call audio', 'bad');
+    return false;
+  }
+  stopMic();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AC();
+    if (ctx.state === 'suspended') await ctx.resume();
+    const src = ctx.createMediaStreamSource(stream);
+    const sendFrame = buf => {
+      if (VO.ws && VO.ws.readyState === 1 && VO.call.state === 'active' && !VO.call.muted) VO.ws.send(buf);
+    };
+    if (ctx.audioWorklet) {
+      const url = URL.createObjectURL(new Blob([WORKLET_CODE], { type: 'application/javascript' }));
+      await ctx.audioWorklet.addModule(url);
+      URL.revokeObjectURL(url);
+      const node = new AudioWorkletNode(ctx, 'jvc-capture');
+      node.port.onmessage = ev => sendFrame(ev.data);
+      src.connect(node);
+      node.connect(ctx.destination); // silent pass to keep graph active without feedback because output=0 channels
+      VO.audio.worklet = node;
+    } else {
+      const sp = ctx.createScriptProcessor(1024, 1, 1);
+      let acc = [];
+      sp.onaudioprocess = ev => {
+        const pcm = resampleTo16k(ev.inputBuffer.getChannelData(0), ctx.sampleRate);
+        for (let i = 0; i < pcm.length; i++) acc.push(pcm[i]);
+        while (acc.length >= 320) {
+          const out = new Int16Array(acc.splice(0, 320));
+          sendFrame(out.buffer);
+        }
+      };
+      src.connect(sp);
+      sp.connect(ctx.destination);
+      VO.audio.proc = sp;
+    }
+    VO.audio.stream = stream;
+    VO.audio.ctx = ctx;
+    VO.audio.playNext = ctx.currentTime + 0.04;
+    return true;
+  } catch (e) {
+    toast('Microphone error: ' + (e.message || 'blocked'), 'bad');
+    return false;
+  }
+}
+
+function playIncomingPcm(abuf) {
+  const ctx = VO.audio.ctx;
+  if (!ctx) return;
+  const i16 = new Int16Array(abuf);
+  if (!i16.length) return;
+  const buf = ctx.createBuffer(1, i16.length, 16000);
+  const f32 = buf.getChannelData(0);
+  for (let i = 0; i < i16.length; i++) f32[i] = i16[i] / 32768;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.connect(ctx.destination);
+  const now = ctx.currentTime;
+  if (VO.audio.playNext < now || VO.audio.playNext > now + 0.35) VO.audio.playNext = now + 0.02;
+  src.start(VO.audio.playNext);
+  VO.audio.playNext += buf.duration;
+}
+
+function connectWs() {
+  const st = VO.st;
+  const c = st && st.core;
+  if (!window.isSecureContext || !c || !c.running || !c.ws_port || !c.ws_token) return;
+  if (VO.ws && (VO.ws.readyState === 0 || VO.ws.readyState === 1)) return;
+  try {
+    const ws = new WebSocket(`wss://${location.hostname}:${c.ws_port}/?token=${encodeURIComponent(c.ws_token)}`);
+    ws.binaryType = 'arraybuffer';
+    ws.onopen = () => {
+      VO.wsOk = true;
+      ws.send(JSON.stringify({ type: 'hello' }));
+      paint(true);
+    };
+    ws.onmessage = async ev => {
+      if (ev.data instanceof ArrayBuffer) {
+        playIncomingPcm(ev.data);
+        return;
+      }
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === 'status' && msg.call) {
+          const prev = VO.call.state;
+          VO.call.state = msg.call.state || 'idle';
+          VO.call.dir = msg.call.dir || '';
+          VO.call.remote = msg.call.remote || '';
+          VO.call.muted = !!msg.call.muted;
+          VO.call.dur = Number(msg.call.dur || 0);
+          if (VO.call.state === 'active' && prev !== 'active') {
+            VO.call.since = Date.now() - VO.call.dur * 1000;
+            if (!VO.call.timer) VO.call.timer = setInterval(() => {
+              const d = $('voCallDur');
+              if (d && VO.call.state === 'active') d.textContent = fmtDur((Date.now() - VO.call.since) / 1000);
+            }, 500);
+            await startCallAudio();
+          }
+          if (VO.call.state === 'idle' && prev !== 'idle') {
+            stopCallAudio();
+            load(true);
+          }
+          paint(true);
+        } else if (msg.type === 'error' && msg.message) {
+          toast(msg.message, 'bad');
+        }
+      } catch (e) {}
+    };
+    ws.onclose = () => { VO.ws = null; VO.wsOk = false; stopCallAudio(); paint(true); };
+    ws.onerror = () => { VO.wsOk = false; };
+    VO.ws = ws;
+  } catch (e) {}
+}
+
+function sendWs(obj) {
+  if (VO.ws && VO.ws.readyState === 1) {
+    VO.ws.send(JSON.stringify(obj));
+    return true;
+  }
+  return false;
 }
 
 function activeCreds(st, rev) {
@@ -180,9 +389,31 @@ function paintCredBox(st) {
   </div>`;
 }
 
+function paintCallBanner(st) {
+  const c = VO.call;
+  const cs = c.state || 'idle';
+  if (cs === 'idle') return '';
+  const dur = fmtDur(c.since ? (Date.now() - c.since) / 1000 : c.dur);
+  const incoming = cs === 'ringing' && c.dir === 'in';
+  return `<div class="vocall ${incoming ? 'in' : ''}">
+    <div class="vocall-top">
+      <div>
+        <b>${incoming ? 'Incoming call' : cs === 'ringing' ? 'Ringing…' : 'In call'}</b>
+        <div class="mono sen">${esc(c.remote || 'Unknown')}</div>
+      </div>
+      <code class="mono" id="voCallDur">${esc(dur)}</code>
+    </div>
+    <div class="vobar">
+      ${incoming ? `<button type="button" class="btn2" data-vact="answer">Answer</button>` : ''}
+      ${cs === 'active' ? `<button type="button" class="btn2 ghost" data-vact="mute">${c.muted ? 'Unmute' : 'Mute'}</button>` : ''}
+      <button type="button" class="btn2 ghost dng" data-vact="hangup">${incoming ? 'Decline' : 'Hang up'}</button>
+    </div>
+  </div>`;
+}
+
 function paint(force) {
   const el = $('voiceBody'); if (!el || !$('v-voice').classList.contains('on')) return;
-  const sig = JSON.stringify([VO.st, VO.err, VO.revealed, VO.showPass, VO.epMode, VO.busy, VO.mic.on, VO.mic.err]);
+  const sig = JSON.stringify([VO.st, VO.err, VO.revealed, VO.showPass, VO.epMode, VO.busy, VO.mic.on, VO.mic.err, VO.wsOk, VO.call.state, VO.call.muted, VO.call.remote]);
   if (!force && sig === VO.sig) return;
   VO.sig = sig;
 
@@ -201,52 +432,98 @@ function paint(force) {
   const st = VO.st;
   const https = st.https || {};
   const prefs = st.prefs || {};
+  const core = st.core || {};
+  const trk = st.trunk || {};
   const exts = Array.isArray(st.extensions) ? st.extensions : [];
   const calls = Array.isArray(st.calls) ? st.calls : [];
+  const onlineSet = new Set((core.registered_exts || []).map(x => String(x.ext)));
   const [gk, gt] = gwSummary(st);
   const secure = window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
+  const canCall = !!(secure && core.running && VO.wsOk);
 
   const micBanner = !secure
     ? `<div class="inset xr act lv-warn" role="status">
         <div>
           <b>Browser microphone needs HTTPS</b>
           <small>${https.listening
-            ? `Open the router's secure address on port ${https.port} to test or use your microphone.`
-            : 'Enable HTTPS on port ' + (https.port || 9443) + ' in router settings to unlock browser microphone access.'}</small>
+            ? `Open the router's secure address on port ${https.port} to call from your browser.`
+            : 'Enable HTTPS on port ' + (https.port || 9443) + ' in router settings to unlock browser calls.'}</small>
         </div>
         ${https.listening ? `<a class="btn2" href="${esc(httpsUrl(https.port))}">Open HTTPS :${esc(String(https.port))}</a>` : ''}
       </div>`
     : `<div class="vomic">
         <div class="vomic-top">
-          <span><b>Microphone</b> <small class="dim">${VO.mic.on ? 'Listening live' : 'Ready on HTTPS'}</small></span>
+          <span><b>Microphone &amp; WebRTC</b> <small class="dim">${VO.wsOk ? 'WSS audio linked' : core.running ? 'Connecting WSS…' : 'Ready on HTTPS'}</small></span>
           <button type="button" class="btn2 ghost vsm" id="voMicBtn" data-vact="mic">${VO.mic.on ? 'Stop test' : 'Test mic'}</button>
         </div>
         <div class="bar"><b id="voMicFill" style="width:${VO.mic.lvl}%"></b></div>
         ${VO.mic.err ? `<p class="red2">${esc(VO.mic.err)}</p>` : ''}
       </div>`;
 
+  const engineAction = (st.gateway && st.gateway.core_installed && !core.running)
+    ? `<div class="inset xr act lv-warn"><div><b>Voice Core installed but stopped</b><small>Start jio-voice-core for browser calling &amp; SIP registrar.</small></div><button type="button" class="btn2 vsm" data-vact="core-start" ${VO.busy ? 'disabled' : ''}>Start engine</button></div>`
+    : (!(st.gateway && st.gateway.core_installed)
+      ? `<p class="note">Install the optional <code>jio-voice-core</code> engine (<code>jiospidown voice install</code>, ~1.9 MB) for browser calling &amp; local SIP bridging; extensions on the right work immediately with Asterisk / Linphone / Zoiper.</p>`
+      : '');
+
   const dialSide = `<div class="side">
     <div class="card2">
       <div class="th"><h2>Voice &amp; Dialer</h2><div class="r"><span class="rpill">${esc(gt)}</span></div></div>
       ${micBanner}
+      ${paintCallBanner(st)}
       <div class="vodial">
         <div class="voinput-row">
-          <input class="xin sen mono" id="voNum" type="tel" inputmode="tel" autocomplete="off" spellcheck="false" placeholder="Enter phone or extension" aria-label="Phone number" value="${esc(keepNum)}">
+          <input class="xin ${keepNum ? 'sen ' : ''}mono" id="voNum" type="tel" inputmode="tel" autocomplete="off" spellcheck="false" placeholder="Phone number or ext (e.g. 1001)" aria-label="Phone number" value="${esc(keepNum)}">
           <button type="button" class="btn2 ghost vsm" data-vact="bksp" aria-label="Backspace">Del</button>
         </div>
         <div class="vopad" role="group" aria-label="Dial pad">
           ${padKeys.map(([d, sub]) => `<button type="button" class="vokey" data-vd="${esc(d)}"><b>${esc(d)}</b>${sub ? `<small>${sub}</small>` : ''}</button>`).join('')}
         </div>
         <div class="vobar">
-          <button type="button" class="btn2" data-vact="dial" ${st.gateway && st.gateway.core ? '' : 'disabled'}>Call from browser</button>
+          <button type="button" class="btn2" data-vact="dial" ${canCall && VO.call.state === 'idle' ? '' : 'disabled'}>Call from browser</button>
           <button type="button" class="btn2 ghost" data-vact="clear">Clear</button>
         </div>
-        ${!(st.gateway && st.gateway.core) ? `<p class="note">Browser-to-PSTN audio bridge installs separately; SIP extensions on the right work immediately with Linphone, Zoiper Free, or MicroSIP.</p>` : ''}
+        ${engineAction}
       </div>
     </div>
 
     <div class="card2">
-      <div class="th"><h2>Gateway settings</h2></div>
+      <div class="th"><h2>Upstream SIP / Jio trunk</h2>${core.trunk && core.trunk.registered ? '<div class="r"><span class="tag ok">Registered</span></div>' : ''}</div>
+      <form class="votrk" id="voTrunkForm" novalidate>
+        <label><span>Gateway mode</span>
+          <select class="xin" id="vtMode">
+            <option value="none"${trk.mode === 'none' ? ' selected' : ''}>Local intercom only (no ISP trunk)</option>
+            <option value="hgw"${trk.mode === 'hgw' ? ' selected' : ''}>Jio AirFiber JUICE (:5068 TLS)</option>
+            <option value="sip"${trk.mode === 'sip' ? ' selected' : ''}>JioFiber / Asterisk / SIP trunk</option>
+          </select>
+        </label>
+        <div class="voform-grid">
+          <label><span>Trunk host / IP</span><input class="xin sen" id="vtHost" type="text" placeholder="127.0.0.1 or ims.jio.com" value="${esc(trk.host || '')}"></label>
+          <label><span>Port</span><input class="xin" id="vtPort" type="number" min="1024" max="65535" value="${esc(String(trk.port || 5060))}"></label>
+        </div>
+        <div class="voform-grid">
+          <label><span>Transport</span>
+            <select class="xin" id="vtTrans">
+              <option value="udp"${trk.transport === 'udp' ? ' selected' : ''}>UDP</option>
+              <option value="tcp"${trk.transport === 'tcp' ? ' selected' : ''}>TCP</option>
+              <option value="tls"${trk.transport === 'tls' ? ' selected' : ''}>TLS</option>
+            </select>
+          </label>
+          <label><span>SIP domain / realm</span><input class="xin sen" id="vtDom" type="text" placeholder="Optional" value="${esc(trk.domain || '')}"></label>
+        </div>
+        <div class="voform-grid">
+          <label><span>SIP number / user</span><input class="xin sen" id="vtUser" type="text" placeholder="+91..." value="${esc(trk.user || '')}"></label>
+          <label><span>Trunk password</span><input class="xin sen" id="vtPass" type="password" placeholder="${trk.has_password ? '•••••• (saved)' : 'Optional'}" value=""></label>
+        </div>
+        <div class="vobar">
+          <button type="submit" class="btn2 ghost" ${VO.busy ? 'disabled' : ''}>Save trunk</button>
+          ${core.running ? `<button type="button" class="btn2 ghost" data-vact="core-restart" ${VO.busy ? 'disabled' : ''}>Restart engine</button>` : ''}
+        </div>
+      </form>
+    </div>
+
+    <div class="card2">
+      <div class="th"><h2>Local SIP server</h2></div>
       <form class="voprefs" id="voPrefsForm" novalidate>
         <div class="voform-grid">
           <label><span>SIP port</span><input class="xin" id="voPort" type="number" min="1024" max="65535" value="${esc(String(prefs.sip_port || 5060))}"></label>
@@ -258,41 +535,54 @@ function paint(force) {
             </select>
           </label>
         </div>
-        <label class="vofl"><span>Custom host / DDNS (optional)</span><input class="xin" id="voHost" type="text" autocomplete="off" spellcheck="false" placeholder="${esc((st.hosts && st.hosts.lan) || '192.168.1.1')}" value="${esc(prefs.gateway_host || '')}"></label>
+        <label class="vofl"><span>Custom host / DDNS (optional)</span><input class="xin${prefs.gateway_host ? ' sen' : ''}" id="voHost" type="text" autocomplete="off" spellcheck="false" placeholder="${esc((st.hosts && st.hosts.lan) || '192.168.1.1')}" value="${esc(prefs.gateway_host || '')}"></label>
         <div class="vobar"><button type="submit" class="btn2 ghost" ${VO.busy ? 'disabled' : ''}>Save settings</button></div>
       </form>
-      <p class="note vofoot">Voice &amp; provisioning module by <b>marufagul</b> · Personal, Non-Commercial License.</p>
+      <p class="note vofoot">Voice core &amp; provisioning by <b>marufagul</b> · Personal, Non-Commercial License.</p>
     </div>
   </div>`;
 
   const extRows = exts.length
-    ? `<ul class="rows">${exts.map(e => `<li class="voext">
-        <span class="who"><code class="mono sen">${esc(e.ext)}</code><span><b>${esc(e.label || 'SIP device')}</b></span></span>
-        <span class="voext-acts">
-          <button type="button" class="btn2 ghost vsm" data-vact="reveal" data-vext="${esc(e.ext)}">QR &amp; credentials</button>
-          <button type="button" class="btn2 ghost dng vsm" data-vact="del-ext" data-vext="${esc(e.ext)}">Remove</button>
-        </span>
-      </li>`).join('')}</ul>`
+    ? `<ul class="rows">${exts.map(e => {
+        const up = onlineSet.has(String(e.ext));
+        return `<li class="voext">
+          <span class="who">
+            <code class="mono sen">${esc(e.ext)}</code>
+            <span><b>${esc(e.label || 'SIP device')}</b></span>
+            <span class="voext-st ${up ? 'on' : ''}"><i></i>${up ? 'Online' : 'Offline'}</span>
+          </span>
+          <span class="voext-acts">
+            <button type="button" class="btn2 ghost vsm" data-vact="reveal" data-vext="${esc(e.ext)}">QR &amp; credentials</button>
+            <button type="button" class="btn2 ghost dng vsm" data-vact="del-ext" data-vext="${esc(e.ext)}">Remove</button>
+          </span>
+        </li>`;
+      }).join('')}</ul>`
     : `<div class="nod">No SIP extensions yet. Add one above to generate a QR code and manual login fields.</div>`;
 
   const callRows = calls.length
     ? `<div class="tblwrap"><table class="t-mid"><thead><tr><th>Time</th><th>Direction</th><th>Number</th><th>Device</th><th class="r">Duration</th><th>Status</th></tr></thead><tbody>
-        ${calls.slice(0, 50).map(c => `<tr>
-          <td>${esc(c.time || '—')}</td>
-          <td>${esc(c.direction || '—')}</td>
-          <td class="sen">${esc(c.remote || '—')}</td>
-          <td>${esc(c.ext || '—')}</td>
-          <td class="r">${c.duration != null ? esc(String(c.duration)) + 's' : '—'}</td>
-          <td><span class="tag">${esc(c.status || 'logged')}</span></td>
-        </tr>`).join('')}
+        ${calls.slice(0, 50).map(c => {
+          const when = c.time || (c.ts && ago ? ago(c.ts) : '—');
+          const dir = c.direction || c.dir || '—';
+          const num = c.remote || c.peer || '—';
+          const dur = c.duration != null ? c.duration : c.dur;
+          return `<tr>
+            <td>${esc(when)}</td>
+            <td>${esc(dir)}</td>
+            <td class="sen">${esc(num)}</td>
+            <td class="sen">${esc(c.ext || '—')}</td>
+            <td class="r">${dur != null ? esc(String(dur)) + 's' : '—'}</td>
+            <td><span class="tag">${esc(c.status || 'logged')}</span></td>
+          </tr>`;
+        }).join('')}
       </tbody></table></div>`
-    : `<div class="nod">No calls logged yet. Call logs and recordings appear here once calls are placed.</div>`;
+    : `<div class="nod">No calls logged yet. Calls across browser, softphones, and trunk appear here automatically.</div>`;
 
   const rightMain = `<div class="mainc">
     <div class="card2">
       <div class="th"><h2>SIP extensions &amp; softphone setup</h2><span class="note">Connect Linphone, Zoiper Free, or MicroSIP over Wi-Fi or WireGuard VPN</span></div>
       <form class="voext-add" id="voExtForm" novalidate>
-        <input class="xin" id="voNewExt" type="text" inputmode="numeric" pattern="[0-9]{3,5}" maxlength="5" placeholder="Ext (e.g. 101)" aria-label="Extension number" value="${esc(keepExt)}">
+        <input class="xin" id="voNewExt" type="text" inputmode="numeric" pattern="[0-9]{3,5}" maxlength="5" placeholder="Ext (e.g. 1001)" aria-label="Extension number" value="${esc(keepExt)}">
         <input class="xin" id="voNewLbl" type="text" maxlength="32" placeholder="Device label (e.g. Pixel 8)" aria-label="Device label" value="${esc(keepLbl)}">
         <button type="submit" class="btn2" ${VO.busy ? 'disabled' : ''}>Create extension</button>
       </form>
@@ -315,6 +605,7 @@ async function load(force) {
     VO.st = await call('x', 'voice_status');
     VO.err = '';
     VO.at = Date.now();
+    connectWs();
   } catch (f) {
     VO.err = say(f) || 'Could not load voice status.';
   }
@@ -332,6 +623,7 @@ document.addEventListener('click', async e => {
   if (kp) {
     const inp = $('voNum'); if (!inp) return;
     const d = kp.dataset.vd;
+    if (VO.call.state === 'active') sendWs({ type: 'dtmf', digit: d });
     VO.num = cleanPhone(inp.value + d);
     inp.value = VO.num;
     toneFor(d);
@@ -350,6 +642,28 @@ document.addEventListener('click', async e => {
   if (a === 'refresh') return load(true);
   if (a === 'hide-cred') { VO.revealed = null; VO.showPass = false; return paint(true); }
   if (a === 'toggle-pass') { VO.showPass = !VO.showPass; return paint(true); }
+
+  if (a === 'dial') {
+    const target = cleanPhone(($('voNum')?.value || VO.num)).trim();
+    if (!target) { toast('Enter a phone number or extension', 'bad'); return $('voNum')?.focus(); }
+    if (await startCallAudio()) {
+      if (!sendWs({ type: 'dial', target })) toast('Audio bridge not connected (HTTPS required)', 'bad');
+    }
+    return;
+  }
+  if (a === 'answer') { if (await startCallAudio()) sendWs({ type: 'answer' }); return; }
+  if (a === 'hangup') { sendWs({ type: 'hangup' }); stopCallAudio(); return; }
+  if (a === 'mute') { sendWs({ type: 'mute', on: !VO.call.muted }); return; }
+
+  if (a === 'core-start' || a === 'core-restart') {
+    VO.busy = true; paint(true);
+    try {
+      await call('x', 'voice_core_ctl', { action: a === 'core-start' ? 'start' : 'restart' });
+      toast('Voice engine updated');
+      await load(true);
+    } catch (f) { toast(say(f) || 'Could not update engine.', 'bad'); }
+    finally { VO.busy = false; paint(true); }
+  }
 
   if (a === 'reveal') {
     const ext = act.dataset.vext;
@@ -381,7 +695,7 @@ document.addEventListener('submit', async e => {
     e.preventDefault();
     const ext = ($('voNewExt')?.value || '').trim();
     const label = ($('voNewLbl')?.value || '').trim();
-    if (!/^\d{3,5}$/.test(ext)) { toast('Enter a 3 to 5 digit extension (e.g. 101).', 'bad'); return $('voNewExt')?.focus(); }
+    if (!/^\d{3,5}$/.test(ext)) { toast('Enter a 3 to 5 digit extension (e.g. 1001).', 'bad'); return $('voNewExt')?.focus(); }
     VO.busy = true; paint(true);
     try {
       const r = await call('x', 'voice_ext_add', { ext, ...(label ? { label } : {}) });
@@ -396,6 +710,28 @@ document.addEventListener('submit', async e => {
     } finally { VO.busy = false; paint(true); }
   }
 
+  if (f.id === 'voTrunkForm') {
+    e.preventDefault();
+    const mode = $('vtMode')?.value || 'none';
+    const host = ($('vtHost')?.value || '').trim();
+    const port = Number($('vtPort')?.value || 5060);
+    const transport = $('vtTrans')?.value || 'udp';
+    const domain = ($('vtDom')?.value || '').trim();
+    const user = ($('vtUser')?.value || '').trim();
+    const password = $('vtPass')?.value || '';
+    VO.busy = true; paint(true);
+    try {
+      await call('x', 'voice_trunk', {
+        mode, host, port, transport, domain, user,
+        ...(password ? { password } : {}),
+      });
+      toast('Saved upstream SIP trunk');
+      await load(true);
+    } catch (err) {
+      toast(say(err) || 'Could not save trunk.', 'bad');
+    } finally { VO.busy = false; paint(true); }
+  }
+
   if (f.id === 'voPrefsForm') {
     e.preventDefault();
     const sip_port = Number($('voPort')?.value || 5060);
@@ -404,7 +740,7 @@ document.addEventListener('submit', async e => {
     VO.busy = true; paint(true);
     try {
       await call('x', 'voice_prefs', { sip_port, transport, gateway_host });
-      toast('Saved voice gateway settings');
+      toast('Saved local SIP settings');
       await load(true);
     } catch (err) {
       toast(say(err) || 'Could not save voice settings.', 'bad');
@@ -416,5 +752,5 @@ document.addEventListener('input', e => {
   if (e.target && e.target.id === 'voNum') VO.num = cleanPhone(e.target.value);
 });
 
-window.JSP_VOICE = { draw, cleanPhone, activeCreds, stopMic, data: () => VO.st };
+window.JSP_VOICE = { draw, cleanPhone, activeCreds, resampleTo16k, stopMic, data: () => VO.st };
 })();

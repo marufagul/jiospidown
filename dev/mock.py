@@ -378,9 +378,15 @@ def adstate():
             'link': None if managed else 'http://192.168.1.1:3000'}
 WRITES = ('rename', 'block', 'unblock', 'capture', 'adblock', 'adblock_update', 'adblock_allow', 'wifi_save', 'wifi_del',
           'features', 'sync_apply', 'sync_remove', 'sync_test', 'chan_set', 'dot_preset',
-          'voice_ext_add', 'voice_ext_del', 'voice_ext_reveal', 'voice_prefs')
+          'voice_ext_add', 'voice_ext_del', 'voice_ext_reveal', 'voice_prefs', 'voice_trunk', 'voice_core_ctl')
 VOICE = {
-    'prefs': {'sip_port': 5068, 'transport': 'tls', 'gateway_host': ''},
+    'prefs': {'sip_port': 5060, 'ws_port': 9444, 'transport': 'udp', 'gateway_host': ''},
+    'trunk': {
+        'mode': 'hgw', 'host': '127.0.0.1', 'port': 5068, 'transport': 'tls',
+        'user': '+911140001234', 'password': 'JioMockTrunkSecret',
+        'domain': 'ims.jio.com', 'realm': '', 'outbound_proxy': '', 'user_agent': 'JUICEJFV-1.4.11',
+    },
+    'core_running': True,
     'extensions': [{'ext': '1001', 'label': 'Primary Phone', 'secret': 'JioMockSip1001Sec', 'created_at': int(time.time()) - 86400}],
     'calls': [
         {'id': 'c1', 'ts': int(time.time()) - 3200, 'dir': 'out', 'peer': '+911122334455', 'ext': '1001', 'dur': 142, 'status': 'answered'},
@@ -389,15 +395,33 @@ VOICE = {
 }
 def voice_status():
     vpn_ip = '10.66.66.1' if REMOTE[0] and REMOTE[0].wg.get('managed') else None
+    tr = VOICE['trunk']
+    running = bool(VOICE.get('core_running', True))
+    sip_port = int(VOICE['prefs'].get('sip_port') or 5060)
+    ws_port = int(VOICE['prefs'].get('ws_port') or 9444)
     return {
         'v': 1,
         'origin': {'author': 'marufagul', 'repo': 'https://github.com/marufagul/jiospidown', 'module': 'jiospidown-voice-v1'},
         'user_agent': 'JioSpidown-Voice/1.0 (marufagul)',
         'https': {'port': 9443, 'enabled': True, 'listening': True, 'has_tls_lib': True},
         'hosts': {'lan': VOICE['prefs']['gateway_host'] or '192.168.1.1', 'vpn': vpn_ip},
-        'gateway': {'kind': 'juice' if OPT['device'] == 'jio' else 'none', 'juice': OPT['device'] == 'jio', 'core': False, 'sip_ready': OPT['device'] == 'jio',
-                    'ports': {'sip_5060': False, 'sip_tls_5061': True, 'juice_5068': OPT['device'] == 'jio', 'juice_https_8443': OPT['device'] == 'jio'}},
+        'gateway': {'kind': 'core' if running else ('juice' if OPT['device'] == 'jio' else 'none'),
+                    'juice': OPT['device'] == 'jio', 'core': True, 'core_installed': True, 'core_running': running,
+                    'sip_ready': running or OPT['device'] == 'jio',
+                    'ports': {'sip_5060': running, 'sip_tls_5061': True, 'juice_5068': OPT['device'] == 'jio', 'juice_https_8443': OPT['device'] == 'jio'}},
+        'core': {
+            'installed': True, 'running': running, 'version': '1.0.0' if running else None, 'uptime_s': 420 if running else 0,
+            'sip_port': sip_port, 'ws_port': ws_port, 'ws_token': 'demo_ws_token_0000',
+            'registered_exts': [{'ext': e['ext'], 'ip': '192.168.1.15', 'ua': 'Linphone/5.2'} for e in VOICE['extensions']] if running else [],
+            'trunk': {'mode': tr['mode'], 'registered': running and tr['mode'] != 'none', 'code': 200 if (running and tr['mode'] != 'none') else 0},
+            'call': {'state': 'idle'},
+        },
         'prefs': dict(VOICE['prefs']),
+        'trunk': {
+            'mode': tr['mode'], 'host': tr['host'], 'port': tr['port'], 'transport': tr['transport'],
+            'user': tr['user'], 'has_password': bool(tr.get('password')), 'domain': tr['domain'],
+            'realm': tr['realm'], 'outbound_proxy': tr['outbound_proxy'], 'user_agent': tr['user_agent'],
+        },
         'extensions': [{'ext': e['ext'], 'label': e['label'], 'created_at': e['created_at'], 'has_secret': True} for e in VOICE['extensions']],
         'calls': VOICE['calls'],
     }
@@ -420,6 +444,19 @@ def write(op, a):
         for k in ('sip_port', 'transport', 'gateway_host'):
             if k in a: VOICE['prefs'][k] = a[k]
         return 200, {'ok': True, 'prefs': dict(VOICE['prefs'])}
+    if op == 'voice_trunk':
+        tr = VOICE['trunk']
+        for k in ('mode', 'host', 'port', 'transport', 'user', 'domain', 'realm', 'outbound_proxy', 'user_agent'):
+            if k in a and a[k] is not None:
+                if k == 'user_agent' and not a[k]: continue
+                tr[k] = a[k]
+        if a.get('password'): tr['password'] = a['password']
+        return 200, {'ok': True, 'mode': tr['mode'], 'origin': {'author': 'marufagul', 'repo': 'https://github.com/marufagul/jiospidown', 'module': 'jiospidown-voice-v1'}}
+    if op == 'voice_core_ctl':
+        act = a['action']
+        if act == 'stop': VOICE['core_running'] = False
+        elif act in ('start', 'restart'): VOICE['core_running'] = True
+        return 200, {'ok': True, 'action': act}
     if op == 'dot_preset':
         p = a['preset']; prov, host = DOT_MAP[p]
         DOT_PRESET.update({'preset': p, 'provider': prov, 'auth_host': host})

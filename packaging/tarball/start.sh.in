@@ -46,3 +46,16 @@ if ! { [ -f $R/httpd.pid ] && kill -0 "$(cat $R/httpd.pid)" 2>/dev/null; }; then
     echo "jiospidown: neither uhttpd nor tcpsvd found; no web server" >>$R/err.log
   fi
 fi
+if ! { [ -f $R/voice-core.pid ] && kill -0 "$(cat $R/voice-core.pid)" 2>/dev/null; }; then
+  VI=$(lua $B/cli.lua _init-voice 2>/dev/null)
+  if [ -n "$VI" ]; then
+    VB=$(printf '%s\n' "$VI" | sed -n '1p')
+    VC=$(printf '%s\n' "$VI" | sed -n '2p')
+    VS=$(printf '%s\n' "$VI" | sed -n '3p')
+    VL=$(printf '%s\n' "$VI" | sed -n '4p')
+    if [ -n "$VB" ] && [ -x "$VB" ]; then
+      "$VB" --config "$VC" --status "$VS" --calls "$VL" </dev/null >/dev/null 2>>$R/err.log &
+      echo $! > $R/voice-core.pid
+    fi
+  fi
+fi

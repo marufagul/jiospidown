@@ -75,6 +75,26 @@ jobs:
   # The smoke tests of the built packages and bundles, each suite on its own runner. The version
   # is picked and committed here as in the release job (never pushed from here), so the bundles
   # and the release folder are the ones the release job builds from the same commit.
+  voice_core:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install cross compiler for arm64
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu g++-aarch64-linux-gnu binutils-aarch64-linux-gnu bzip2
+      - name: Build static jio-voice-core binaries (amd64 + arm64) and run C++ tests
+        run: sh dev/build-voice-core.sh "linux-amd64 linux-arm64"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice-core
+          path: |
+            dist/voice-core/jio-voice-core-*
+            dist/voice-core/SHA256SUMS
+          if-no-files-found: error
+
   smoke:
     needs: packages
     runs-on: ubuntu-24.04-arm
@@ -145,7 +165,7 @@ jobs:
           if-no-files-found: ignore
 
   release:
-    needs: [tests, smoke]
+    needs: [tests, smoke, voice_core]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     env:
@@ -187,6 +207,11 @@ jobs:
           name: packages
           path: dist/packages
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: voice-core
+          path: dist/voice-core
+
       - name: Checks and artifacts (dev/release.sh --artifacts)
         run: sh dev/release.sh --artifacts
 
@@ -194,11 +219,14 @@ jobs:
         run: |
           V=${{ steps.ver.outputs.version }}
           OUT=dist/release/$V
+          if [ -d dist/voice-core ]; then
+            cp dist/voice-core/jio-voice-core-* "$OUT"/
+          fi
           git push origin HEAD:main
           git tag -a "v$V" -m "jiospidown $V"
           git push origin "v$V"
           gh release create "v$V" --title "jiospidown $V" --notes-file "$OUT/NOTES.md" --latest \
-            "$OUT"/*.apk "$OUT"/*.ipk "$OUT"/*.tgz "$OUT"/install.sh "$OUT"/geo.bin "$OUT"/geo.bin.sha256 "$OUT"/SHA256SUMS
+            "$OUT"/*.apk "$OUT"/*.ipk "$OUT"/*.tgz "$OUT"/install.sh "$OUT"/geo.bin "$OUT"/geo.bin.sha256 "$OUT"/jio-voice-core-* "$OUT"/SHA256SUMS
 
       # The same files on the "dist" branch, one commit that replaces the last, for
       # raw.githubusercontent.com: install.sh and `jiospidown geo update` download from there (no API
@@ -208,7 +236,7 @@ jobs:
           V=${{ steps.ver.outputs.version }}
           git worktree add --orphan -b dist-new "$RUNNER_TEMP/dist"
           cp dist/release/$V/*.apk dist/release/$V/*.ipk dist/release/$V/*.tgz dist/release/$V/install.sh \
-             dist/release/$V/geo.bin dist/release/$V/geo.bin.sha256 dist/release/$V/SHA256SUMS "$RUNNER_TEMP/dist/"
+             dist/release/$V/geo.bin dist/release/$V/geo.bin.sha256 dist/release/$V/jio-voice-core-* dist/release/$V/SHA256SUMS "$RUNNER_TEMP/dist/"
           echo "$V" > "$RUNNER_TEMP/dist/VERSION"
           printf '# jiospidown %s\n\nThe latest release'"'"'s files, for install.sh and `jiospidown geo update`. Made by the Release workflow; every release replaces this branch.\n' "$V" > "$RUNNER_TEMP/dist/README.md"
           cd "$RUNNER_TEMP/dist"

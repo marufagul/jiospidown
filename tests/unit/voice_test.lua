@@ -14,6 +14,10 @@ T.test("voice: provenance metadata and validation rules", function()
   T.ok(CMD.validate("voice_prefs", { sip_port = 5068, transport = "tls", gateway_host = "192.168.1.1" }))
   T.ok(not CMD.validate("voice_prefs", { sip_port = 80 }), "privileged sip_port rejected")
   T.ok(not CMD.validate("voice_prefs", { transport = "ws" }), "unsupported transport rejected")
+  T.ok(CMD.validate("voice_trunk", { mode = "hgw", host = "127.0.0.1", port = 5068, transport = "tls", user = "+911140001234", password = "sec", domain = "ims.jio.com", user_agent = "JUICEJFV-1.4.11" }))
+  T.ok(not CMD.validate("voice_trunk", { mode = "invalid" }), "unknown trunk mode rejected")
+  T.ok(CMD.validate("voice_core_ctl", { action = "restart" }))
+  T.ok(not CMD.validate("voice_core_ctl", { action = "destroy" }), "invalid core action rejected")
 end)
 
 T.test("voice: extension lifecycle keeps secrets out of status() polling", function()
@@ -67,5 +71,47 @@ T.test("voice: extension lifecycle keeps secrets out of status() polling", funct
   T.eq(#VOICE.status(ctx).extensions, 0)
   local nf, nf_err = h.voice_ext_reveal({ ext = "1001" })
   T.eq(nf, nil); T.eq(nf_err, "not_found")
+  sb:close()
+end)
+
+T.test("voice: trunk config, ws_token, and core binary lifecycle", function()
+  local sb = SB.new(T)
+  local ctx = { sys = sb.sys, cfg = sb.cfg, base = sb.cfg.base }
+  local h = VOICE.handlers(ctx)
+
+  local store_path = VOICE.ensure_store(ctx)
+  T.ok(sb.sys.exists(store_path), "ensure_store creates voice.json")
+  local st0 = VOICE.status(ctx)
+  T.ok(type(st0.core.ws_token) == "string" and #st0.core.ws_token >= 16, "ws_token initialized")
+
+  -- control fails cleanly before jio-voice-core binary is installed
+  local c0, c0_err = h.voice_core_ctl({ action = "start" })
+  T.eq(c0, nil); T.eq(c0_err, "not_installed")
+
+  -- configure upstream Jio HGW trunk and confirm password is never leaked in status()
+  local tr, tr_err = h.voice_trunk({
+    mode = "hgw", host = "127.0.0.1", port = 5068, transport = "tls",
+    user = "+911140001234", password = "TopSecretPassword", domain = "ims.jio.com",
+    user_agent = "JUICEJFV-1.4.11",
+  })
+  T.ok(tr and tr.ok, tr_err)
+  T.eq(tr.mode, "hgw")
+  local st1 = VOICE.status(ctx)
+  T.eq(st1.trunk.mode, "hgw")
+  T.eq(st1.trunk.port, 5068)
+  T.eq(st1.trunk.transport, "tls")
+  T.eq(st1.trunk.user, "+911140001234")
+  T.eq(st1.trunk.has_password, true)
+  T.eq(st1.trunk.password, nil)
+
+  -- simulate installed jio-voice-core ELF in base dir
+  sb.sys.writef(sb.cfg.base .. "/jio-voice-core", "\127ELFdummy")
+  T.eq(VOICE.core_bin(sb.sys, sb.cfg), sb.cfg.base .. "/jio-voice-core")
+  local st2 = VOICE.status(ctx)
+  T.eq(st2.core.installed, true)
+  T.eq(st2.gateway.core_installed, true)
+  local rl = h.voice_core_ctl({ action = "reload" })
+  T.ok(rl and rl.ok)
+  T.eq(rl.action, "reload")
   sb:close()
 end)

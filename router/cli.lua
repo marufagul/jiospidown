@@ -541,6 +541,13 @@ function CMD.status()
     if hp > 0 and has_uhttpd_tls() then
       say("  web_tls:    ", listening(hp) and "listening" or "not listening", " on HTTPS port ", tostring(hp))
     end
+    local VO = require "jiospidown.voice"
+    local vbin = VO.core_bin(sys, cfg)
+    if vbin then
+      local vst = VO.status({ sys = sys, cfg = cfg, base = BASE })
+      local vc = vst.core or {}
+      say("  voice_core: ", vc.running and ("running (" .. (vc.version or "?") .. ", SIP :" .. tostring(vc.sip_port) .. ", WSS :" .. tostring(vc.ws_port) .. ")") or ("installed (" .. vbin .. ", stopped)"))
+    end
     for _, u in ipairs(urls()) do say("  open:       ", u) end
   end
   say("  data:       ", data, " (", tostring(sys.dirkb(data)), " kB)")
@@ -708,6 +715,83 @@ function CMD._listen_tls()
   return #a > 0 and 0 or 1
 end
 
+function CMD._init_voice()
+  local en = get("voice", "enabled")
+  if en == "0" or en == "off" or en == "false" then return 1 end
+  local cfg = cfgload()
+  local VO = require "jiospidown.voice"
+  local bin = VO.core_bin(sys, cfg)
+  if not bin then return 1 end
+  CMD._tls_cert()
+  local ctx = { sys = sys, cfg = cfg, base = BASE }
+  local vcfg = VO.ensure_store(ctx)
+  local vstat = (cfg.run_dir or "/tmp/jiospidown") .. "/voice-core.json"
+  local vcalls = (cfg.data_dir or (BASE .. "/data")) .. "/voice/calls.json"
+  say(bin)
+  say(vcfg)
+  say(vstat)
+  say(vcalls)
+  return 0
+end
+
+function CMD.voice(a)
+  local sub = a[1] or "status"
+  local cfg = cfgload()
+  local VO = require "jiospidown.voice"
+  local ctx = { sys = sys, cfg = cfg, base = BASE }
+  if sub == "status" then
+    local vst = VO.status(ctx)
+    local bin = VO.core_bin(sys, cfg)
+    say("voice core: ", bin or "not installed (jiospidown voice install)")
+    say("  running:  ", tostring(vst.core and vst.core.running == true))
+    if vst.core and vst.core.running then
+      say("  ports:    SIP :", tostring(vst.core.sip_port), ", WSS :", tostring(vst.core.ws_port), ", exts online: ", tostring(#(vst.core.registered_exts or {})))
+      say("  trunk:    ", tostring((vst.core.trunk and vst.core.trunk.mode) or "none"),
+          vst.core.trunk and vst.core.trunk.registered and " (registered)" or "")
+    end
+    return 0
+  end
+  if sub == "start" or sub == "stop" or sub == "restart" then
+    local h = VO.handlers(ctx)
+    local r, why = h.voice_core_ctl({ action = sub })
+    if not r then err("voice ", sub, " failed: ", tostring(why)); return 1 end
+    say("voice core ", sub, ": ok")
+    return 0
+  end
+  if sub == "install" then
+    local dest = settings().src == "uci" and "/usr/libexec/jiospidown/jio-voice-core" or (BASE .. "/jio-voice-core")
+    local part = dest .. ".part"
+    sys.exec("mkdir -p " .. q(dest:match("^(.*)/[^/]+$")))
+    if a.file then
+      if not sys.exists(a.file) then err("no such file: ", a.file); return 1 end
+      sys.exec("cp " .. q(a.file) .. " " .. q(part))
+    else
+      local arch = (sys.sh("uname -m"):gsub("%s+$", ""))
+      local tag = (arch == "aarch64" or arch == "arm64") and "linux-arm64" or (arch:match("arm") and "linux-arm" or "linux-amd64")
+      local url = a.url or get("voice", "core_url") or ("https://raw.githubusercontent.com/marufagul/jiospidown/dist/jio-voice-core-" .. tag)
+      say("downloading ", url, " ...")
+      local r, why = fetch(url, part)
+      if not okexec(r) then sys.remove(part); err("download failed", why and (": " .. why) or ""); return 1 end
+    end
+    local f = sys.open(part, "rb"); local magic = f and f:read(4); if f then f:close() end
+    if magic ~= "\127ELF" then sys.remove(part); err("invalid executable binary (expected ELF)"); return 1 end
+    if a.sha256 and a.sha256 ~= "" then
+      local got = sha256(part)
+      if got ~= a.sha256:lower() then sys.remove(part); err("checksum mismatch: ", tostring(got)); return 1 end
+    end
+    sys.exec("chmod 0755 " .. q(part))
+    sys.rename(part, dest)
+    VO.ensure_store(ctx)
+    CMD._tls_cert()
+    say("installed ", dest)
+    local r = restart_service()
+    if r then say("service ", r) end
+    return 0
+  end
+  err("usage: jiospidown voice [status | install [--file PATH | --url URL] [--sha256 HEX] | start | stop | restart]")
+  return 2
+end
+
 -- ensure a readable TLS keypair exists for the unprivileged web user (0640 root:jiospidown)
 function CMD._tls_cert()
   local hp = https_port()
@@ -772,6 +856,7 @@ local function help()
   say("  setup [--show-token | --reset]   the one-time setup code for the browser wizard")
   say("  geo update [--url URL] [--sha256 HEX | --no-verify]   download the location database")
   say("  geo status                     which location database is in use")
+  say("  voice [status|install|start|stop|restart]   local SIP & browser calling core")
   say("  sync [status]                  cloud sync destinations: level, last upload, queue")
   say("  sync test [ID]                 reach a destination (libSQL: show its table layout)")
   say("  sync upgrade [ID] [--yes] [--old-rows-router ID]   move libSQL tables to layout 2 (asks first)")
@@ -810,7 +895,7 @@ local function parse(argv)
     elseif x == "--dry-run" then a.dry_run = true
     elseif x == "--level" then a.level = argv[i + 1]; i = i + 1
     elseif x == "-f" then a.f = true
-    elseif x == "--url" or x == "--sha256" or x == "-n" then a[x:gsub("^%-+", "")] = argv[i + 1]; i = i + 1
+    elseif x == "--url" or x == "--sha256" or x == "--file" or x == "-n" then a[x:gsub("^%-+", "")] = argv[i + 1]; i = i + 1
     elseif x:match("^%-") then a.bad = x
     else a[#a + 1] = x end
     i = i + 1

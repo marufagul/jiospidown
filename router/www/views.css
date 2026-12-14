@@ -1336,6 +1336,15 @@
 #v-voice .vocred-kv .v{display:inline-flex; align-items:center; gap:6px; justify-content:flex-end; flex-wrap:wrap}
 #v-voice .vocred-all{padding-top:var(--s2); justify-content:flex-end}
 #v-voice .vofoot{margin:0; padding-top:var(--s2); border-top:1px solid var(--hair)}
+#v-voice .vocall{display:grid; gap:var(--s2); padding:var(--s3); border-radius:var(--r-in); background:color-mix(in srgb,var(--blue) 12%,var(--inset)); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--blue) 35%,transparent)}
+#v-voice .vocall.in{background:color-mix(in srgb,var(--ok) 14%,var(--inset)); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ok) 45%,transparent)}
+#v-voice .vocall-top{display:flex; align-items:center; justify-content:space-between; gap:var(--s2)}
+#v-voice .voext-st{display:inline-flex; align-items:center; gap:6px; font-size:var(--fs-cap); color:var(--t2)}
+#v-voice .voext-st i{width:7px; height:7px; border-radius:50%; background:var(--t3); display:inline-block}
+#v-voice .voext-st.on{color:var(--ok)}
+#v-voice .voext-st.on i{background:var(--ok)}
+#v-voice .votrk{display:grid; gap:var(--s3); margin-top:var(--s2)}
+#v-voice .votrk label{display:grid; gap:4px; font-size:var(--fs-cap); color:var(--t2)}
 #v-remote .wqpbox{display:grid; gap:var(--s3); padding:var(--s4); border-radius:var(--r-in); background:var(--inset)}
 #v-remote .wqconf{margin:0; padding:var(--s3); border-radius:var(--r-ctl); background:var(--tile); box-shadow:inset 0 0 0 1px var(--hair); max-height:190px; overflow:auto; white-space:pre-wrap}
 #v-remote .wqadd{display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:var(--s2); align-items:center}

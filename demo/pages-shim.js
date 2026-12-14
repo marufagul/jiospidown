@@ -182,9 +182,9 @@
       DB.state.features = Object.assign(DB.state.features || {}, body);
       return jsonRes({ ok: true, features: DB.state.features });
     }
-    if (op === 'voice_status') return jsonRes(DB.voice || { v: 1, origin: { author: 'marufagul' }, https: { port: 9443, enabled: true, listening: true, has_tls_lib: true }, hosts: { lan: '192.168.1.1', vpn: '10.66.66.1' }, gateway: { kind: 'juice', juice: true, sip_ready: true, ports: { juice_5068: true } }, prefs: { sip_port: 5068, transport: 'tls', gateway_host: '' }, extensions: [], calls: [] });
+    if (op === 'voice_status') return jsonRes(DB.voice || { v: 1, origin: { author: 'marufagul' }, https: { port: 9443, enabled: true, listening: true, has_tls_lib: true }, hosts: { lan: '192.168.1.1', vpn: '10.66.66.1' }, gateway: { kind: 'core', juice: true, core: true, core_installed: true, core_running: true, sip_ready: true, ports: { sip_5060: true, juice_5068: true } }, core: { installed: true, running: true, version: '1.0.0', uptime_s: 420, sip_port: 5060, ws_port: 9444, ws_token: 'demo_ws_token_0000', registered_exts: [], trunk: { mode: 'hgw', registered: true, code: 200 }, call: { state: 'idle' } }, prefs: { sip_port: 5060, ws_port: 9444, transport: 'udp', gateway_host: '' }, trunk: { mode: 'hgw', host: '127.0.0.1', port: 5068, transport: 'tls', user: '+911140001234', has_password: true, domain: 'ims.jio.com', realm: '', outbound_proxy: '', user_agent: 'JUICEJFV-1.4.11' }, extensions: [], calls: [] });
     if (op === 'voice_ext_add') {
-      const vo = DB.voice || (DB.voice = { extensions: [], secrets: {}, prefs: { sip_port: 5068, transport: 'tls', gateway_host: '' }, hosts: { lan: '192.168.1.1' }, calls: [] });
+      const vo = DB.voice || (DB.voice = { extensions: [], secrets: {}, prefs: { sip_port: 5060, ws_port: 9444, transport: 'udp', gateway_host: '' }, hosts: { lan: '192.168.1.1' }, calls: [] });
       const ext = String(body.ext || '').trim();
       if (!/^\d{3,5}$/.test(ext)) return jsonRes({ error: 'ext' }, 400);
       if ((vo.extensions || []).some(e => e.ext === ext)) return jsonRes({ error: 'exists' }, 400);
@@ -214,6 +214,37 @@
         if (body.gateway_host !== undefined) vo.hosts.lan = body.gateway_host || '192.168.1.1';
       }
       return jsonRes({ ok: true, prefs: (vo && vo.prefs) || body });
+    }
+    if (op === 'voice_trunk') {
+      const vo = DB.voice;
+      if (vo) {
+        const cur = vo.trunk || (vo.trunk = {});
+        for (const k of ['mode', 'host', 'port', 'transport', 'user', 'domain', 'realm', 'outbound_proxy', 'user_agent']) {
+          if (body[k] !== undefined && !(k === 'user_agent' && !body[k])) cur[k] = body[k];
+        }
+        if (body.password) cur.has_password = true;
+        if (vo.core && vo.core.trunk) {
+          vo.core.trunk.mode = cur.mode || 'none';
+          vo.core.trunk.registered = !!vo.core.running && cur.mode !== 'none';
+          vo.core.trunk.code = vo.core.trunk.registered ? 200 : 0;
+        }
+      }
+      return jsonRes({ ok: true, mode: (vo && vo.trunk && vo.trunk.mode) || body.mode });
+    }
+    if (op === 'voice_core_ctl') {
+      const vo = DB.voice;
+      if (vo && vo.core) {
+        if (body.action === 'stop') {
+          vo.core.running = false;
+          vo.core.uptime_s = 0;
+          if (vo.gateway) vo.gateway.core_running = false;
+        } else if (body.action === 'start' || body.action === 'restart') {
+          vo.core.running = true;
+          vo.core.uptime_s = 1;
+          if (vo.gateway) vo.gateway.core_running = true;
+        }
+      }
+      return jsonRes({ ok: true, action: body.action });
     }
     if (op === 'capture') return jsonRes({ ok: true, ready_in: 31 });
     if (op === 'login' || op === 'logout' || op === 'auth_set') return jsonRes({ ok: true });

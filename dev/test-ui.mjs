@@ -278,6 +278,11 @@ function callPage(routes) {
     lanC.textBlock.includes("Auth ID: 1001") &&
     lanC.textBlock.includes("Password: AbCdEf1234") &&
     lanC.textBlock.includes("marufagul"));
+
+  const pcm = V.resampleTo16k(new Float32Array([0.5, 0.5, 0.5, -0.5, -0.5, -0.5]), 48000);
+  ok("voice: resampleTo16k downsamples 48 kHz to 16 kHz PCM16",
+    ArrayBuffer.isView(pcm) && pcm.constructor && pcm.constructor.name === "Int16Array" &&
+    pcm.length === 2 && pcm[0] > 15000 && pcm[1] < -15000);
 }
 
 console.log(failed ? `ui: ${failed} of ${n} failed` : `ui: ${n} passed`);

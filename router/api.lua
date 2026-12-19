@@ -125,7 +125,20 @@ local function metrics(req)
   local ok, st, why = MET.check(cfg, req.auth)
   if not ok then if st:match("^401") then sys.sleep(1) end; return res(st, { error = why }) end
   local state = sys.loadjson(RUN .. "/state.json", nil)
-  return res("200 OK", MET.render(state, sys.loadjson(RUN .. "/sync.json", nil), { router_id = require("jiospidown.ident").router_id(cfg) }), { ctype = MET.CONTENT_TYPE })
+  return res("200 OK", MET.render(state, sys.loadjson(RUN .. "/sync.json", nil), { router_id = require("jiospidown.ident").router_id(cfg) }, sys.loadjson(RUN .. "/rt.json", nil)), { ctype = MET.CONTENT_TYPE })
+end
+
+-- Real-time 1s router telemetry (router/lib/jiospidown/probes/telemetry.lua): <run>/rt.json
+-- updated only in RAM while <run>/rtview stays fresh (< 15s), zero flash writes.
+local function rt_view()
+  sys.touch(RUN .. "/viewer"); sys.touch(RUN .. "/rtview")
+  local st = sys.stat(RUN .. "/rt.json")
+  if (not st or sys.time() - st.mtime > 5) and not sys.replay then
+    for _ = 1, 25 do sys.sleep(0.1); local n = sys.stat(RUN .. "/rt.json"); if n and (not st or n.mtime ~= st.mtime) then break end end
+  end
+  local s = readf(RUN .. "/rt.json")
+  if not s then return res("503 Service Unavailable", { error = "collector not running" }) end
+  return res("200 OK", s)
 end
 
 local function state(req)
@@ -211,6 +224,18 @@ end
 
 -- remote access: the older read-only answer (lib/jiospidown/remote_status.lua)
 local function remote_status() return res("200 OK", require("jiospidown.remote_status").read(sys, {})) end
+local function zapret_status()
+  return res("200 OK", require("jiospidown.zapret").status({ cfg = cfg, base = BASE, data = DATA, run = RUN }))
+end
+local function speedtest_status()
+  return res("200 OK", require("jiospidown.analytics.speedtest").status({ cfg = cfg, base = BASE, data = DATA, run = RUN }))
+end
+local function tools_status()
+  return res("200 OK", require("jiospidown.routertools").status({ cfg = cfg, base = BASE, data = DATA, run = RUN }))
+end
+local function vpn_status()
+  return res("200 OK", require("jiospidown.vpn").status({ cfg = cfg, base = BASE, data = DATA, run = RUN }))
+end
 
 -- the outcome of a queued action (202 { queued } while the collector has not run it yet)
 local function result(req) return res(D.result(req.q("id") or "")) end
@@ -257,7 +282,7 @@ local OPS = {
   login = { method = "POST", why = "POST", auth = "open", run = login },
   logout = { method = "POST", why = "POST", auth = "open", run = logout },
   metrics = { auth = "bearer", run = metrics },
-  state = { run = state }, day = { run = day }, doctor = { run = doctor }, ins = { run = ins },
+  state = { run = state }, rt = { run = rt_view }, day = { run = day }, doctor = { run = doctor }, ins = { run = ins },
   wifi = { run = wifi }, channels = { run = channels }, pcap = { run = pcap }, remote = { run = remote_status }, result = { run = result },
   sync = { run = sync_view }, history = { run = history }, history_hello = { run = history },
   sync_preview = { method = "POST", run = reader(function(c, s) return ADM().preview(c, s) end) },
@@ -268,7 +293,8 @@ local OPS = {
   sync_apply = { method = "POST", action = "sync_apply" }, sync_remove = { method = "POST", action = "sync_remove" },
   sync_test = { method = "POST", action = "sync_test" },
   rename = { method = "POST", action = "rename" }, block = { method = "POST", action = "block" },
-  unblock = { method = "POST", action = "unblock" }, capture = { method = "POST", action = "capture" },
+  unblock = { method = "POST", action = "unblock" }, kick = { method = "POST", action = "kick" },
+  wake = { method = "POST", action = "wake" }, capture = { method = "POST", action = "capture" },
   adblock = { method = "POST", action = "adblock" }, adblock_update = { method = "POST", action = "adblock_update" },
   adblock_allow = { method = "POST", action = "adblock_allow" },
   wifi_save = { method = "POST", action = "wifi_save" }, wifi_rename = { method = "POST", action = "wifi_rename" }, wifi_del = { method = "POST", action = "wifi_del" },
@@ -276,6 +302,26 @@ local OPS = {
   chan_scan = { method = "POST", action = "chan_scan" },
   dot_preset = { method = "POST", action = "dot_preset" },
   auth_set = { method = "POST", action = "auth_set" },
+  zapret_status = { run = zapret_status },
+  zapret_set = { method = "POST", action = "zapret_set" },
+  zapret_find = { method = "POST", action = "zapret_find" },
+  speedtest_status = { run = speedtest_status },
+  speedtest_start = { method = "POST", action = "speedtest_start" },
+  tools_status = { run = tools_status },
+  parental_save = { method = "POST", action = "parental_save" },
+  parental_del = { method = "POST", action = "parental_del" },
+  portspeed_set = { method = "POST", action = "portspeed_set" },
+  mtu_probe = { method = "POST", action = "mtu_probe" },
+  leds_set = { method = "POST", action = "leds_set" },
+  share_ctl = { method = "POST", action = "share_ctl" },
+  wan_dad_set = { method = "POST", action = "wan_dad_set" },
+  vpn_status = { run = vpn_status },
+  vpn_toggle = { method = "POST", action = "vpn_toggle" },
+  vpn_policy = { method = "POST", action = "vpn_policy" },
+  vpn_import_wg = { method = "POST", action = "vpn_import_wg" },
+  vpn_del = { method = "POST", action = "vpn_del" },
+  vpn_split_set = { method = "POST", action = "vpn_split_set" },
+  vpn_probe = { method = "POST", action = "vpn_probe" },
 }
 
 ------------------------------------------------------------------ routes
@@ -302,6 +348,12 @@ function ROUTES.x(req)
   local function call()
     if not o then return res("400 Bad Request", { error = "op" }) end
     if o.method and req.method ~= o.method then return res("405 Method Not Allowed", { error = o.why or "POST required" }) end
+    if op == "block" and not (req.body and req.body.force == true) then
+      local ip = you(req); local me = ip and mac_of(ip)
+      if not require("jiospidown.nettools").check_lockout(me, req.body and req.body.mac, false) then
+        return res("409 Conflict", { error = "self_lockout", detail = "Blocking this browser's own device would lock you out." })
+      end
+    end
     if o.action then return res(D.dispatch(o.action, o.args and o.args(req) or req.body)) end
     return o.run(req)
   end

@@ -55,15 +55,19 @@ def build():
     wifi_doc = mock.wifi('wifi', {})
     doctor_doc = {'v': 1, 'checks': mock.SETUP[0].checks(), 'router': mock.SETUP[0].sc['router']}
     remote_doc = {'managed': False, 'tailscale': {'installed': False, 'running': False}, 'cloudflare': {'installed': False, 'running': False}}
+    now = int(time.time())
+    rt_doc = mock.mock_rt()
 
     return {
-        'generated_at': int(time.time()),
+        'generated_at': now,
         'state': state_doc,
         'ins': ins_doc,
         'wifi': wifi_doc,
         'channels': channels_doc,
         'doctor': doctor_doc,
         'remote': remote_doc,
+        'vpn': mock.vpn_status(),
+        'rt': rt_doc,
         'sync': sync_status,
         'history_hello': hello,
         'days': days,

@@ -74,6 +74,7 @@ local ONESHOT = cfg.oneshot
 local TICK    = cfg.tick_active   -- seconds per cycle while someone has the dashboard open
 local IDLE    = cfg.tick_idle     -- seconds per cycle when nobody is looking (history, DNS and logs keep going)
 local VIEWF   = RUN .. "/viewer"  -- api.lua touches this on every dashboard poll
+local RTVIEWF = RUN .. "/rtview"  -- api.lua op=rt touches this for 1s live metrics sampling (tmpfs only)
 -- vendor modules of the profile (hooks: init, tick, reboots, crash_where, disconnect_mac)
 local VENDOR, vcall = RUNTIME.vendor, RUNTIME.vcall
 local CONFIG = require "jiospidown.config"
@@ -82,6 +83,7 @@ local SCRIPTENV = RUNTIME.scriptenv
 
 local now, readf, writef, loadjson, sleep = sys.now, sys.readf, sys.writef, sys.loadjson, sys.sleep
 local function viewing() local st = sys.stat(VIEWF); return st ~= nil and sys.time() - st.mtime < 30 end
+local function rt_viewing() local st = sys.stat(RTVIEWF); return st ~= nil and sys.time() - st.mtime < 15 end
 
 sys.exec("mkdir -p " .. RUN .. " " .. DATA)
 if not sys.replay and not ONESHOT then writef(RUN .. "/config.json", json.stringify(require("jiospidown.config").public(cfg))) end
@@ -108,6 +110,12 @@ local DOC  = require "jiospidown.doctor"
 local CAPS = require "jiospidown.caps"
 local ST   = require "jiospidown.store"
 local COV  = require "jiospidown.analytics.coverage"
+local TEL  = require "jiospidown.probes.telemetry"
+local OUI  = require "jiospidown.analytics.oui"
+local DNSG = require "jiospidown.analytics.dnsguard"
+local LAT  = require "jiospidown.analytics.latency"
+local RTOOLS = require "jiospidown.routertools"
+local NETT = require "jiospidown.nettools"
 local full6 = U.full6
 local dns, ct = DNS.dns, US.ct
 
@@ -139,7 +147,34 @@ local function run_doctor()
 end
 run_doctor()
 local SP, NP, WIFI, HN, FW = PR.system, PR.net, PR.wifi, PR.hosts, PR.fw
-local lastdoc = now()
+local FP = PR.flows
+local TL = TEL.new({ cfg = cfg, probes = PR })
+local lastdoc, last_rt, last_dg, last_pc = now(), 0, 0, 0
+local oui_cache, oui_n, oui_ready = {}, 0, false
+L.oui = function(mac)
+  if not oui_ready or not mac then return nil end
+  local v = oui_cache[mac]
+  if v ~= nil then return v ~= false and v or nil end
+  local r = OUI.lookup(RUN, mac)
+  if oui_n >= 512 then oui_cache, oui_n = {}, 0 end
+  oui_cache[mac] = r.vendor or false; oui_n = oui_n + 1
+  return r.vendor
+end
+local function tick_rt(allow_procs)
+  if sys.replay and not rt_viewing() then return nil end
+  local t = now()
+  local snap = TL:step({
+    t = t, dt = t - (TL.prev_t or L.prev.t),
+    cpu_pct = L.rsys.cpuh and L.rsys.cpuh[#L.rsys.cpuh] or nil,
+    ct_count = US.ct.count, ct_max = US.ct.max, ct_offload = US.ct.offload,
+    flows_probe = FP, offload = L.caps and L.caps.flow_bytes and L.caps.flow_bytes.offload or nil,
+    top_procs = allow_procs ~= false,
+  })
+  L.swap = snap and snap.memory and { total_bytes = snap.memory.swap_total_bytes, used_bytes = snap.memory.swap_used_bytes } or L.swap
+  last_rt = t
+  if not ONESHOT then writef(RUN .. "/rt.json", json.stringify(snap)) end
+  return snap
+end
 L.names   = loadjson(DATA .. "/names.json", {})     -- mac -> custom name
 L.devtypes = loadjson(DATA .. "/devtypes.json", {}) -- mac -> custom device type
 L.blocked = loadjson(DATA .. "/blocked.json", {})   -- mac -> true
@@ -159,6 +194,7 @@ COV.init(L)
 L.prev = { t = now() }
 L.rad, L.ip2name, L.v6map, L.mac2ip, L.ip2mac = {}, {}, {}, {}, {}
 L.lat = {}
+L.lat_st = { cf = {}, g = {}, isp = {} }
 L.isp_peer = (NP:topology().wan or {}).peer
 L.v6nb = {}
 L.live = { spark = {}, devspark = {}, sigwarn = {}, heavy = {}, present = {}, lastip = {}, retry = {} }
@@ -305,7 +341,19 @@ local function step()
   L.mac2ip, L.ip2mac, L.arp_state = mac2ip, ip2mac, arp_state
   -- bridge forwarding table (hosts_fdb): which port each MAC sits behind; tells wired hosts from
   -- Wi-Fi ones. Every 5 cycles; nil on routers without one (hosts_neigh: no FDB)
-  if tickn % 5 == 1 then L.ports, L.portmeta = HN:ports(); nlbw_rates(t) end
+  if tickn % 5 == 1 then
+    L.ports, L.portmeta = HN:ports(); nlbw_rates(t)
+    local ps = {}
+    if type(L.ports) == "table" then
+      for _, port in pairs(L.ports) do
+        if ps[port] == nil then
+          local sp = tonumber((readf("/sys/class/net/" .. port .. "/speed") or ""):match("%-?%d+"))
+          ps[port] = (sp and sp > 0) and sp or false
+        end
+      end
+    end
+    L.port_speeds = ps
+  end
   local v6dev = {}
   for v6, n in pairs(L.v6map) do for ip, n4 in pairs(L.ip2name) do if n4 == n then v6dev[full6(v6)] = ip end end end
 
@@ -369,28 +417,43 @@ local function step()
     I.screen(t); G.step(t)
   end
   pcall(GP.probe, t)   -- every tick; paces itself (one server per 5 s, only while the map is open)
+  if not sys.replay and not ONESHOT and t - last_dg >= 15 then
+    last_dg = t; pcall(DNSG.watchdog_step, t, cfg, E.event)
+  end
+  if not sys.replay and not ONESHOT and t - last_pc >= 60 then
+    last_pc = t; pcall(RTOOLS.tick_schedules, t, DATA, RUN, mac2ip)
+  end
   if tickn % 300 == 0 then DNS.decay() end
   if tickn % 3 == 1 then AB.tick(t) end
   wifi_env(t, tickn)
   -- every 2 min (30 s while watched); every 15 s while the internet looks down, to time the outage
   if t - lastping >= I.pingevery(live_) then lastping = t
-    lat.cf = NP:ping("1.1.1.1"); lat.g = NP:ping("8.8.8.8"); if L.isp_peer then lat.isp = NP:ping(L.isp_peer) end
+    if sys.replay or ONESHOT then
+      lat.cf = NP:ping("1.1.1.1"); lat.g = NP:ping("8.8.8.8"); if L.isp_peer then lat.isp = NP:ping(L.isp_peer) end
+    else
+      local pf = function(h) return NP:ping(h) end
+      lat.cf = LAT.probe_host("1.1.1.1", pf, L.lat_st.cf)
+      lat.g = LAT.probe_host("8.8.8.8", pf, L.lat_st.g)
+      if L.isp_peer then lat.isp = LAT.probe_host(L.isp_peer, pf, L.lat_st.isp) end
+    end
     I.ping(t, lat.cf, lat.g, lat.isp)
   end
 
   live.wanup = up_bps
   local devs, offline, apps, retryhist = DV.step(t, dt, st)
   local cpu_pct, up_s = RT.step(st, ctot, cidle, mt, ma, smp.uptime)
+  if not ONESHOT and (rt_viewing() or (not sys.replay and (tickn % 10 == 1))) then pcall(tick_rt, rt_viewing()) end
 
   -- nobody looking: skip building state.json (shell-outs + a big JSON encode)
   if live_ then
     local topo = NP:topology()
+    local nat4 = topo and topo.wan and NETT.nat4_state(topo.wan.ip4) or nil
     local okj, jio_s = pcall(function() return require("jiospidown.jio.init").read({ cfg = cfg, probes = L.probes, storage_cands = L.storage, topo = topo }) end)
-    local state = N.build(L, { t = t, interval_s = live_ and TICK or IDLE, up_s = up_s, cpu_pct = cpu_pct, sample = smp,
+    local state = N.build(L, { t = t, interval_s = live_ and TICK or IDLE, up_s = up_s, cpu_pct = cpu_pct, sample = smp, swap = L.swap, nat4 = nat4,
                                down_bps = down_bps, up_bps = up_bps, devs = devs, offline = offline, apps = apps,
                                retryhist = retryhist, sync_state = sync_state, stations = st,
                                topo = topo, dns_status = L.probes.dns:status(),
-                               ports = L.ports, portmeta = L.portmeta, port_rates = prates, jio = okj and jio_s or nil })
+                               ports = L.ports, portmeta = L.portmeta, port_rates = prates, port_speeds = L.port_speeds, jio = okj and jio_s or nil })
     if ONESHOT then
       if prev.st then io.write(json.stringify(state)); if Q.SYNC then tail_step(t, devs) end; return true end
     else
@@ -454,6 +517,7 @@ if op and op ~= sys.getpid() and sys.kill(op, 0) then return end
 writef(PIDF, tostring(sys.getpid()))
 -- names learned before a restart (kept in RAM only), so long-running streams keep their app
 do local o = loadjson(RUN .. "/ipdom.json", nil); if type(o) == "table" then dns.old = o end; sys.remove(RUN .. "/ipdom.json") end
+if OUI.ensure(cfg, RUN) then oui_ready = true; collectgarbage() end
 DNS.seed()
 do local ok, err = pcall(RB.check); if not ok then warn("reboot log: ", err) end end
 do local ok, err = pcall(G.geoinit); if not ok then warn("geo: ", err) end; pcall(G.sethome, NP:topology().wan) end
@@ -511,6 +575,15 @@ while true do
     if SETUPD.restart_wanted then restart_self() end   -- "Run setup again" finished: start over with the new settings
     break
   end
-  if viewing() then sleep(TICK)
-  else for _ = 1, IDLE do sleep(1); if viewing() then break end end end  -- wake within 1 s when someone opens it
+  if sys.replay or ONESHOT then
+    if viewing() then sleep(TICK)
+    else for _ = 1, IDLE do sleep(1); if viewing() then break end end end
+  elseif viewing() then
+    for s = 1, TICK do
+      sleep(1)
+      if s < TICK and rt_viewing() then pcall(tick_rt, true) end
+    end
+  else
+    for _ = 1, IDLE do sleep(1); if viewing() then break end end  -- wake within 1 s when someone opens it
+  end
 end

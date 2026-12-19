@@ -37,13 +37,14 @@ local function non_internet_dst(dst)
   return (a and a >= 224 and a <= 239) or dst:match("%.255$") ~= nil
 end
 
-local ct = { seen = {}, feed = {}, byip = {}, count = 0, max = 0, using = {}, dbytes = {}, appbytes = {} }
+local ct = { seen = {}, feed = {}, byip = {}, count = 0, max = 0, offload = nil, using = {}, dbytes = {}, appbytes = {} }
 M.ct = ct
 local prevb, lastscan = nil, nil   -- flow key -> { out, in } at the previous scan
 local function ctscan(v6map)
   local byip, seen, use, dls = {}, {}, {}, {}
-  local nowb, dbytes, appb, total, acct = {}, {}, {}, 0, false
+  local nowb, dbytes, appb, total, acct, chw, csw = {}, {}, {}, 0, false, 0, 0
   local n = F:scan(function(e)
+    if e.offload_kind == "hw" then chw = chw + 1 elseif e.offload_kind == "sw" then csw = csw + 1 end
     -- ports as the strings conntrack prints (they key tables below); bytes both directions
     local proto, src, dst = e.proto, e.src, e.dst
     local sport, dport = e.sport and tostring(e.sport), e.dport and tostring(e.dport)
@@ -108,6 +109,7 @@ local function ctscan(v6map)
     using[dev] = { apps = top(u.apps, 12), sites = top(u.sites, 6), ips = u.ips, p2p = spn >= 15 and { tonumber(sp), spn } or nil, nb = u.nb }
   end
   ct.byip, ct.seen, ct.count, ct.using, ct.dl = byip, seen, n, using, dls
+  ct.offload = { hw = chw, sw = csw, cpu = math.max(0, n - chw - csw) }
   ct.max = (F:limits() or {}).max or 0
 end
 M.scan = ctscan

@@ -3,6 +3,45 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
+
+const AGENT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const OUI_GZ_PATH = path.resolve(AGENT_DIR, '..', 'router', 'oui.gz');
+let ouiLoaded = false;
+let ouiMap = null;
+
+function loadOuiDb() {
+  if (ouiLoaded) return ouiMap;
+  ouiLoaded = true;
+  try {
+    if (!fs.existsSync(OUI_GZ_PATH)) return null;
+    const raw = zlib.gunzipSync(fs.readFileSync(OUI_GZ_PATH)).toString('utf8');
+    const map = new Map();
+    let len = 0;
+    let cur = 0;
+    for (const line of raw.split(/\r?\n/)) {
+      if (!line) continue;
+      if (line.charCodeAt(0) === 35) { // '#'
+        const m = line.match(/^#(\d+)$/);
+        if (m) { len = Number(m[1]); cur = 0; }
+        continue;
+      }
+      if (!len) continue;
+      const tab = line.indexOf('\t');
+      if (tab <= 0) continue;
+      const d = parseInt(line.slice(0, tab), 16);
+      if (!Number.isFinite(d)) continue;
+      cur += d;
+      const key = cur.toString(16).toUpperCase().padStart(len, '0');
+      map.set(key, line.slice(tab + 1));
+    }
+    ouiMap = map.size > 0 ? map : null;
+  } catch {
+    ouiMap = null;
+  }
+  return ouiMap;
+}
 
 export const nowSec = () => Math.floor(Date.now() / 1000);
 
@@ -139,7 +178,17 @@ export function vendorFromMac(mac) {
   const m = normMac(mac);
   if (!m) return null;
   if (isRandomMac(m)) return null;
-  return OUI_VENDOR[m.slice(0, 8)] || null;
+  const local = OUI_VENDOR[m.slice(0, 8)];
+  if (local) return local;
+  const db = loadOuiDb();
+  if (db) {
+    const hex = m.replace(/:/g, '').toUpperCase();
+    for (const len of [9, 7, 6]) {
+      const hit = db.get(hex.slice(0, len));
+      if (hit) return hit;
+    }
+  }
+  return null;
 }
 
 export function guessDeviceProfile({ mac, hostname, mdns, ssdp, vendor, isSelf, isGateway }) {

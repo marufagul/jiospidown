@@ -153,11 +153,20 @@ function M.stat(p) return stat_with(fs.stat, rd(p)) end
 function M.lstat(p) return stat_with(fs.lstat, rd(p)) end
 -- seconds since p was modified, nil if it does not exist
 function M.age(p) local st = M.stat(p); return st and (M.time() - st.mtime) or nil end
+function M.readlink(p)
+  if R and not own(rd(p)) then return R.readlink(rd(p), fs.readlink) end
+  return fs.readlink(rd(p))
+end
 -- sorted names in a directory (like ls: no dot files), {} if missing
 function M.ls(dir)
   dir = rd(dir)
+  if R and not own(dir) then
+    if dir == "/sys" or dir:sub(1, 5) == "/sys/" or dir == "/proc" or dir:sub(1, 6) == "/proc/" or dir == "/dev" or dir:sub(1, 5) == "/dev/" then
+      return R.ls_dir(dir, fs.dir)
+    end
+    R.note("ls-refused", dir); return {}
+  end
   local out = {}
-  if not own(dir) then R.note("ls-refused", dir); return out end
   local it = fs.dir(dir); if not it then return out end
   for n in it do if n:sub(1, 1) ~= "." then out[#out + 1] = n end end
   table.sort(out)
@@ -184,7 +193,9 @@ function M.statvfs(p)
   local st = fs.statvfs(p)
   if not st then return nil end
   local fr = st.frsize or st.bsize or 0
-  return { total = st.blocks * fr, used = (st.blocks - st.bfree) * fr, free = st.bavail * fr }
+  local has_inodes = st.files and st.files > 0
+  return { total = st.blocks * fr, used = (st.blocks - st.bfree) * fr, free = st.bavail * fr,
+           files = has_inodes and st.files or nil, favail = has_inodes and st.favail or nil }
 end
 
 function M.loadjson(p, def)
@@ -260,9 +271,84 @@ end
 -- replay only: run fn(state) after every sleep (tests use it to script events)
 function M.on_sleep(fn) if R then R.on_sleep(fn) end end
 -- non-blocking UDP socket (IPv4); nil if it cannot be made
-function M.udp()
-  if R then return R.udp() end
-  return nixio.socket("inet", "dgram")
+-- opts: { broadcast = bool, device = ifname }
+function M.udp(opts)
+  if R then return R.udp(opts) end
+  local s = nixio.socket("inet", "dgram")
+  if s and type(opts) == "table" and opts.broadcast then
+    pcall(s.setopt, s, "socket", "broadcast", 1)
+    if opts.device and tostring(opts.device) ~= "" then pcall(s.setopt, s, "socket", "bindtodevice", tostring(opts.device)) end
+  end
+  return s
+end
+
+-- non-blocking TCP handshake RTT in ms (for targets that drop ICMP), or nil
+function M.tcp_rtt(host, port, timeout_s)
+  if R or not host or host == "" then return nil end
+  local is6 = tostring(host):find(":", 1, true) ~= nil
+  local s = nixio.socket(is6 and "inet6" or "inet", "stream")
+  if not s then return nil end
+  pcall(s.setblocking, s, false)
+  local t0 = M.now()
+  s:connect(host, tonumber(port) or 443)
+  local ev = nixio.poll_flags("out", "err", "hup")
+  local n = nixio.poll({ { fd = s, events = ev } }, math.floor((timeout_s or 1.5) * 1000))
+  local err = s:getsockopt("socket", "error")
+  s:close()
+  if n and n > 0 and err == 0 then
+    return math.floor((M.now() - t0) * 10000 + 0.5) / 10
+  end
+  return nil
+end
+
+function M.tcp_open(host, port, timeout_s)
+  if R or not host or host == "" then return nil, "replay" end
+  local is6 = tostring(host):find(":", 1, true) ~= nil
+  local s = nixio.socket(is6 and "inet6" or "inet", "stream")
+  if not s then return nil, "socket" end
+  local to = timeout_s or 3
+  pcall(s.setopt, s, "socket", "rcvtimeo", to)
+  pcall(s.setopt, s, "socket", "sndtimeo", to)
+  pcall(s.setopt, s, "tcp", "nodelay", 1)
+  local ok = s:connect(host, tonumber(port) or 8080)
+  if not ok then s:close(); return nil, "connect" end
+  return {
+    fd = s,
+    setblocking = function(_, b) return pcall(s.setblocking, s, b) end,
+    send = function(_, d) return s:send(d) end,
+    recv = function(_, n) return s:recv(n or 65536) end,
+    close = function() return s:close() end,
+  }
+end
+
+function M.poll_fds(items, timeout_ms)
+  if R then return {} end
+  local list = {}
+  local rev = nixio.poll_flags("in", "hup", "err")
+  local wev = nixio.poll_flags("out", "in", "hup", "err")
+  for _, it in ipairs(items or {}) do
+    if it.sock and it.sock.fd then
+      list[#list + 1] = { fd = it.sock.fd, events = it.write and wev or rev, tag = it.tag }
+    end
+  end
+  if #list == 0 then return {} end
+  nixio.poll(list, timeout_ms or 50)
+  local ready = {}
+  local rmask = nixio.poll_flags("in")
+  local wmask = nixio.poll_flags("out")
+  local emask = nixio.poll_flags("err", "hup")
+  for _, x in ipairs(list) do
+    local revents = x.revents or 0
+    if revents ~= 0 then
+      ready[#ready + 1] = {
+        tag = x.tag,
+        readable = M.bit.band(revents, rmask) ~= 0,
+        writable = M.bit.band(revents, wmask) ~= 0,
+        err = M.bit.band(revents, emask) ~= 0,
+      }
+    end
+  end
+  return ready
 end
 
 ------------------------------------------------------------------ ubus / uci (shell-out; cached per call site by callers)

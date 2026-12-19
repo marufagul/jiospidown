@@ -11,6 +11,18 @@
       const now = Math.floor(Date.now() / 1000);
       const offset = now - (j.generated_at || now);
       shiftTimestamps(j.state, offset);
+      if (j.rt && j.rt.hist && Array.isArray(j.rt.hist.ts)) {
+        j.rt.ts = (j.rt.ts || now) + offset;
+        j.rt.hist.ts = j.rt.hist.ts.map(x => x + offset);
+        if (j.rt.windows) {
+          for (const w of Object.values(j.rt.windows)) {
+            if (w && Array.isArray(w.ts)) w.ts = w.ts.map(x => x + offset);
+          }
+        }
+        if (Array.isArray(j.rt.peaks)) {
+          for (const pk of j.rt.peaks) if (typeof pk.ts === 'number') pk.ts += offset;
+        }
+      }
       DB = j;
       return j;
     })
@@ -86,6 +98,35 @@
     if (rel !== 'api/x') return null;
     const op = u.searchParams.get('op') || 'state';
     if (op === 'state') { jitterState(DB.state); return jsonRes(DB.state); }
+    if (op === 'rt') {
+      const rt = DB.rt;
+      if (rt && rt.hist && Array.isArray(rt.hist.ts) && rt.hist.ts.length) {
+        const now = Math.floor(Date.now() / 1000);
+        const h = rt.hist;
+        if (now > (h.ts[h.ts.length - 1] || 0)) {
+          const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v * 10) / 10));
+          const nc = clamp((h.cpu[h.cpu.length - 1] || 12) + (Math.random() - 0.48) * 3.5, 4, 65);
+          const nrx = Math.max(1, Math.round(((h.rx_mbps[h.rx_mbps.length - 1] || 30) + (Math.random() - 0.48) * 14) * 100) / 100);
+          h.ts.shift(); h.ts.push(now);
+          h.cpu.shift(); h.cpu.push(nc);
+          h.sys.shift(); h.sys.push(clamp(nc * 0.28, 0.5, 30));
+          h.iow.shift(); h.iow.push(clamp(Math.random() * 0.8, 0, 5));
+          h.sirq.shift(); h.sirq.push(clamp(nc * 0.14, 0.2, 20));
+          h.mem_pct.shift(); h.mem_pct.push(h.mem_pct[h.mem_pct.length - 1] || 27);
+          h.mem_avail_mb.shift(); h.mem_avail_mb.push(h.mem_avail_mb[h.mem_avail_mb.length - 1] || 360);
+          h.temp_c.shift(); h.temp_c.push(clamp((h.temp_c[h.temp_c.length - 1] || 51) + (Math.random() - 0.5) * 0.4, 42, 65));
+          h.rx_mbps.shift(); h.rx_mbps.push(nrx);
+          h.tx_mbps.shift(); h.tx_mbps.push(Math.max(0.5, Math.round(((h.tx_mbps[h.tx_mbps.length - 1] || 6) + (Math.random() - 0.5) * 2) * 100) / 100));
+          h.ct.shift(); h.ct.push(h.ct[h.ct.length - 1] || 1200);
+          h.ct_hw.shift(); h.ct_hw.push(h.ct_hw[h.ct_hw.length - 1] || 950);
+          h.ct_sw.shift(); h.ct_sw.push(h.ct_sw[h.ct_sw.length - 1] || 170);
+          h.sn_drop.shift(); h.sn_drop.push(0);
+          rt.ts = now; rt.uptime_s = (rt.uptime_s || 0) + 1;
+          if (rt.cpu) rt.cpu.busy_pct = nc;
+        }
+      }
+      return jsonRes(rt || {});
+    }
     if (op === 'ins') return jsonRes(DB.ins);
     if (op === 'wifi') return jsonRes(DB.wifi);
     if (op === 'wifi_save') {
@@ -133,6 +174,71 @@
       const dev = (DB.state.devices || []).find(x => x.mac === body.mac);
       if (dev) dev.blocked = (op === 'block');
       return jsonRes({ ok: true, blocked: op === 'block' });
+    }
+    if (op === 'wake') return jsonRes({ ok: true, targets: ['br-lan'], packets: 2 });
+    if (op === 'zapret_status') return jsonRes(DB.zapret || { enabled: false, installed: true, running: false, strategy_idx: 1, strategies: [{ idx: 1, name: 'Decoy and split at site name' }, { idx: 2, name: 'Decoy with wrong sequence' }], find: { state: 'none' } });
+    if (op === 'zapret_set') {
+      DB.zapret = Object.assign(DB.zapret || { strategies: [{ idx: 1, name: 'Decoy and split at site name' }] }, { installed: true, enabled: !!body.enabled, running: !!body.enabled, strategy_idx: body.strategy || 1 });
+      return jsonRes(DB.zapret);
+    }
+    if (op === 'zapret_find') return jsonRes({ state: 'done', best_idx: 1, best: 'Decoy and split at site name', score: 6, max: 6 });
+    if (op === 'speedtest_status') return jsonRes(DB.speedtest || { live: null, last: { ts: Math.floor(Date.now() / 1000) - 900, server: 'Jio Fiber (Mumbai)', ping_ms: 4.8, jitter_ms: 0.9, down_mbps: 294.2, up_mbps: 286.5 }, sqm: { enabled: false } });
+    if (op === 'speedtest_start') {
+      const r = { state: 'done', ts: Math.floor(Date.now() / 1000), server: 'Jio Fiber (Mumbai)', ping_ms: 4.5, jitter_ms: 0.8, down_mbps: 298.4, up_mbps: 289.1 };
+      DB.speedtest = { live: r, last: r, sqm: { enabled: false } };
+      return jsonRes(r);
+    }
+    if (op === 'tools_status') return jsonRes(DB.tools || { parental: [], leds: [{ name: 'blue:status', brightness: 255 }], coexistence: { wan_dad: '0', mwan3: { present: false } }, shares: { smb: { pkg: 'ksmbd', running: true }, minidlna: { running: true } }, mtu: { mtu: 1492, mss: 1452 } });
+    if (op === 'parental_save') {
+      DB.tools = DB.tools || { parental: [] };
+      DB.tools.parental = (DB.tools.parental || []).filter(r => r.mac !== body.mac).concat([body]);
+      return jsonRes({ ok: true, rules: DB.tools.parental });
+    }
+    if (op === 'parental_del') {
+      DB.tools = DB.tools || { parental: [] };
+      DB.tools.parental = (DB.tools.parental || []).filter(r => r.mac !== body.mac);
+      return jsonRes({ ok: true, rules: DB.tools.parental });
+    }
+    if (op === 'mtu_probe') return jsonRes({ mtu: 1492, mss: 1452, ts: Math.floor(Date.now() / 1000) });
+    if (op === 'leds_set' || op === 'share_ctl' || op === 'portspeed_set' || op === 'wan_dad_set') return jsonRes({ ok: true });
+    if (op === 'vpn_status' || op.startsWith('vpn_')) {
+      const vp = DB.vpn || (DB.vpn = {
+        v: 1,
+        tunnels: [{ id: 'wg_proton', name: 'Proton Mumbai (wg_proton)', kind: 'wireguard', role: 'client', ifname: 'wg_proton', up: true, enabled: true, endpoint: '193.148.18.42:51820', dns_ip: '10.2.0.1', has_v6: false, mtu: 1420, last_handshake: Math.floor(Date.now() / 1000) - 42, rx_bytes: 1288490188, tx_bytes: 319815680, peers_count: 1, kill_switch: true, ipv6_leak_shield: true, dns_via_vpn: false, devices: ['62:be:31:20:1e:69'] }],
+        split: { groups: [{ id: 'upi_in', label: 'Indian Banking & UPI (bypass VPN)', domains: ['upi.npci.org.in', 'hdfcbank.com'] }], enabled_groups: ['upi_in'], custom_bypass: [], custom_vpn: [], tunnel_id: 'wg_proton' },
+        audit: { fw4_offload: true, pbr_active: true, pbr_supported: true, active_tunnels: 1, pinned_devices: 1 },
+      });
+      if (op === 'vpn_toggle') {
+        const t = (vp.tunnels || []).find(x => x.id === body.id);
+        if (!t) return jsonRes({ error: 'not_found' }, 400);
+        t.enabled = !!body.enabled; t.up = !!body.enabled;
+      } else if (op === 'vpn_policy') {
+        const t = (vp.tunnels || []).find(x => x.id === body.id);
+        if (!t) return jsonRes({ error: 'not_found' }, 400);
+        for (const k of ['kill_switch', 'ipv6_leak_shield', 'dns_via_vpn', 'dns_ip']) if (body[k] !== undefined) t[k] = body[k];
+        if (Array.isArray(body.devices)) {
+          const mv = new Set(body.devices);
+          for (const o of vp.tunnels || []) if (o.id !== body.id) o.devices = (o.devices || []).filter(m => !mv.has(m));
+          t.devices = body.devices.slice();
+        }
+      } else if (op === 'vpn_import_wg') {
+        if (!body.id || !String(body.conf || '').includes('[Interface]')) return jsonRes({ error: 'invalid_conf' }, 400);
+        vp.tunnels.push({ id: body.id, name: body.label || body.id, kind: 'wireguard', role: 'client', ifname: body.id, up: true, enabled: true, endpoint: '198.51.100.10:51820', dns_ip: '10.64.0.1', has_v6: false, mtu: 1420, last_handshake: Math.floor(Date.now() / 1000), rx_bytes: 0, tx_bytes: 0, peers_count: 1, kill_switch: false, ipv6_leak_shield: true, dns_via_vpn: false, devices: [] });
+      } else if (op === 'vpn_del') {
+        vp.tunnels = (vp.tunnels || []).filter(x => x.id !== body.id);
+      } else if (op === 'vpn_split_set') {
+        if (body.tunnel_id !== undefined) vp.split.tunnel_id = body.tunnel_id;
+        if (Array.isArray(body.enabled_groups)) vp.split.enabled_groups = body.enabled_groups.slice();
+      } else if (op === 'vpn_probe') {
+        const t = (vp.tunnels || []).find(x => x.id === body.id);
+        return t ? jsonRes({ id: t.id, up: t.up, rtt_ms: t.up ? 28.4 : null, rx_bytes: t.rx_bytes, tx_bytes: t.tx_bytes, ts: Math.floor(Date.now() / 1000) }) : jsonRes({ error: 'not_found' }, 400);
+      }
+      if (vp.audit) {
+        vp.audit.active_tunnels = (vp.tunnels || []).filter(x => x.up).length;
+        vp.audit.pinned_devices = (vp.tunnels || []).reduce((s, x) => s + (x.devices ? x.devices.length : 0), 0);
+        vp.audit.pbr_active = vp.audit.active_tunnels > 0 && vp.audit.pinned_devices > 0;
+      }
+      return jsonRes(vp);
     }
     if (op === 'adblock') {
       if (DB.state.adblock) DB.state.adblock.on = !!body.on;

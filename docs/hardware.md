@@ -10,6 +10,7 @@ router listed, send a router report (`jiospidown doctor --report`, see [docs/pro
 
 | Router | Chip | Firmware | Install | Wi-Fi | Wired devices | Per-app data | Crash info | USB storage | Tested | Status |
 |---|---|---|---|---|---|---|---|---|---|---|
+| JioRouter IPQ (Qualcomm JIDU6101 / AX3000 / AX5400) | Qualcomm IPQ | OpenWrt 24.10 or newer | apk, ipk, standalone | yes | yes | detected | yes | yes | not yet | community |
 | JioRouter AX6000 (JIDU6101 / JIDU6J01 / JIDU6401) | MediaTek MT7986A | OpenWrt 25.12 or newer | apk | yes | yes | to be measured | yes | yes | OpenWrt 25.12 (marufagul, 2026-12) | works |
 | OpenWrt test images (armsr-armv8, Docker) | ARMv8 (emulated) | OpenWrt 24.10 or newer | apk, ipk, standalone | no | yes | yes | no | no | OpenWrt 25.12.6 (CI, 2026-12); OpenWrt 24.10.4 (CI, 2026-12) | CI |
 | Any other OpenWrt router | — | OpenWrt 24.10 or newer | apk, ipk | detected | detected | detected | detected | detected | not yet | generic mode |
@@ -22,6 +23,8 @@ What the columns mean:
 - **detected**: generic mode finds out on the router itself; `jiospidown doctor` shows the answer.
 
 ## Notes
+
+**JioRouter IPQ (Qualcomm JIDU6101 / AX3000 / AX5400)** (`jiorouter-ipq`). Qualcomm IPQ SoC variants (distinct from Filogic MT7986A). Uses target-qualified match rules so MediaTek and Qualcomm JIDU6101 hardware never collide; supports ECM/NSS/SFE offload detection, ath11k/hostapd radios, and USB storage.
 
 **JioRouter AX6000 (JIDU6101 / JIDU6J01 / JIDU6401)** (`jiorouter-ax6000`). MediaTek Filogic MT7986A AX6000. Supports Jio VLAN WAN, DHCPv6-PD + 464XLAT, WED flow offload (pair with nlbwmon for per-host totals), Stubby DoT, USB Samba/MiniDLNA storage, and optional homelab daemons.
 

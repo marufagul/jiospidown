@@ -31,11 +31,13 @@ One modern UI (`port 9080`) spanning **zero-root stock routers** (via a lightwei
 | **Router Root / Flashing Needed?** | **None** — works on locked ISP/OEM routers | SSH / shell access (Merlin, Tomato, DD-WRT) | OpenWrt `24.10` / `25.12` (`apk` / `opkg`) |
 | **Runs On** | Windows, Linux, Raspberry Pi, macOS, Termux, Docker | Router `/opt/jiospidown` | Router native (`JioRouter AX6000` & any target) |
 | **Gateway, Ping & Brand Detection** | Yes (auto HTTP/UPnP/SNMP/OUI fingerprint) | Yes (`/proc`, `nvram`, `ip`) | Yes (`ubus`, board_name, target) |
-| **LAN Devices, Vendor, OS & Icons** | Yes (`/24` sweep, ARP, mDNS, SSDP, NBNS, OUI) | Yes (`ip neigh` / ARP + DHCP leases) | Yes (FDB switch ports, leases, hostapd, mDNS) |
-| **WAN Live Mbps & Link Status** | UPnP IGD / SNMP / LuCI RPC / MikroTik / ASUS Web | `/proc/net/dev` + `ifconfig` | `net_ubus`, VLAN `1015`, `464XLAT`, IPv6-PD, WED |
+| **LAN Devices, Vendor, OS & Icons** | Yes (`/24` sweep, ARP, mDNS, SSDP, NBNS, 58k `oui.gz`, WoL) | Yes (`ip neigh` / ARP + DHCP + `oui.gz`, WoL) | Yes (FDB switch ports, leases, hostapd, mDNS, 58k `oui.gz`, WoL) |
+| **WAN Live Mbps, CGNAT & Link Status** | UPnP IGD / SNMP / LuCI / MikroTik / ASUS + CGNAT `nat4` | `/proc/net/dev` + `ifconfig` | `net_ubus`, VLAN `1015`, `464XLAT`, IPv6-PD, WED |
 | **Wi-Fi Signal & Neighbor Channels** | Host Wi-Fi adapter (`netsh` / `iw` / `airport`) | `wl` (Broadcom) or `iw` | Dual-band `hostapd` (MIMO, airtime, retries, channel switch) |
 | **Apps, Domains, AdBlock & Data Map** | Optional `--dns` (`:53`) + `geo-update` | `dnsmasq` / AdGuard log parser | Native `dnsmasq` / AdGuard + Stubby DoT + `geo.bin` |
-| **Per-Device Internet Block / `.pcap`** | Read-only (no router root) | `iptables` (if available) | Full `nftables` (`fw4`) block + `tcpdump` |
+| **Router Metrics (`/metrics`)** | Live `1s` host CPU/load/memory/interfaces & JSON/CSV export | `/proc` CPU/mem/load + interfaces + JSON/CSV | Full stacked CPU, ZRAM/slab, thermals, `fw4` offload, UBI wear & PIDs |
+| **VPN & Policy Routing (`/vpn`)** | Companion read-only host VPN interface visibility (`wg`/`tun`/`tailscale`) | Kernel `ip rule` / `wg` / `tailscale` status | Per-device `nftables` PBR, Strict Kill Switch, IPv6 Leak Shield, `.conf` import & split-tunnel |
+| **Blocks, `.pcap`, Speedtest & Zapret DPI** | Read-only (no router root) | `iptables` (if available) | Full `nftables` block, `tcpdump`, Ookla speedtest & `zapret` DPI bypass |
 
 ---
 
@@ -166,12 +168,24 @@ curl -fsSL https://raw.githubusercontent.com/marufagul/jiospidown/dist/install.s
     <td width="50%">
       <strong>Devices, Brands & OS Detection</strong><br>
       <a href="docs/screens/devices.png"><img src="docs/screens/devices.png" alt="Devices"></a><br>
-      <sub>Instant MAC OUI + mDNS + SSDP + NBNS fingerprinting with custom device names & OS/device icon pickers.</sub>
+      <sub>Instant 58k IEEE <code>oui.gz</code> + mDNS + SSDP + NBNS fingerprinting, custom OS/device icons &amp; Wake-on-LAN.</sub>
     </td>
     <td width="50%">
       <strong>Wi-Fi Channel & Congestion Map</strong><br>
       <a href="docs/images/channels.png"><img src="docs/images/channels.png" alt="Wi-Fi channels"></a><br>
       <sub>2.4 GHz & 5 GHz neighbor BSSID occupancy (Windows <code>netsh</code>, Linux <code>iw</code>, macOS <code>airport</code>, OpenWrt <code>iwinfo</code>).</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <strong>Router Metrics &amp; Subsystem Telemetry (<code>/metrics</code>)</strong><br>
+      <a href="docs/screens/metrics.png"><img src="docs/screens/metrics.png" alt="Router metrics"></a><br>
+      <sub>Live 1s synchronized stacked CPU &amp; Memory ceiling charts across <code>3m</code> / <code>1h</code> / <code>24h</code>, ZRAM, thermals, <code>fw4</code> offload, UBI wear &amp; PIDs.</sub>
+    </td>
+    <td width="50%">
+      <strong>VPN &amp; Policy-Based Routing (<code>/vpn</code>)</strong><br>
+      <a href="docs/screens/vpn.png"><img src="docs/screens/vpn.png" alt="VPN policy routing"></a><br>
+      <sub>WireGuard &amp; Tailscale multi-tunnel routing, Strict Kill Switch, IPv6 Leak Shield, <code>.conf</code> importer &amp; app split-tunneling.</sub>
     </td>
   </tr>
 </table>

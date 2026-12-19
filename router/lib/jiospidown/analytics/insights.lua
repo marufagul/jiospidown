@@ -95,7 +95,7 @@ function insx.ping(t, cf, g, isp)
   if cf or g then insq.fails, insq.first_fail = 0, nil; insx.up(t)
   else
     insq.fails = insq.fails + 1; insq.first_fail = insq.first_fail or math.floor(t)
-    if insq.fails >= 2 and not INS.down then INS.down = { insq.first_fail, "drop", "noinet" } end
+    if insq.fails >= 2 and not INS.down then INS.down = { insq.first_fail, "drop", insq.line_down and "line" or "noinet" } end
   end
 end
 -- once at startup: was the router off or restarting since the last heartbeat?
@@ -196,6 +196,16 @@ end
 function insx.tick(t, nd)
   -- the PPP interface disappears when the line drops (only trusted once it has been seen)
   if nd[WAN] then insq.wanseen = true elseif insq.wanseen and not INS.down then INS.down = { math.floor(t), "drop", "line" } end
+  -- distinguish physical link flap vs PPP/ISP session drop via kernel carrier_down_count
+  local phys = L and L.cfg and (L.cfg.wan_phys or WAN) or WAN
+  if phys and not phys:match("^pppoe%-") and not sys.replay then
+    local cdc = tonumber((readf("/sys/class/net/" .. phys .. "/carrier_down_count") or ""):match("%d+") or "")
+    local car = (readf("/sys/class/net/" .. phys .. "/carrier") or ""):match("^(%d+)")
+    if car == "0" then insq.line_down = true
+    elseif cdc and insq.cdc and cdc > insq.cdc then insq.line_down = true
+    elseif car == "1" and (not cdc or not insq.cdc or cdc == insq.cdc) then insq.line_down = false end
+    if cdc then insq.cdc = cdc end
+  end
   local d = insx.day(t); d.rx, d.tx = P.today.rx, P.today.tx
   if not ONESHOT and t - insq.hb >= 120 then writef(insq.hbf, tostring(sys.time())); insq.hb = t end
 end

@@ -88,7 +88,8 @@ end
 
 local function wifi_device(L, d, perdom)
   return {
-    mac = d.mac, ip4 = d.ip, ip6 = ip6_of(L, d.ip), host = d.host, name = d.name, dtype = L.devtypes and L.devtypes[d.mac] or nil, segment = "lan",
+    mac = d.mac, ip4 = d.ip, ip6 = ip6_of(L, d.ip), host = d.host, name = d.name, vendor = L.oui and L.oui(d.mac) or nil,
+    dtype = L.devtypes and L.devtypes[d.mac] or nil, segment = "lan",
     first_seen = d.first, blocked = d.blocked,
     link = { type = "wifi", radio = d.radio, ifname = d.ifname, ssid = nz(d.ssid), band = bandstr(d.band), channel = d.channel,
              signal_dbm = d.sig, tx_rate_bps = d.ltx_bps or bps(d.link_tx), rx_rate_bps = d.lrx_bps or bps(d.link_rx),
@@ -148,7 +149,8 @@ local function other_devices(L, x, perdom, MD)
     end
     local dd = Days.DAY.dev and Days.DAY.dev[mac]
     local d = {
-      mac = mac, ip4 = ip, ip6 = ip6_of(L, ip), host = hn, name = L.names[mac], dtype = L.devtypes and L.devtypes[mac] or nil, segment = "lan", blocked = L.blocked[mac] or false,
+      mac = mac, ip4 = ip, ip6 = ip6_of(L, ip), host = hn, name = L.names[mac], vendor = L.oui and L.oui(mac) or nil,
+      dtype = L.devtypes and L.devtypes[mac] or nil, segment = "lan", blocked = L.blocked[mac] or false,
       link = { type = "unknown" }, rate_src = nil,
       dns = { domains = perdom and doms or nil, apps = apps, blocked_today = dd and dd.blk or 0 },
       flows = ip and ct.byip[ip] or {}, using = { apps = ua, sites = cu.sites or {}, ips = cu.ips or 0, p2p = cu.p2p },
@@ -156,7 +158,9 @@ local function other_devices(L, x, perdom, MD)
     }
     local port = ports[mac]
     if port then
-      d.link = { type = "wired", port = port }
+      local sp = x.port_speeds and x.port_speeds[port]
+      if sp == nil then sp = tonumber((sys.readf("/sys/class/net/" .. port .. "/speed") or ""):match("%-?%d+")) end
+      d.link = { type = "wired", port = port, speed_mbps = (type(sp) == "number" and sp > 0) and sp or nil }
       local r = x.port_rates and x.port_rates[port]
       if r then d.down_bps, d.up_bps, d.rate_src = floor(r.down), floor(r.up), "port" end
     end
@@ -203,7 +207,9 @@ function M.build(L, x)
     target = b.target, kernel = b.kernel, hostname = b.hostname,
     uptime_s = floor(x.up_s), cpu_pct = U.r1(x.cpu_pct), load1 = sample.load1, temp_c = sample.temp_c,
     mem_total_bytes = sample.mem_total, mem_avail_bytes = sample.mem_avail,
-    conntrack = { count = ct.count, max = (ct.max or 0) > 0 and ct.max or nil },
+    swap_total_bytes = x.swap and x.swap.total_bytes or nil, swap_used_bytes = x.swap and x.swap.used_bytes or nil,
+    conntrack = { count = ct.count, max = (ct.max or 0) > 0 and ct.max or nil,
+                  hw = ct.offload and ct.offload.hw or nil, sw = ct.offload and ct.offload.sw or nil },
     cpu_hist = rsys.cpuh, mem_hist = rsys.memh,
     storage = {
       { role = "data", path = BASE, tier = data_tier, total_bytes = sd.total, used_bytes = sd.used, free_bytes = sd.free },
@@ -251,7 +257,8 @@ function M.build(L, x)
   end
   local offline = {}
   for _, o in ipairs(x.offline) do
-    offline[#offline + 1] = { mac = o.mac, last_seen = o.last, name = o.name, dtype = L.devtypes and L.devtypes[o.mac] or nil, ip4 = o.ip, blocked = o.blocked, mdns = mdns(o.md) }
+    offline[#offline + 1] = { mac = o.mac, last_seen = o.last, name = o.name, vendor = L.oui and L.oui(o.mac) or nil,
+                              dtype = L.devtypes and L.devtypes[o.mac] or nil, ip4 = o.ip, blocked = o.blocked, mdns = mdns(o.md) }
   end
 
   local rh = {}
@@ -271,6 +278,7 @@ function M.build(L, x)
 
   if tw.kind then wan.kind = tw.kind end
   if tw.gateway then wan.gateway = tw.gateway end
+  if x.nat4 then wan.nat4 = x.nat4 end
 
   -- health items (health.lua: storage, setup, remote access, cloud sync)
   local health = require("jiospidown.health").items({ data_free = sd.free })

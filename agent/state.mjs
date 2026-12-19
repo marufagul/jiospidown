@@ -1,5 +1,16 @@
 import { DOT_PRESETS } from './probes/dns.mjs';
-import { nowSec } from './util.mjs';
+import { ipToInt, isPrivateIp, nowSec, vendorFromMac } from './util.mjs';
+
+export function classifyNat4(wanIp) {
+  if (!wanIp) return null;
+  const n = ipToInt(wanIp);
+  if (n === null) return null;
+  const a = (n >>> 24) & 255;
+  const b = (n >>> 16) & 255;
+  if (a === 100 && b >= 64 && b <= 127) return { status: 'cgnat', wan_ip4: wanIp };
+  if (isPrivateIp(wanIp)) return { status: 'double_nat', wan_ip4: wanIp };
+  return { status: 'public', wan_ip4: wanIp };
+}
 
 export function buildStateDocument({
   store,
@@ -119,6 +130,7 @@ export function buildStateDocument({
       ip6: d.ip6 || [],
       host: d.host || null,
       name: s.names[d.mac] || null,
+      vendor: d.vendor || vendorFromMac(d.mac) || null,
       kind: s.kinds[d.mac] || d.detectedKind || null,
       os: d.os || null,
       segment: 'lan',
@@ -152,6 +164,7 @@ export function buildStateDocument({
         mac,
         last_seen: k.last_seen || ts,
         name: s.names[mac] || null,
+        vendor: vendorFromMac(mac) || null,
         ip4: k.ip4 || null,
         blocked: false,
         mdns: k.mdns || null,
@@ -256,6 +269,8 @@ export function buildStateDocument({
       temp_c: null,
       mem_total_bytes: adapterTele?.mem_total_bytes ?? hostRes.mem_total_bytes,
       mem_avail_bytes: adapterTele?.mem_avail_bytes ?? hostRes.mem_avail_bytes,
+      swap_total_bytes: hostRes.mem_detail?.swap_total_bytes || null,
+      swap_used_bytes: hostRes.mem_detail?.swap_used_bytes || null,
       conntrack: null,
       cpu_hist: sparks.cpu,
       mem_hist: sparks.mem,
@@ -293,6 +308,7 @@ export function buildStateDocument({
       },
       gateway: gatewayIp || null,
       home_cc: wanGeo.cc || null,
+      nat4: classifyNat4(wanIp),
     },
     lan: {
       segments: [{
@@ -410,6 +426,134 @@ export function buildChannelsDocument(wifiEnv) {
   }
 
   return { v: 1, t: ts, radios };
+}
+
+export function buildRtDocument({
+  store,
+  hostIface,
+  hostRes,
+  upnpStats,
+  snmpStats,
+  adapterTele,
+  routerInfo,
+  lanDevices,
+  rtHist,
+}) {
+  const ts = nowSec();
+  const memTotal = adapterTele?.mem_total_bytes ?? hostRes?.mem_total_bytes ?? 0;
+  const memAvail = adapterTele?.mem_avail_bytes ?? hostRes?.mem_avail_bytes ?? 0;
+  const md = hostRes?.mem_detail;
+  const cpuPct = adapterTele?.cpu_pct ?? hostRes?.cpu_pct ?? 0;
+  const thMax = hostRes?.thermal?.max_c ?? null;
+  const disk = hostRes?.disk;
+  const storage = disk ? [{
+    mount: store?.dir || 'data',
+    dev: 'companion-host',
+    fstype: 'hostfs',
+    total_bytes: disk.total_bytes,
+    used_bytes: disk.used_bytes,
+    free_bytes: disk.free_bytes,
+    used_pct: disk.total_bytes > 0 ? Math.round((disk.used_bytes / disk.total_bytes) * 1000) / 10 : 0,
+  }] : [];
+
+  const ports = [];
+  if (snmpStats?.wanIf || upnpStats?.available) {
+    ports.push({
+      name: snmpStats?.wanIf?.name || 'wan',
+      role: 'wan',
+      state: (upnpStats?.up ?? true) ? 'up' : 'down',
+      up: upnpStats?.up ?? true,
+      driver: upnpStats?.available ? 'upnp-igd' : 'snmp',
+      rx_bps: upnpStats?.down_bps ?? snmpStats?.wanIf?.down_bps ?? 0,
+      tx_bps: upnpStats?.up_bps ?? snmpStats?.wanIf?.up_bps ?? 0,
+      rx_drops: 0,
+      tx_drops: 0,
+      rx_errs: 0,
+      tx_errs: 0,
+    });
+  }
+  if (hostIface?.name) {
+    ports.push({
+      name: hostIface.name,
+      role: 'lan',
+      state: 'up',
+      up: true,
+      driver: 'companion-nic',
+      mtu: 1500,
+    });
+  }
+
+  const verdicts = [];
+  if (thMax !== null && thMax >= 85) {
+    verdicts.push({ level: 'crit', title: `High thermal sensor (${thMax.toFixed(1)} °C)`, detail: 'Companion host thermal sensor is running hot.', metric: 'thermal' });
+  }
+  if (memTotal > 0 && memAvail / memTotal < 0.1) {
+    verdicts.push({ level: 'warn', title: 'Low free memory', detail: `Only ${Math.round(memAvail / 1048576)} MiB available on companion host.`, metric: 'memory' });
+  }
+  if (!verdicts.length) {
+    verdicts.push({
+      level: 'ok',
+      title: `Universal companion healthy (${routerInfo?.model || 'LAN mode'})`,
+      detail: 'Showing live host CPU/RAM, UPnP/SNMP WAN rates, and LAN discovery without router root.',
+      metric: 'all',
+    });
+  }
+
+  const memObj = md || {
+    total_bytes: memTotal,
+    avail_bytes: memAvail,
+    used_bytes: Math.max(0, memTotal - memAvail),
+    free_bytes: memAvail,
+    anon_bytes: Math.max(0, memTotal - memAvail),
+    page_cache_bytes: 0,
+    buffers_bytes: 0,
+    tmpfs_shmem_bytes: 0,
+    slab_bytes: 0,
+    slab_recl_bytes: 0,
+    slab_unrecl_bytes: 0,
+    kernel_bytes: 0,
+    dirty_bytes: 0,
+    writeback_bytes: 0,
+    swap_total_bytes: 0,
+    swap_used_bytes: 0,
+  };
+
+  return {
+    v: 1,
+    ts,
+    window_s: 180,
+    uptime_s: adapterTele?.uptime_s ?? upnpStats?.uptime_s ?? snmpStats?.sysUpTime ?? hostRes?.uptime_s ?? 0,
+    cpu: {
+      busy_pct: cpuPct,
+      user_pct: hostRes?.user_pct ?? cpuPct,
+      sys_pct: hostRes?.sys_pct ?? 0,
+      sirq_pct: 0,
+      iow_pct: 0,
+      irq_pct: hostRes?.irq_pct ?? 0,
+      cores: hostRes?.cores ?? 1,
+      core_pct: hostRes?.core_pct ?? [cpuPct],
+      load1: adapterTele?.load1 ?? hostRes?.load1 ?? 0,
+      load5: hostRes?.load5 ?? 0,
+      load15: hostRes?.load15 ?? 0,
+      policies: hostRes?.cpu_mhz ? [{ name: 'host', cur_mhz: hostRes.cpu_mhz, gov: 'host-os' }] : [],
+    },
+    thermal: hostRes?.thermal || { max_c: null, sensors: [], cooling: [], fans: [] },
+    memory: memObj,
+    conntrack: { count: lanDevices?.length || 0, max: null },
+    ports,
+    storage,
+    flash: { mtds: [], ubis: [] },
+    writes: { today_bytes: 0, budget_mb: 25 },
+    subsystems: [
+      { id: 'agent', name: 'jiospidown companion', note: 'Node.js LAN poller, mDNS/UPnP/SNMP & HTTP server', color: '#1DB5C4', cpu_pct: cpuPct, avg_pct: cpuPct, rss_bytes: hostRes?.rss_bytes || 0, pids: [process.pid] },
+      { id: 'lan', name: 'LAN & DNS probes', note: 'Subnet ARP/NBNS discovery & gateway ping', color: '#006FFF', cpu_pct: hostRes?.sys_pct || 0, avg_pct: hostRes?.sys_pct || 0, rss_bytes: 0, pids: [] },
+    ],
+    peaks: [],
+    processes: { supported: false, min_ram_mb: 128, reason: 'companion_mode', list: [] },
+    hist: rtHist || { ts: [], cpu: [], user: [], sys: [], iow: [], sirq: [], mem_used_mb: [], mem_pct: [], mem_avail_mb: [], temp_c: [], rx_mbps: [], tx_mbps: [], ct: [], ct_hw: [], ct_sw: [], sn_drop: [] },
+    windows: { '3m': rtHist || { ts: [], cpu: [], user: [], sys: [], iow: [], sirq: [], mem_used_mb: [], mem_pct: [], mem_avail_mb: [], temp_c: [], rx_mbps: [], tx_mbps: [], ct: [], ct_hw: [], ct_sw: [], sn_drop: [] } },
+    verdicts,
+  };
 }
 
 export function buildInsightsDocument({ store, dnsSrv, wanGeo }) {

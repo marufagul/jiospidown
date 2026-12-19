@@ -12,7 +12,7 @@ import { decodeSnmpResponse, encodeSnmpPacket } from './probes/snmp.mjs';
 import { parseUpnpDeviceDescription } from './probes/upnp.mjs';
 import { parseAirportScan, parseIwScan, parseWindowsWlanInterfaces, parseWindowsWlanNetworks } from './probes/wifi.mjs';
 import { startWebServer } from './server.mjs';
-import { buildChannelsDocument, buildStateDocument } from './state.mjs';
+import { buildChannelsDocument, buildRtDocument, buildStateDocument } from './state.mjs';
 import { Store } from './store.mjs';
 import { appForDomain, cidrFromIp, guessDeviceProfile, isPrivateIp, isRandomMac, normMac, vendorFromMac } from './util.mjs';
 
@@ -33,6 +33,7 @@ await test('util: mac normalization, multicast reject, random mac, private ip & 
   assert.equal(isRandomMac('02:aa:bb:cc:dd:ee'), true);
   assert.equal(isRandomMac('dc:a6:32:11:22:33'), false);
   assert.equal(vendorFromMac('dc:a6:32:11:22:33'), 'Raspberry Pi');
+  assert.equal(vendorFromMac('00:00:0c:11:22:33')?.includes('Cisco'), true);
   assert.equal(vendorFromMac('02:a6:32:11:22:33'), null);
   assert.equal(isPrivateIp('192.168.29.1'), true);
   assert.equal(isPrivateIp('1.1.1.1'), false);
@@ -265,6 +266,19 @@ await test('schema + server: produces valid v2 state/channels & serves UI + API 
     const pyOut = execFileSync(PY_BIN, [path.join(ROOT, 'dev', 'check-schema.py'), stFile], { encoding: 'utf8' });
     assert.match(pyOut, /check-schema: ok/);
     assert.equal(stateDoc.jio?.dot?.preset, 'cloudflare');
+    assert.equal(stateDoc.devices[0].vendor, 'Reliance Jio');
+    assert.equal(stateDoc.wan.nat4?.status, 'public');
+    const rtDoc = buildRtDocument({
+      store,
+      hostIface: { name: 'Wi-Fi', ip4: '192.168.1.25' },
+      hostRes,
+      upnpStats: { available: true, up: true, down_bps: 25_000_000, up_bps: 3_000_000 },
+      snmpStats: { available: false },
+      routerInfo: { model: 'Archer AX50' },
+      lanDevices: stateDoc.devices,
+    });
+    assert.equal(rtDoc.v, 1);
+    assert.ok(rtDoc.verdicts.length >= 1);
     const chCheck = execFileSync(PY_BIN, [
       '-c',
       `import importlib.util, json, sys; spec = importlib.util.spec_from_file_location('cs', sys.argv[1]); cs = importlib.util.module_from_spec(spec); spec.loader.exec_module(cs); errs = cs.validate(json.load(open(sys.argv[2])), cs.CHANNELS_SCHEMA); assert not errs, errs; print('channels ok')`,
@@ -281,6 +295,7 @@ await test('schema + server: produces valid v2 state/channels & serves UI + API 
       dnsSrv,
       wanGeo: { cc: null, org: 'TP-Link' },
       getState: () => stateDoc,
+      getRt: () => rtDoc,
       getDoctorChecks: () => [],
       refreshWifi: async () => wifiEnv,
     };
@@ -300,6 +315,36 @@ await test('schema + server: produces valid v2 state/channels & serves UI + API 
       const rCh = await fetch(`http://127.0.0.1:${port}/api/x?op=channels`);
       assert.equal(rCh.status, 200);
       assert.equal((await rCh.json()).radios.length, 2);
+
+      const rRt = await fetch(`http://127.0.0.1:${port}/api/x?op=rt`);
+      assert.equal(rRt.status, 200);
+      assert.equal((await rRt.json()).v, 1);
+
+      const rTools = await fetch(`http://127.0.0.1:${port}/api/x?op=tools_status`);
+      assert.equal(rTools.status, 200);
+      assert.equal((await rTools.json()).unsupported, true);
+
+      const rVpn = await fetch(`http://127.0.0.1:${port}/api/x?op=vpn_status`);
+      assert.equal(rVpn.status, 200);
+      const jVpn = await rVpn.json();
+      assert.equal(jVpn.companion, true);
+      assert.ok(Array.isArray(jVpn.tunnels));
+
+      const rVpnMut = await fetch(`http://127.0.0.1:${port}/api/x?op=vpn_toggle`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Jiospidown': '1' },
+        body: JSON.stringify({ id: 'wg0', enabled: false }),
+      });
+      assert.equal(rVpnMut.status, 400);
+      assert.equal((await rVpnMut.json()).error, 'requires_router_root');
+
+      const rWol = await fetch(`http://127.0.0.1:${port}/api/x?op=wake`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Jiospidown': '1' },
+        body: JSON.stringify({ mac: '48:a4:72:01:02:03' }),
+      });
+      assert.equal(rWol.status, 200);
+      assert.equal((await rWol.json()).ok, true);
 
       // Rename device & room coverage persist
       const rRen = await fetch(`http://127.0.0.1:${port}/api/x?op=rename`, {

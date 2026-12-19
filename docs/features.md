@@ -24,6 +24,18 @@ Interactive globe tracing live traffic arcs from home to destination countries, 
 
 ![Data map](screens/map.png)
 
+### Router metrics
+
+Live 1-second router health telemetry (`Live 3m`, `Last hour`, `Last 24 hours`) pairing a stacked CPU area graph (`User`, `System`, `Softirq`, `IO wait`) with a selectable `Memory ceiling` / `Temp °C` / `WAN Mbps` secondary trace and synchronized crosshair readout. Includes expandable **Processor details** and **Memory & ZRAM details**, a **Services & subsystems** vs **Top Processes (`PIDs`)** attribution switcher, clickable **Busiest moments & verdicts**, multi-sensor thermals (`thermal_zone` + `hwmon`), `fw4` offload conntrack breakdown, interface link speeds & flaps, UBI flash wear, and JSON/CSV export (adapts gracefully to host CPU/RAM metrics in Companion mode).
+
+![Router metrics](screens/metrics.png)
+
+### VPN & policy routing
+
+Multi-tunnel control plane discovering kernel WireGuard clients and Tailscale exit nodes. On OpenWrt routers, provides inline WireGuard `.conf` import (`route_allowed_ips='0'`), per-device `nftables` policy routing with `fw4` flow-offload bypass (`ct mark`), **Strict Kill Switch**, dual-stack **IPv6 Leak Shield**, Tunnel DNS vs router DoT/Adblock toggle, curated **App & Domain Split-Tunneling** (`Indian Banking & UPI`, `AI Assistants`, `Streaming`, `Developer & Cloud`), and live RTT probing. In Companion mode, safely falls back to read-only host VPN interface visibility (`wg` / `tun` / `tailscale`).
+
+![VPN & policy routing](screens/vpn.png)
+
 ### Wi-Fi coverage by room
 
 Walk room to room with your phone while the router logs 10 one-second RSSI samples per band (`5 GHz` and `2.4 GHz`). Saves median dBm, link rate, and retry percentage, tracks **before-vs-after deltas** (`+dB` / `-dB`) across re-measurements, gives per-room band guidance, and exports a plain-text **Home Wi-Fi Coverage Report**.
@@ -68,7 +80,7 @@ Two-pane daily device usage log (`30` days kept on USB or flash) alongside a sea
 
 ### Settings
 
-Jio router services card (WAN VLAN / `464XLAT` / WED offload telemetry, one-click `stubby` DoT upstream switcher, USB mounts, Samba/MiniDLNA, SIP voice, USB printer, tunnels), router resources, Ad Blocker toggle/allowlist, recording & privacy toggles, cloud sync, Tailscale / Cloudflare Tunnel setup, setup wizard deep links, and OpenWrt / custom dashboard authentication switcher.
+Jio router services card (WAN VLAN / `464XLAT` / WED offload telemetry, one-click `stubby` DoT upstream switcher, USB mounts, Samba/MiniDLNA, USB printer, tunnels), **Speedtest & DPI bypass** (multi-stream Ookla CLI speedtest, `zapret` / `nfqws` strategy switcher + auto-probe, Path MTU check, LED control, port speed, IPv6 DAD guard, bedtime schedules — shows `Requires router root` in Companion mode), router resources, Ad Blocker toggle/allowlist, recording & privacy toggles, cloud sync, Tailscale / Cloudflare Tunnel setup, setup wizard deep links, and OpenWrt / custom dashboard authentication switcher.
 
 ![Settings](images/settings.png)
 
@@ -85,6 +97,9 @@ Jio router services card (WAN VLAN / `464XLAT` / WED offload telemetry, one-clic
 | Device internet block | `nftables` (`fw4`) or `iptables` | Button disabled (read-only in Universal Companion mode) |
 | Crash diagnostics | Kernel `pstore` / `ramoops` | Restarts logged without cause |
 | Packet capture | `tcpdump-mini` | Button disabled |
+| Router Metrics (`/metrics`) | `/proc` + `/sys` (or Companion host stats) | Renders available CPU, memory & interfaces cleanly |
+| VPN Policy Routing (`/vpn`) | `nftables` (`fw4`) + `ip rule` + `wg` / `tailscale` | Read-only host interface view in Companion mode |
+| Ookla Speedtest & Zapret DPI | Ookla `speedtest` CLI / `zapret` (`nfqws`) | Disabled (`Requires router root` in Companion mode) |
 
 On **OpenWrt / Linux routers**, run `jiospidown doctor` over SSH to inspect every check. In **Universal Companion mode**, run `node agent/index.mjs --once` to inspect detected UPnP IGD, SNMP, router HTTP brand adapter, DNS `:53`, and offline `geo.bin` status.
 

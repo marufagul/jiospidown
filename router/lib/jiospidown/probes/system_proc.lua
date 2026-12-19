@@ -18,10 +18,12 @@ local readf, sh = sys.readf, sys.sh
 
 local M = { DOMAIN = "system", SRC = "proc" }
 
+-- sum cols 1..8 only; cols 9..10 (guest, guest_nice) are already included in user/nice
 function M.cpu()
   local l = (readf("/proc/stat") or ""):match("^cpu%s+([^\n]+)")
   local f = {}; for n in (l or ""):gmatch("%d+") do f[#f + 1] = tonumber(n) end
-  local idle = (f[4] or 0) + (f[5] or 0); local tot = 0; for _, v in ipairs(f) do tot = tot + v end
+  local idle = (f[4] or 0) + (f[5] or 0); local tot = 0
+  for i = 1, math.min(#f, 8) do tot = tot + f[i] end
   return tot, idle
 end
 
@@ -46,8 +48,19 @@ function M.uptime() return tonumber((readf("/proc/uptime") or ""):match("^(%S+)"
 function M.loadavg() return (readf("/proc/loadavg") or ""):match("^(%S+)") end
 
 function M.temp()
-  local v = tonumber((readf("/sys/class/thermal/thermal_zone0/temp") or ""):match("^%s*(%-?%d+)") or "")
-  return v and math.floor(v / 100 + 0.5) / 10 or nil
+  local best
+  local function scan(raw)
+    local v = tonumber((raw or ""):match("^%s*(%-?%d+)") or "")
+    if v and v > -40000 and v < 150000 then
+      local c = math.floor(v / 100 + 0.5) / 10
+      if not best or c > best then best = c end
+    end
+  end
+  for _, z in ipairs(sys.ls("/sys/class/thermal")) do
+    if z:match("^thermal_zone%d+$") then scan(readf("/sys/class/thermal/" .. z .. "/temp")) end
+  end
+  if not best then scan(readf("/sys/class/thermal/thermal_zone0/temp")) end
+  return best
 end
 
 function M.cpus()
@@ -119,8 +132,13 @@ end
 function P:storage(paths)
   local out = {}
   for _, p in ipairs(paths or {}) do
-    local d = M.df(p)
-    if d.total > 0 then out[p] = { total = d.total * 1024, used = d.used * 1024, free = d.free * 1024 } end
+    local sv = sys.statvfs(p)
+    if sv and sv.total and sv.total > 0 then
+      out[p] = { total = sv.total, used = sv.used, free = sv.free }
+    else
+      local d = M.df(p)
+      if d.total > 0 then out[p] = { total = d.total * 1024, used = d.used * 1024, free = d.free * 1024 } end
+    end
   end
   return out
 end

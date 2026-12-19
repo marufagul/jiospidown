@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
-import { pingHost } from './probe-host.mjs';
-import { buildChannelsDocument, buildInsightsDocument } from './state.mjs';
+import { pingHost, sendWolPacket } from './probe-host.mjs';
+import { buildChannelsDocument, buildInsightsDocument, buildRtDocument } from './state.mjs';
 import { nowSec } from './util.mjs';
 
 const MIME = {
@@ -121,6 +122,56 @@ export function startWebServer({ port, wwwDir, store, runtime }) {
         return sendJson(res, 200, {
           ...st,
           you: { ip: remoteIp, mac: remoteIp === st.you?.ip ? st.you?.mac : null },
+        });
+      }
+      if (op === 'rt') {
+        if (runtime.getRt) return sendJson(res, 200, runtime.getRt());
+        return sendJson(res, 200, buildRtDocument({ store, hostIface: runtime.hostIface, routerInfo: { model: 'Companion' } }));
+      }
+      if (op === 'zapret_status' || op === 'speedtest_status' || op === 'tools_status') {
+        return sendJson(res, 200, { unsupported: true, reason: 'requires_router_root' });
+      }
+      if (op === 'vpn_status') {
+        const ifs = os.networkInterfaces();
+        const tunnels = Object.entries(ifs)
+          .filter(([name]) => /^(wg|tun|tap|tailscale|utun|ppp)/i.test(name))
+          .map(([name, addrs]) => {
+            const v4 = (addrs || []).find(a => a.family === 'IPv4' && !a.internal);
+            const v6 = (addrs || []).find(a => a.family === 'IPv6' && !a.internal && !a.address.startsWith('fe80'));
+            return {
+              id: name,
+              name,
+              kind: /tailscale/i.test(name) ? 'tailscale' : 'wireguard',
+              role: 'client',
+              ifname: name,
+              up: true,
+              enabled: true,
+              endpoint: v4 ? v4.address : (v6 ? v6.address : null),
+              dns_ip: null,
+              has_v6: Boolean(v6),
+              mtu: /tailscale/i.test(name) ? 1280 : 1420,
+              last_handshake: 0,
+              rx_bytes: 0,
+              tx_bytes: 0,
+              peers_count: 0,
+              kill_switch: false,
+              ipv6_leak_shield: true,
+              dns_via_vpn: false,
+              devices: [],
+            };
+          });
+        return sendJson(res, 200, {
+          v: 1,
+          companion: true,
+          tunnels,
+          split: { groups: [], enabled_groups: [], custom_bypass: [], custom_vpn: [], tunnel_id: null },
+          audit: {
+            fw4_offload: false,
+            pbr_active: false,
+            pbr_supported: false,
+            active_tunnels: tunnels.length,
+            pinned_devices: 0,
+          },
         });
       }
       if (op === 'ins') return sendJson(res, 200, buildInsightsDocument({ store, dnsSrv: runtime.dnsSrv, wanGeo: runtime.wanGeo }));
@@ -259,7 +310,13 @@ export function startWebServer({ port, wwwDir, store, runtime }) {
         }
         return sendJson(res, 400, { error: 'invalid_password' });
       }
-      if (op === 'block' || op === 'unblock' || op === 'capture') {
+      if (op === 'wake') {
+        const resWol = await sendWolPacket(body.mac, runtime.hostIface);
+        return resWol.ok ? sendJson(res, 200, resWol) : sendJson(res, 400, { error: resWol.error || 'mac' });
+      }
+      if (['block', 'unblock', 'kick', 'capture', 'zapret_set', 'zapret_find', 'speedtest_start',
+           'parental_save', 'parental_del', 'portspeed_set', 'mtu_probe', 'leds_set', 'share_ctl', 'wan_dad_set',
+           'vpn_toggle', 'vpn_policy', 'vpn_import_wg', 'vpn_del', 'vpn_split_set', 'vpn_probe'].includes(op)) {
         return sendJson(res, 400, { error: 'requires_router_root' });
       }
       return sendJson(res, 400, { error: 'op' });

@@ -111,11 +111,37 @@ function mdKind(md) {
   if (s.has('smb')) return { ic: 'pc', brand: null, kind: 'Network storage' };
   return null;
 }
+function vendorHint(vnd) {
+  const s = (vnd || '').toLowerCase();
+  if (!s) return null;
+  if (s.includes('apple')) return { ic: 'phone', brand: 'apple', kind: 'Apple device' };
+  if (s.includes('samsung')) return { ic: 'phone', brand: 'android', kind: 'Samsung device' };
+  if (s.includes('google')) return { ic: 'phone', brand: 'android', kind: 'Google device' };
+  if (s.includes('oneplus')) return { ic: 'phone', brand: 'oneplus', kind: 'OnePlus device' };
+  if (s.includes('xiaomi')) return { ic: 'phone', brand: 'xiaomi', kind: 'Xiaomi device' };
+  if (s.includes('nothing')) return { ic: 'phone', brand: 'android', kind: 'Nothing phone' };
+  if (s.includes('honor') || s.includes('huawei') || s.includes('oppo') || s.includes('vivo') || s.includes('realme') || s.includes('motorola') || s.includes('tecno') || s.includes('infinix')) return { ic: 'phone', brand: 'android', kind: `${vnd} phone` };
+  if (s.includes('sony')) return { ic: 'console', brand: 'playstation', kind: 'Sony device' };
+  if (s.includes('nintendo')) return { ic: 'console', brand: null, kind: 'Nintendo console' };
+  if (s.includes('microsoft')) return { ic: 'laptop', brand: 'windows', kind: 'Microsoft device' };
+  if (s.includes('intel') || s.includes('dell') || s.includes('hp ') || s === 'hp' || s.includes('lenovo') || s.includes('asus')) return { ic: 'laptop', brand: 'windows', kind: `${vnd} PC` };
+  if (s.includes('raspberry')) return { ic: 'pc', brand: 'linux', kind: 'Raspberry Pi' };
+  if (s.includes('synology') || s.includes('qnap')) return { ic: 'pc', brand: null, kind: `${vnd} NAS` };
+  if (s.includes('espressif')) return { ic: 'iot', brand: 'espressif', kind: 'ESP smart device' };
+  if (s.includes('tuya')) return { ic: 'iot', brand: 'tuya', kind: 'Tuya smart device' };
+  if (s.includes('tp-link')) return { ic: 'gw', brand: 'tplink', kind: 'TP-Link device' };
+  if (s.includes('ubiquiti') || s.includes('netgear') || s.includes('zyxel') || s.includes('mikrotik')) return { ic: 'gw', brand: null, kind: `${vnd} network device` };
+  if (s.includes('epson') || s.includes('brother') || s.includes('canon')) return { ic: 'printer', brand: null, kind: `${vnd} printer` };
+  if (s.includes('roku') || s.includes('tcl')) return { ic: 'tv', brand: s.includes('tcl') ? 'tcl' : null, kind: `${vnd} TV` };
+  if (s.includes('sonos')) return { ic: 'iot', brand: null, kind: 'Sonos speaker' };
+  return { ic: null, brand: null, kind: `${vnd} device` };
+}
 function classify(d) {
   const h = (d.name || d.host || '').toLowerCase();
   const apps = new Set((d.apps || []).map(a => a[0]));
   const doms = (d.domains || []).map(x => x[0]).concat((d.flows || []).map(f => f[0])).join(' ').toLowerCase();
-  let ic = 'unknown', brand = OUI[(d.mac || '').slice(0, 8)] || null, kind = 'Unknown device', guess = false, byDom = false;
+  const vh = vendorHint(d.vendor);
+  let ic = (vh && vh.ic) || 'unknown', brand = (vh && vh.brand) || OUI[(d.mac || '').slice(0, 8)] || null, kind = (vh && vh.kind) || 'Unknown device', guess = false, byDom = false;
   if (/iphone/.test(h)) { ic = 'phone'; brand = 'apple'; kind = 'iPhone'; }
   else if (/ipad/.test(h)) { ic = 'tablet'; brand = 'apple'; kind = 'iPad'; }
   else if (/ipod/.test(h)) { ic = 'phone'; brand = 'apple'; kind = 'iPod touch'; }
@@ -167,7 +193,7 @@ function classify(d) {
 const devIcon = (d, s = 20) => d._c.brand && BRAND[d._c.brand] ? brandSvg(d._c.brand, s) : svgI(d._c.ic, s);
 
 /* ---------- state ---------- */
-const VIEWS = ['dash', 'ins', 'map', 'wifi', 'channels', 'topo', 'radios', 'clients', 'flows', 'logs', 'settings', 'sync', 'remote'];
+const VIEWS = ['dash', 'ins', 'map', 'metrics', 'vpn', 'wifi', 'channels', 'topo', 'radios', 'clients', 'flows', 'logs', 'settings', 'sync', 'remote'];
 const S = { view: 'dash', range: 'd1', series: 'wan', hi: null, show: { d: true, u: true, c: true }, sel: null, md: false, fopen: false, tab: 'logs', q: '', bands: {}, rband: 'all', types: {}, status: { on: true, off: false }, caps: {} };   // bands: connection filter, key -> false when hidden
 const root = document.documentElement;
 let D = null, failCount = 0, busy = false;
@@ -450,7 +476,7 @@ function drawHero() {
     <div><span class="k">Online</span><span class="v tnum">${plural(D.devices.length, 'device')}${num(c) ? `, ${c >= 1e4 ? (c / 1e3).toFixed(1) + 'k' : c.toLocaleString()} connections` : ''}</span></div>
     <div><span class="k">${ispTile(11)}${esc(ispName())}</span><span class="v"><a href="https://speed.cloudflare.com/" target="_blank" rel="noopener">Speed test ↗</a></span></div>
     ${jparts.length ? `<div><span class="k">WAN link</span><span class="v tnum">${esc(jparts.join(' · '))}</span></div>` : ''}
-    ${w.ip4 ? `<div><span class="k">WAN IP</span><span class="v sen tnum">${esc(w.ip4)}</span></div>` : ''}
+    ${w.ip4 ? `<div><span class="k">WAN IP</span><span class="v sen tnum">${esc(w.ip4)}${w.nat4 && w.nat4.status === 'cgnat' ? ' · CGNAT' : w.nat4 && w.nat4.status === 'double_nat' ? ' · Double NAT' : ''}</span></div>` : ''}
     ${w.ip6 ? `<div tabindex="0" data-tip="${esc(w.ip6 + (w.prefix6 ? ` (prefix ${w.prefix6})` : '') + (jw && jw.clat && jw.clat.up ? ' · IPv4 uses 464XLAT' : ''))}"><span class="k">${w.ip4 ? 'WAN IPv6' : 'WAN IP'}</span><span class="v sen tnum">${esc(w.ip6)}</span></div>` : (!w.ip4 ? '<div><span class="k">WAN IP</span><span class="v sen tnum">—</span></div>' : '')}
     <div><span class="k">Gateway IP</span><span class="v sen tnum">${esc(r.lan_ip || '—')}</span></div>`);
   put('hFoot', [r.firmware, r.soc].filter(Boolean).map(esc).join(' · '));
@@ -769,7 +795,7 @@ function drawDetail() {
       </div>
     </div>
     <div class="card path" role="group" aria-label="Path to the internet">
-      ${hop(devIcon(d), esc(d._c.label), esc(d.ip || '—'), `<span class="mono">${esc(d.mac)}</span>${isRandom(d.mac) ? ' (private)' : ''}`)}
+      ${hop(devIcon(d), esc(d._c.label), esc(d.ip || '—'), `<span class="mono">${esc(d.mac)}</span>${d.vendor ? ` · ${esc(d.vendor)}` : ''}${isRandom(d.mac) ? ' (private)' : ''}`)}
       <div class="wire dash"><span>${wire1}</span></div>
       ${via}
       <div class="wire"></div>
@@ -788,8 +814,9 @@ function drawDetail() {
       <div class="tblwrap" role="tabpanel">${tbl}</div>
       <div class="btns">
         ${d.offline ? '' : `<button class="btn pri" data-act="capture" ${left > 0 || !canCap ? 'aria-disabled="true"' : ''}${canCap ? '' : ` data-tip="${esc(D.why('capture'))}"`}>${left > 0 ? `Capturing… ${left} s` : 'Capture 30 seconds'}</button>`}
-        ${cap && left <= 0 ? `<a class="btn" data-dl href="${API}?op=pcap&mac=${encodeURIComponent(d.mac)}" download="${d.mac.replace(/:/g, '')}.pcap">Download capture</a>` : ''}
+        ${cap && left <= 0 ? `<a class="btn" data-dl href="api/x?op=pcap&mac=${encodeURIComponent(d.mac)}" download="${d.mac.replace(/:/g, '')}.pcap">Download capture</a>` : ''}
         <button class="btn" data-act="rename">Rename</button>
+        ${d.offline || d.link === 'wired' ? '<button class="btn" data-act="wake">Wake (WoL)</button>' : ''}
         <span class="grow"></span>
         ${canBlock || d.blocked ? `<button class="btn ${d.blocked ? '' : 'dng'}" data-act="${d.blocked ? 'unblock' : 'block'}">${d.blocked ? 'Unblock' : 'Block internet'}</button>`
           : `<button class="btn" aria-disabled="true" data-tip="${esc(D.why('block'))}">Block internet</button>`}
@@ -1135,7 +1162,7 @@ function drawJio() {
   const st = j.storage;
   if (st) {
     if (st.usb_mounts && st.usb_mounts.length) {
-      const free = st.usb_mounts.reduce((a, m) => a + (num(m.free_bytes) || 0), 0);
+      const free = st.usb_mounts.reduce((a, m) => a + (num(m.free_bytes) ? m.free_bytes : 0), 0);
       rows += sRow('USB storage', `<span>${plural(st.usb_mounts.length, 'mount')}, ${bytes(free)} free${st.db_on_usb ? ' · History DB' : ''}</span>`, st.usb_mounts.map(m => m.path).join(', '), 'jusb');
     }
     if (st.smb) rows += sRow('File sharing', sSt(st.smb.running ? 'ok' : 'off', `${esc(st.smb.kind || 'SMB')} · ${plural(st.smb.shares || 0, 'share')}`), '', 'jsmb');
@@ -1152,6 +1179,85 @@ function drawJio() {
   }
   put(el, rows);
 }
+const TOOLS = { st: null, zp: null, rt: null, at: 0, timer: 0 };
+async function loadTools() {
+  TOOLS.at = Date.now();
+  try {
+    const [st, zp, rt] = await Promise.all([
+      call('x', 'speedtest_status').catch(() => null),
+      call('x', 'zapret_status').catch(() => null),
+      call('x', 'tools_status').catch(() => null),
+    ]);
+    if (st) TOOLS.st = st;
+    if (zp) TOOLS.zp = zp;
+    if (rt) TOOLS.rt = rt;
+    drawTools();
+    const busyRun = (st && st.live && st.live.state === 'running') || (zp && zp.find && zp.find.state === 'running');
+    if (busyRun && S.view === 'settings' && !TOOLS.timer) {
+      TOOLS.timer = setTimeout(() => { TOOLS.timer = 0; loadTools(); }, 1500);
+    }
+  } catch (e) {}
+}
+function drawTools() {
+  const el = $('sToolsBody');
+  if (!el) return;
+  if (Date.now() - TOOLS.at > 15000) loadTools();
+  const st = TOOLS.st, zp = TOOLS.zp, rt = TOOLS.rt;
+  let rows = '';
+  if (st && st.unsupported) {
+    rows += sRow('Router speedtest', sSt('off', 'Requires router root'), st.reason || 'Install JioSpidown on the router for Ookla CLI speedtests.', 'j_st');
+  } else if (st) {
+    const lv = st.live, ls = st.last;
+    const busy = lv && lv.state === 'running';
+    const desc = busy ? `${lv.phase || 'testing'}… ${lv.down_mbps ? `↓ ${lv.down_mbps} Mbps` : ''} ${lv.up_mbps ? `↑ ${lv.up_mbps} Mbps` : ''}`
+      : ls ? `↓ ${ls.down_mbps ?? '—'} Mbps · ↑ ${ls.up_mbps ?? '—'} Mbps · ${ls.ping_ms ?? '—'} ms (${ls.jitter_ms ?? '—'} ms jitter)`
+      : 'No test run on router yet';
+    const sqmCap = st.sqm && st.sqm.enabled && st.sqm.down_mbps ? `SQM cap ${st.sqm.down_mbps} / ${st.sqm.up_mbps || '?'} Mbps` : (ls && ls.server ? ls.server : '');
+    rows += sRow('Router speedtest', `${busy ? 'Running…' : `<button class="btn2 ghost" id="stRun">Run test</button>`}`, `${esc(desc)}${sqmCap ? ' · ' + esc(sqmCap) : ''}`, 'j_st');
+  } else {
+    rows += sRow('Router speedtest', '<button class="btn2 ghost" id="stRun">Run test</button>', 'Userspace multi-stream Ookla test', 'j_st');
+  }
+  if (zp && zp.unsupported) {
+    rows += sRow('Zapret DPI bypass', sSt('off', 'Requires router root'), zp.reason || 'Kernel nfqueue / fw4 bypass runs on router firmware.', 'j_zp');
+  } else if (zp) {
+    const opts = (zp.strategies || []).map(x => `<option value="${x.idx}"${x.idx === zp.strategy_idx ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+    const findBusy = zp.find && zp.find.state === 'running';
+    const stTxt = !zp.installed ? sSt('off', 'nfqws not installed') : zp.running ? sSt('ok', 'Bypass active') : sSt('off', 'Off');
+    const ctl = `${stTxt}${zp.installed ? ` <label class="sw"><input type="checkbox" id="zpOn"${zp.enabled ? ' checked' : ''}><i aria-hidden="true"></i></label>` : ''}`;
+    rows += sRow('Zapret DPI bypass', ctl, zp.installed ? 'SNI desync with flow offload bypass for packets 1–12' : 'Install zapret / nfqws to enable SNI desync with flow offload bypass.', 'j_zp');
+    if (zp.installed) {
+      rows += sRow('DPI strategy', `<span style="display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end"><select id="zpStrat" class="xin" style="width:auto;max-width:210px;height:32px;padding:2px 8px">${opts}</select><button class="btn2 ghost" id="zpFind"${findBusy ? ' disabled' : ''}>${findBusy ? `Testing ${zp.find.step}/${zp.find.total}…` : 'Find best'}</button></span>`, 'Auto-probe tests strategies without dropping hardware offload.', 'j_zps');
+    }
+  }
+  if (rt && !rt.unsupported) {
+    const mtu = rt.mtu;
+    rows += sRow('Path MTU probe', `<button class="btn2 ghost" id="mtuProbe">Probe MTU</button>`, mtu ? `Measured ${mtu.mtu} bytes (MSS ${mtu.mss})` : 'Check PPPoE / tunnel fragmentation', 'j_mtu');
+    if (rt.leds && rt.leds.length) {
+      const anyOn = rt.leds.some(l => (l.brightness || 0) > 0 || l.trigger === 'default-on');
+      rows += sRow('Router LEDs', `<span class="seg2" role="group" aria-label="LED mode"><button data-led="on" aria-pressed="${anyOn}">On</button><button data-led="dim" aria-pressed="false">Dim</button><button data-led="off" aria-pressed="${!anyOn}">Off</button></span>`, `${rt.leds.length} platform LED${rt.leds.length > 1 ? 's' : ''}`, 'j_led');
+    }
+    const cx = rt.coexistence || {};
+    if (cx.wan_dad != null || (cx.mwan3 && cx.mwan3.present)) {
+      const dadOff = cx.wan_dad === '0';
+      const mwWarn = cx.mwan3 && cx.mwan3.tailscale_conflict ? `mwan3 mask ${cx.mwan3.mmx_mask} conflicts with Tailscale (use 0x0F00)` : (cx.mwan3 && cx.mwan3.present ? 'mwan3 mask OK' : '');
+      rows += sRow('WAN IPv6 & Multi-WAN', `${cx.wan_dad != null ? `<button class="btn2 ghost" id="dadToggle">${dadOff ? 'accept_dad=0' : 'Set accept_dad=0'}</button>` : 'OK'}`, mwWarn || 'Prevents upstream ONT DAD failures on IPv6 WAN', 'j_cx');
+    }
+    const sh = rt.shares || {};
+    if (sh.smb || sh.minidlna) {
+      const btns = [];
+      if (sh.smb) btns.push(`<button class="btn2 ghost" data-share="${esc(sh.smb.pkg)}" data-on="${!sh.smb.running}">${esc(sh.smb.pkg)}: ${sh.smb.running ? 'Stop' : 'Start'}</button>`);
+      if (sh.minidlna) btns.push(`<button class="btn2 ghost" data-share="minidlna" data-on="${!sh.minidlna.running}">MiniDLNA: ${sh.minidlna.running ? 'Stop' : 'Start'}</button>`);
+      rows += sRow('Local sharing', `<span style="display:inline-flex;flex-wrap:wrap;gap:6px">${btns.join('')}</span>`, 'Control USB SMB & DLNA services', 'j_sh');
+    }
+    const pc = rt.parental || [];
+    const pcBtns = pc.map(r => `<button class="btn2 ghost" data-pcdel="${esc(r.mac)}" title="Remove schedule">${esc(r.name || r.mac)} ${esc(r.start)}–${esc(r.stop)} ×</button>`).join('');
+    const pcTip = pc.length ? `${pc.length} scheduled bedtime rule${pc.length > 1 ? 's' : ''} active (click rule to remove)` : 'No scheduled bedtime rules.';
+    rows += sRow('Parental schedules', `<span style="display:inline-flex;flex-wrap:wrap;gap:6px;justify-content:flex-end">${pcBtns}<button class="btn2 ghost" id="pcAdd">Add rule</button></span>`, pcTip, 'j_pc');
+  } else if (rt && rt.unsupported) {
+    rows += sRow('Hardware & schedules', sSt('off', 'Requires router root'), rt.reason || 'MTU probe, LEDs, port caps & parental schedules require router root.', 'j_rt');
+  }
+  put(el, rows || '<div><span class="k">Loading…</span><span class="v"></span></div>');
+}
 function drawAuthSummary() {
   if (!$('authCur')) return;
   $('authCur').textContent = AUTH.mode === 'router'
@@ -1159,7 +1265,7 @@ function drawAuthSummary() {
     : AUTH.has_user ? `Dashboard login (${AUTH.username})` : 'Dashboard access key';
 }
 function drawSettings() {
-  drawAdSettings(); drawTheme(); drawJio(); drawAuthSummary(); loadAuthInfo().then(drawAuthSummary); if (window.JSP_REMOTE) window.JSP_REMOTE.summary();
+  drawAdSettings(); drawTheme(); drawJio(); drawTools(); drawAuthSummary(); loadAuthInfo().then(drawAuthSummary); if (window.JSP_REMOTE) window.JSP_REMOTE.summary();
   const r = D.router, g = ssh(), down = g && g.ok === false, s = D.sync, bad = s && s.on && s.err, log = D.has('dns'), son = sitesOn();
   const sh = !g ? ['off', 'Not checked yet', ''] : down ? ['drop', g.iface && g.iface !== 'LAN' ? 'Switched off' : 'Not answering', '']
     : ['ok', `On for the LAN, port ${g.port || 22}${g.listening ? ', answering' : ''}`, `Checked ${ago(g.checked)}.`];
@@ -1206,7 +1312,7 @@ function fkey(el) {
 const keep = fn => { const k = fkey(document.activeElement); fn(); if (k && (!document.activeElement || document.activeElement === document.body)) document.querySelector(k)?.focus({ preventScroll: true }); };
 function render() {
   setOn('.rail button[data-view]', b => b.dataset.view === ({ wifi: 'radios', channels: 'radios', sync: 'settings', remote: 'settings' }[S.view] || S.view));
-  { const inMore = ['map', 'topo', 'flows', 'logs', 'settings', 'sync', 'remote'].includes(S.view), on = inMore && document.querySelector('.rail button.on[data-view] span');
+  { const inMore = ['map', 'metrics', 'vpn', 'topo', 'flows', 'logs', 'settings', 'sync', 'remote'].includes(S.view), on = inMore && document.querySelector('.rail button.on[data-view] span');
     $('navMore').classList.toggle('on', inMore); $('navMore').querySelector('span').textContent = on ? on.textContent : 'More'; }   // New design, phone: More names the page you're on
   document.querySelectorAll('.rail button[data-view]').forEach(b => { b.removeAttribute('aria-pressed'); if (b.classList.contains('on')) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + S.view));
@@ -1217,7 +1323,7 @@ function render() {
   document.querySelectorAll('.rail button[data-view]').forEach(b => { const f = NEED[b.dataset.view], off = !!f && !D.has(f); b.classList.toggle('off', off);
     b.dataset.tip = b.getAttribute('aria-label') + (off ? ' (not available here)' : ''); });
   drawBanner();
-  keep({ dash: drawDash, clients: () => { drawFilters(); drawList(); drawDetail(); }, topo: drawTopo, radios: drawRadios, flows: drawFlows, logs: () => { drawEvents(); drawDays(); }, settings: drawSettings, ins: () => window.LK_INS && window.LK_INS.draw(), map: () => window.LK_MAP && window.LK_MAP.draw(), wifi: () => window.LK_WIFI && window.LK_WIFI.draw(), channels: () => window.LK_CHAN && window.LK_CHAN.draw(), sync: () => window.LK_SYNC && window.LK_SYNC.draw(), remote: () => window.JSP_REMOTE && window.JSP_REMOTE.draw() }[S.view]);
+  keep({ dash: drawDash, clients: () => { drawFilters(); drawList(); drawDetail(); }, topo: drawTopo, radios: drawRadios, flows: drawFlows, metrics: () => window.JSP_METRICS && window.JSP_METRICS.draw(), vpn: () => window.JSP_VPN && window.JSP_VPN.draw(), logs: () => { drawEvents(); drawDays(); }, settings: drawSettings, ins: () => window.LK_INS && window.LK_INS.draw(), map: () => window.LK_MAP && window.LK_MAP.draw(), wifi: () => window.LK_WIFI && window.LK_WIFI.draw(), channels: () => window.LK_CHAN && window.LK_CHAN.draw(), sync: () => window.LK_SYNC && window.LK_SYNC.draw(), remote: () => window.JSP_REMOTE && window.JSP_REMOTE.draw() }[S.view]);
 }
 /* ---------- health banner: state.health[] (regressions since setup, plan 16.8). Dismissed items stay hidden until they clear and come back. ---------- */
 const HB = (() => { try { return JSON.parse(localStorage.getItem('jiospidown_health') || '{}'); } catch (e) { return {}; } })();
@@ -1240,7 +1346,7 @@ function drawBanner() {
    '+' when a device was open), so the in-page back buttons step back through history instead of piling
    up new entries. The web server answers a page address with index.html (uhttpd -E, packaging/values.conf;
    router/httpd.lua; dev/mock.py), and index.html sends /devices/ and deeper addresses back to /devices. ---------- */
-const SLUG = { dash: '', ins: 'insights', map: 'map', wifi: 'wifi', channels: 'channels', topo: 'topology', radios: 'radios', clients: 'devices', flows: 'live', logs: 'logs', settings: 'settings', sync: 'sync', remote: 'remote' };
+const SLUG = { dash: '', ins: 'insights', map: 'map', metrics: 'metrics', vpn: 'vpn', wifi: 'wifi', channels: 'channels', topo: 'topology', radios: 'radios', clients: 'devices', flows: 'live', logs: 'logs', settings: 'settings', sync: 'sync', remote: 'remote' };
 const BYSLUG = { ...Object.fromEntries(Object.entries(SLUG).map(([v, s]) => [s, v])), home: 'dash', 'index.html': 'dash' };   // /home and /index.html are Home too
 // the page is the address's last part; what comes before it is where the dashboard lives (/ on a router)
 const BASE = location.pathname.replace(/[^/]*$/, '');
@@ -1307,6 +1413,9 @@ async function act(kind) {
     } else if (kind === 'block' || kind === 'unblock') {
       if (kind === 'block' && !await ask({ title: `Block internet for ${d._c.label}?`, body: 'It gets kicked off Wi-Fi and can reconnect, but nothing reaches the internet until you unblock it.', ok: 'Block', danger: true })) return back(kind);
       await call('x', kind, { mac }); (D.byMac[mac] || d).blocked = kind === 'block'; toast(`${d._c.label} ${kind}ed`);
+    } else if (kind === 'wake') {
+      const r = await call('x', 'wake', { mac });
+      toast(`Magic packet sent to ${d._c.label} (${(r && r.targets ? r.targets.join(', ') : 'LAN')})`);
     } else if (kind === 'capture') {
       if (!d.ip) return toast('This device has no IP address yet.', 'bad');
       if (S.caps[mac] > Date.now()) return;
@@ -1346,6 +1455,21 @@ document.addEventListener('click', e => {
   const th = t.closest('#thSeg button'); if (th) return setTheme(th.dataset.th);
   if (t.closest('#adUpdate')) { adUpd.at = Date.now(); adUpd.focus = document.activeElement === t.closest('#adUpdate'); drawAdSettings();
     return call('x', 'adblock_update', {}).then(() => toast('Updating the block list'), f => { adUpd.at = 0; drawAdSettings(); failed(f); }); }
+  if (t.closest('#stRun')) return call('x', 'speedtest_start', {}).then(() => { toast('Speedtest started on router'); loadTools(); }, f => failed(f, 'Speedtest failed.'));
+  if (t.closest('#zpFind')) return call('x', 'zapret_find', {}).then(() => { toast('Testing DPI bypass strategies…'); loadTools(); }, f => failed(f, 'Strategy test failed.'));
+  if (t.closest('#mtuProbe')) return call('x', 'mtu_probe', {}).then(r => { toast(`Measured MTU ${r.mtu || 1500} (MSS ${r.mss || 1460})`); loadTools(); }, f => failed(f, 'MTU probe failed.'));
+  const led = t.closest('[data-led]'); if (led) return call('x', 'leds_set', { mode: led.dataset.led }).then(() => { toast(`Router LEDs set to ${led.dataset.led}`); loadTools(); }, f => failed(f, 'LED update failed.'));
+  const shr = t.closest('[data-share]'); if (shr) return call('x', 'share_ctl', { service: shr.dataset.share, enabled: shr.dataset.on === 'true' }).then(() => { toast(`Updated ${shr.dataset.share}`); loadTools(); }, f => failed(f, 'Could not toggle sharing service.'));
+  if (t.closest('#dadToggle')) return call('x', 'wan_dad_set', { ifname: (D.wan && D.wan.phys_ifname) || (D.wan && D.wan.ifname) || 'wan', disable_dad: true }).then(() => { toast('Set accept_dad=0 on WAN'); loadTools(); }, f => failed(f, 'Could not update WAN DAD.'));
+  const pcd = t.closest('[data-pcdel]'); if (pcd) return call('x', 'parental_del', { mac: pcd.dataset.pcdel }).then(() => { toast('Removed schedule'); loadTools(); }, f => failed(f, 'Remove failed.'));
+  if (t.closest('#pcAdd')) return (async () => {
+    const opts = (D.devices || []).concat(D.offline || []).map(x => [x.mac, `${x._c ? x._c.label : x.mac} (${x.mac})`]);
+    if (!opts.length) return toast('No known devices to schedule.');
+    const r = await ask({ title: 'Add parental schedule', body: 'Blocks forwarded internet access for this device daily between 22:00 and 06:30.', select: { label: 'Device', value: opts[0][0], options: opts }, ok: 'Block 22:00–06:30' });
+    if (!r || !r.select) return;
+    await call('x', 'parental_save', { mac: r.select, name: (D.byMac[r.select]?._c?.label || r.select).slice(0, 32), start: '22:00', stop: '06:30', enabled: true });
+    toast('Saved parental schedule (22:00–06:30)'); loadTools();
+  })().catch(f => failed(f, 'Could not save rule.'));
   const ap = t.closest('[data-app]'); if (ap) { S.q = $('q').value = ap.dataset.app; go('clients'); const f = visible()[0]; if (f) { S.sel = f.mac; drawList(); drawDetail(); } return toast(`Showing devices that use ${ap.dataset.app}`); }
   const d = t.closest('[data-dev]'); if (d) { if (S.view === 'clients') pick(d.dataset.dev); else go('clients', d.dataset.dev); }
 });
@@ -1363,6 +1487,11 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'adOn' || t.id === 'adOn2') return toggleAd(t.checked);
   if (t.id === 'sitesOn') return setSites(t.checked);
+  if (t.id === 'zpOn' || t.id === 'zpStrat') {
+    const en = $('zpOn') ? $('zpOn').checked : false;
+    const st = Number($('zpStrat') ? $('zpStrat').value : 1) || 1;
+    return call('x', 'zapret_set', { enabled: en, strategy: st }).then(r => { TOOLS.zp = r; drawTools(); toast(en ? 'Zapret DPI bypass enabled' : 'Zapret DPI bypass disabled'); }, f => { loadTools(); failed(f, 'Could not change Zapret.'); });
+  }
   if (t.id === 'dotPreset') {
     const preset = t.value; if (!preset || preset === 'custom') return;
     return call('x', 'dot_preset', { preset }).then(r => { toast(`Switched Stubby DoT to ${r.provider || preset}`); }, f => failed(f, "Couldn't switch DoT provider."));

@@ -69,7 +69,9 @@ T.test("system_ubus: soc_name and temp", function()
   T.eq(S.soc_name("jio,jidu6101\0mediatek,mt7986a\0"), "MediaTek MT7986A")
   T.eq(S.soc_name("tplink,archer-c7-v5\0qca,qca9563\0"), "qca QCA9563")
   T.eq(S.soc_name("x86\0"), nil); T.eq(S.soc_name(nil), nil)
-  T.eq(S.temp({ "48500\n", "52000\n", nil }), 52); T.eq(S.temp({}), nil)
+  T.eq(S.temp({ "48500\n", "52000\n", nil }), 52); T.eq(S.temp({ "195000\n", "-50000\n", "46100\n" }), 46.1); T.eq(S.temp({}), nil)
+  local t1, i1 = S.parse_stat("cpu  100 10 20 800 5 2 3 4 50 10")
+  T.eq(t1, 944, "guest cols 9-10 excluded"); T.eq(i1, 805)
 end)
 
 ------------------------------------------------------------------ net_ubus

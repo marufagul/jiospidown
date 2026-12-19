@@ -294,6 +294,12 @@
         "mem_avail_bytes": {
           "$ref": "#/$defs/bytes"
         },
+        "swap_total_bytes": {
+          "$ref": "#/$defs/bytes"
+        },
+        "swap_used_bytes": {
+          "$ref": "#/$defs/bytes"
+        },
         "conntrack": {
           "type": [
             "object",
@@ -304,6 +310,12 @@
               "$ref": "#/$defs/count"
             },
             "max": {
+              "$ref": "#/$defs/count"
+            },
+            "hw": {
+              "$ref": "#/$defs/count"
+            },
+            "sw": {
               "$ref": "#/$defs/count"
             }
           }
@@ -1348,6 +1360,12 @@
             "null"
           ]
         },
+        "vendor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "segment": {
           "type": [
             "string",
@@ -1496,6 +1514,12 @@
           "$ref": "#/$defs/ts"
         },
         "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "vendor": {
           "type": [
             "string",
             "null"
@@ -1692,6 +1716,32 @@
             "null"
           ],
           "description": "home country (ISO 3166 alpha-2): cfg.home_cc, else the registry country of the WAN's public address (geo.bin); null when unknown"
+        },
+        "nat4": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "status": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "wan_ip4": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "public_ip4": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
         }
       }
     }

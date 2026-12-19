@@ -39,12 +39,17 @@ local M = {}
 
 M.WAIT_S = 15
 
-local A, SY, SU, R, WE, JD, AU = "jiospidown.actions", "jiospidown.sync.admin", "jiospidown.setupd", "jiospidown.remote.handlers", "jiospidown.wifienv", "jiospidown.jio.dot", "jiospidown.auth"
-M.FEATURES = { A, SY, SU, R, WE, JD, AU }
+local A, SY, SU, R, WE, JD, AU, ZP, ST, RT, VP = "jiospidown.actions", "jiospidown.sync.admin", "jiospidown.setupd", "jiospidown.remote.handlers", "jiospidown.wifienv", "jiospidown.jio.dot", "jiospidown.auth", "jiospidown.zapret", "jiospidown.analytics.speedtest", "jiospidown.routertools", "jiospidown.vpn"
+M.FEATURES = { A, SY, SU, R, WE, JD, AU, ZP, ST, RT, VP }
 M.LIST = {
-  -- the dashboard (actions.lua): block, unblock, kick, capture, ad block, rename, Wi-Fi rooms, switches
-  block = A, unblock = A, kick = A, rename = A, capture = A, adblock = A, adblock_update = A, adblock_allow = A,
+  -- the dashboard (actions.lua): block, unblock, kick, wake, capture, ad block, rename, Wi-Fi rooms, switches
+  block = A, unblock = A, kick = A, wake = A, rename = A, capture = A, adblock = A, adblock_update = A, adblock_allow = A,
   wifi_save = A, wifi_rename = A, wifi_del = A, reload = A, features = A,
+  -- Zapret DPI bypass (zapret.lua) & Ookla speedtest (analytics/speedtest.lua)
+  zapret_set = ZP, zapret_find = ZP,
+  speedtest_start = ST,
+  -- Router tools (routertools.lua): parental schedules, port speed, MTU probe, LEDs, shares, WAN DAD
+  parental_save = RT, parental_del = RT, portspeed_set = RT, mtu_probe = RT, leds_set = RT, share_ctl = RT, wan_dad_set = RT,
   -- Settings → Cloud sync (sync/admin.lua)
   sync_apply = SY, sync_remove = SY, sync_test = SY, sync_history = SY,
   -- the setup wizard (setupd.lua)
@@ -58,6 +63,8 @@ M.LIST = {
   dot_preset = JD,
   -- Sign-in mode and dashboard credentials (auth.lua)
   auth_set = AU,
+  -- VPN & policy-based routing (vpn.lua)
+  vpn_toggle = VP, vpn_policy = VP, vpn_import_wg = VP, vpn_del = VP, vpn_split_set = VP, vpn_probe = VP,
 }
 
 -- Argument kinds every feature may use. Each returns the cleaned value, or nil and a reason.

@@ -15,7 +15,7 @@ import { SnmpPoller } from './probes/snmp.mjs';
 import { UpnpPoller } from './probes/upnp.mjs';
 import { probeHostWifi } from './probes/wifi.mjs';
 import { startWebServer } from './server.mjs';
-import { buildStateDocument } from './state.mjs';
+import { buildRtDocument, buildStateDocument } from './state.mjs';
 import { Store } from './store.mjs';
 import { normMac, vendorFromMac } from './util.mjs';
 
@@ -172,11 +172,34 @@ export async function runUniversal(opts) {
   }
 
   const sparks = { cpu: [], mem: [], wanDown: [] };
+  const rtHist = { ts: [], cpu: [], user: [], sys: [], iow: [], sirq: [], mem_used_mb: [], mem_pct: [], mem_avail_mb: [], temp_c: [], rx_mbps: [], tx_mbps: [], ct: [], ct_hw: [], ct_sw: [], sn_drop: [] };
   const pushSpark = (arr, val, max = 60) => {
     if (typeof val !== 'number' || !Number.isFinite(val)) return;
     arr.push(val);
     if (arr.length > max) arr.shift();
   };
+  const pushRt = (sample) => {
+    const pushCol = (k, v) => { rtHist[k].push(v); if (rtHist[k].length > 180) rtHist[k].shift(); };
+    pushCol('ts', sample.ts);
+    pushCol('cpu', sample.cpu);
+    pushCol('user', sample.user ?? sample.cpu);
+    pushCol('sys', sample.sys);
+    pushCol('iow', 0);
+    pushCol('sirq', 0);
+    pushCol('mem_used_mb', sample.mem_used_mb ?? 0);
+    pushCol('mem_pct', sample.mem_pct);
+    pushCol('mem_avail_mb', sample.mem_avail_mb);
+    pushCol('temp_c', sample.temp_c);
+    pushCol('rx_mbps', sample.rx_mbps);
+    pushCol('tx_mbps', sample.tx_mbps);
+    pushCol('ct', sample.ct);
+    pushCol('ct_hw', 0);
+    pushCol('ct_sw', 0);
+    pushCol('sn_drop', 0);
+  };
+
+  let lastHostRes = sampleHostResources(opts.dataDir);
+  let rtViewUntil = 0;
 
   const runtime = {
     gatewayIp,
@@ -186,6 +209,20 @@ export async function runUniversal(opts) {
     wanGeo: { cc: null, org: null },
     latestState: null,
     getState: () => runtime.latestState,
+    getRt: () => {
+      rtViewUntil = Date.now() + 15000;
+      return buildRtDocument({
+        store,
+        hostIface: runtime.hostIface,
+        hostRes: lastHostRes,
+        upnpStats: lastUpnp,
+        snmpStats: lastSnmp,
+        adapterTele: lastAdapter,
+        routerInfo: detector.info,
+        lanDevices: lastLanDevices,
+        rtHist,
+      });
+    },
     refreshWifi: async () => {
       runtime.wifiEnv = await probeHostWifi();
       return runtime.wifiEnv;
@@ -215,6 +252,7 @@ export async function runUniversal(opts) {
     const now = Date.now();
     runtime.hostIface = pickPrimaryInterface();
     const hostRes = sampleHostResources(opts.dataDir);
+    lastHostRes = hostRes;
 
     const doSlow = now - slowTick >= 10000 || !runtime.latestState;
     const creds = store.data.settings.routerUsername
@@ -265,7 +303,21 @@ export async function runUniversal(opts) {
       : null;
     pushSpark(sparks.mem, memPct);
     const wanMbps = (lastUpnp?.down_bps ?? lastSnmp?.wanIf?.down_bps ?? 0) / 1e6;
+    const wanUpMbps = (lastUpnp?.up_bps ?? lastSnmp?.wanIf?.up_bps ?? 0) / 1e6;
     pushSpark(sparks.wanDown, Math.round(wanMbps * 100) / 100);
+    pushRt({
+      ts: Math.floor(now / 1000),
+      cpu: lastAdapter?.cpu_pct ?? hostRes.cpu_pct ?? 0,
+      user: hostRes.user_pct ?? hostRes.cpu_pct ?? 0,
+      sys: hostRes.sys_pct ?? 0,
+      mem_used_mb: Math.round(((Math.max(0, (hostRes.mem_total_bytes || 0) - (hostRes.mem_avail_bytes || 0))) / 1048576) * 10) / 10,
+      mem_pct: memPct ?? 0,
+      mem_avail_mb: Math.round(((hostRes.mem_avail_bytes || 0) / 1048576) * 10) / 10,
+      temp_c: hostRes.thermal?.max_c ?? 0,
+      rx_mbps: Math.round(wanMbps * 100) / 100,
+      tx_mbps: Math.round(wanUpMbps * 100) / 100,
+      ct: lastLanDevices.length,
+    });
 
     const stateDoc = buildStateDocument({
       store,
@@ -315,9 +367,31 @@ export async function runUniversal(opts) {
   console.log(`  Gateway:  ${gatewayIp} (${detector.info.model})`);
   console.log(`  UPnP IGD: ${lastUpnp.available ? 'yes' : 'no'}   SNMP: ${lastSnmp.available ? 'yes' : 'no'}   DNS (:53/${dnsSrv.port}): ${dnsSrv.running ? 'on' : 'off'}`);
 
+  let tickBusy = false;
   const timer = setInterval(() => {
-    collectCycle().catch(() => {});
-  }, 2000);
+    if (tickBusy) return;
+    if (Date.now() < rtViewUntil) {
+      lastHostRes = sampleHostResources(opts.dataDir);
+      const memTot = lastHostRes.mem_total_bytes || 1;
+      pushRt({
+        ts: Math.floor(Date.now() / 1000),
+        cpu: lastAdapter?.cpu_pct ?? lastHostRes.cpu_pct ?? 0,
+        user: lastHostRes.user_pct ?? lastHostRes.cpu_pct ?? 0,
+        sys: lastHostRes.sys_pct ?? 0,
+        mem_used_mb: Math.round(((Math.max(0, (lastHostRes.mem_total_bytes || 0) - (lastHostRes.mem_avail_bytes || 0))) / 1048576) * 10) / 10,
+        mem_pct: Math.round(((memTot - (lastHostRes.mem_avail_bytes || 0)) / memTot) * 1000) / 10,
+        mem_avail_mb: Math.round(((lastHostRes.mem_avail_bytes || 0) / 1048576) * 10) / 10,
+        temp_c: lastHostRes.thermal?.max_c ?? 0,
+        rx_mbps: Math.round(((lastUpnp?.down_bps ?? lastSnmp?.wanIf?.down_bps ?? 0) / 1e6) * 100) / 100,
+        tx_mbps: Math.round(((lastUpnp?.up_bps ?? lastSnmp?.wanIf?.up_bps ?? 0) / 1e6) * 100) / 100,
+        ct: lastLanDevices.length,
+      });
+    }
+    if (Math.floor(Date.now() / 1000) % 2 === 0) {
+      tickBusy = true;
+      collectCycle().finally(() => { tickBusy = false; });
+    }
+  }, 1000);
 
   const shutdown = () => {
     clearInterval(timer);

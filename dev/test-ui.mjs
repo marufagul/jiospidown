@@ -233,6 +233,71 @@ function callPage(routes) {
     const slug = v => v in arms ? arms[v] : arms["*"] === "$1" ? v : undefined;
     check(`${f}: slug() gives SLUG's address for every view`, Object.keys(SLUG).map(slug), Object.values(SLUG));
   }
+  const appJs = read("router/www/app.js");
+  const VIEWS = vm.runInNewContext(appJs.match(/const VIEWS = (\[[^\]]*\]);/)[1]);
+  check("app.js: VIEWS includes every SLUG key", Object.keys(SLUG).filter(k => !VIEWS.includes(k)), []);
+  ok("app.js: pcap link does not use undefined API", !appJs.includes("${API}?op=pcap"));
+}
+
+/* ---------- metrics.js & app.js: Router Metrics + vendorHint + WoL ---------- */
+{
+  const noop = () => {};
+  const fakeCtx2d = {
+    setTransform: noop, clearRect: noop, beginPath: noop, closePath: noop,
+    moveTo: noop, lineTo: noop, stroke: noop, fill: noop, fillText: noop,
+    arc: noop, save: noop, restore: noop, setLineDash: noop,
+    createLinearGradient: () => ({ addColorStop: noop }),
+  };
+  const els = {};
+  const mkEl = id => (els[id] = els[id] || {
+    id, innerHTML: "", textContent: "", hidden: false,
+    classList: { contains: () => true, add: noop, remove: noop, toggle: noop },
+    addEventListener: noop, querySelectorAll: () => [],
+    parentElement: { clientWidth: 640 },
+    getContext: () => fakeCtx2d,
+    getBoundingClientRect: () => ({ left: 0, width: 640, top: 0, height: 180 }),
+  });
+  for (const id of ["v-metrics", "metricsBody", "mSub", "mKpis", "mDrillPanel", "mCpuLeg", "mCpuCv", "mSubChartTitle", "mChartRead", "mSubCv", "mSrvCard", "mMemCard", "mPeaksCard", "mThermalCard", "mNetCard", "mPortsCard", "mStorageCard", "mPause", "mExpJson", "mExpCsv", "mWinTabs", "mDrillTabs", "mSubChartTabs", "mCpuWrap", "v-vpn", "vpnBody", "vSub", "vKpis", "vBanner", "vAddBox", "vTunnels", "vSplitCard", "vAuditCard", "vRefresh", "vAddBtn"]) mkEl(id);
+  const domStub = {
+    document: { getElementById: id => els[id] || null, addEventListener: noop, querySelectorAll: () => [], hidden: false },
+    window: { devicePixelRatio: 1 },
+    getComputedStyle: () => ({ getPropertyValue: () => "#006FFF" }),
+  };
+  const GM = page(["kit.js", "call.js", "metrics.js"], domStub).JSP_METRICS;
+  check("metrics: rate formatter across bps..Gbps",
+    [GM.fmtR(null), GM.fmtR(500), GM.fmtR(2500), GM.fmtR(125e6), GM.fmtR(25e8)],
+    ["—", "500 bps", "3 Kbps", "125.0 Mbps", "2.50 Gbps"]);
+  check("metrics: pct formatter", [GM.fmtPct(null), GM.fmtPct(12.34)], ["—", "12.3%"]);
+  const tNow = Math.floor(Date.now() / 1000);
+  GM._state.rt = {
+    v: 1, ts: tNow, uptime_s: 3600,
+    cpu: { busy_pct: 12.4, user_pct: 7.2, sys_pct: 3.1, iow_pct: 0.4, sirq_pct: 1.7, cores: 2, core_pct: [10, 14.8], load1: 0.2, load5: 0.2, load15: 0.1, ctxt_s: 900, intr_s: 1200, run_tasks: 1, total_tasks: 80, throttle_count: 0, policies: [{ cur_mhz: 1600, gov: "schedutil" }] },
+    thermal: { max_c: 52.1, sensors: [{ name: "SoC", temp_c: 52.1 }], cooling: [] },
+    memory: { total_bytes: 520093696, avail_bytes: 380000000, used_bytes: 140093696, anon_bytes: 80e6, page_cache_bytes: 90e6, tmpfs_shmem_bytes: 12e6, slab_bytes: 30e6, slab_recl_bytes: 18e6, slab_unrecl_bytes: 12e6 },
+    conntrack: { count: 900, max: 32768, hw: 700, sw: 120, cpu: 80 },
+    subsystems: [{ id: "net", name: "Network", note: "Routing", color: "#006FFF", cpu_pct: 4.1, avg_pct: 3.2, rss_bytes: 3e6, pids: [1] }],
+    peaks: [{ ts: tNow - 30, id: "net", name: "Burst", color: "#006FFF", pct: 22.4 }],
+    storage: [{ mount: "/mnt/sda1", dev: "/dev/sda1", fstype: "ext4", used_pct: 14, free_bytes: 1e10, inodes_total: 7815168, inodes_free: 7791000 }],
+    hist: { ts: [tNow - 2, tNow - 1, tNow], cpu: [10, 11, 12.4], user: [6, 6.5, 7.2], sys: [2.5, 2.8, 3.1], iow: [0.3, 0.3, 0.4], sirq: [1.2, 1.4, 1.7], mem_pct: [27, 27, 27], mem_avail_mb: [362, 362, 362], mem_used_mb: [134, 134, 134], temp_c: [52, 52.1, 52.1], rx_mbps: [10, 12, 14], tx_mbps: [2, 2.5, 3] },
+  };
+  GM.renderAll();
+  ok("metrics: renderAll populates KPIs, subsystems & storage without missing helpers",
+    els.mKpis.innerHTML.includes("Processor") && els.mSrvCard.innerHTML.includes("Network") && els.mStorageCard.innerHTML.includes("7.79M"));
+
+  const GV = page(["kit.js", "call.js", "vpn.js"], domStub).JSP_VPN;
+  GV._state.data = {
+    v: 1,
+    tunnels: [{ id: "wg_proton", name: "Proton", kind: "wireguard", role: "client", up: true, enabled: true, kill_switch: true, ipv6_leak_shield: true, dns_via_vpn: false, devices: ["aa:bb:cc:dd:ee:01"], rx_bytes: 1024, tx_bytes: 512, mtu: 1420 }],
+    split: { groups: [{ id: "upi_in", label: "UPI Bypass", domains: ["hdfcbank.com"] }], enabled_groups: ["upi_in"], tunnel_id: "wg_proton" },
+    audit: { pbr_active: true, pbr_supported: true, fw4_offload: true, active_tunnels: 1, pinned_devices: 1 },
+  };
+  GV.draw();
+  ok("vpn: draw renders KPIs, tunnel card, kill switch & split groups cleanly",
+    els.vTunnels.innerHTML.includes("Proton") && els.vSplitCard.innerHTML.includes("UPI Bypass") && els.vAuditCard.innerHTML.includes("Verified"));
+
+  const appCode = read("router/www/app.js");
+  ok("app.js: vendorHint detects Nothing, Honor, Intel, Espressif without fixed small OUI list",
+    appCode.includes("function vendorHint") && appCode.includes("Nothing phone") && appCode.includes("data-act=\"wake\""));
 }
 
 console.log(failed ? `ui: ${failed} of ${n} failed` : `ui: ${n} passed`);

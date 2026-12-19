@@ -47,6 +47,8 @@ router/probe.lua                          644 /usr/lib/jiospidown/probe.lua     
 router/geohints.txt                       644 /usr/lib/jiospidown/geohints.txt      644 geohints.txt
 # the data map's database: built by dev/build-geodb.py; a package downloads it (jiospidown geo update)
 router/geo.bin?                           -   -                                  644 geo.bin
+# zero-RAM IEEE OUI vendor table: unpacked to tmpfs once per boot
+router/oui.gz?                            644 /usr/lib/jiospidown/oui.gz            644 oui.gz
 router/lib                                tree /usr/lib/jiospidown/lib              tree lib
 router/schema.sql                         -   -                                  -   -
 router/turso.env.example                  -   -                                  -   -

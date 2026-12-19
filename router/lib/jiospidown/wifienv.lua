@@ -179,6 +179,7 @@ M.RADAR_WAIT_S = 1800   -- channels that heard radar may not be used for 30 min 
 M.SETTLE_S = 90         -- one change at a time: the radio needs this long to come back
 M.CHANGE_S = 300        -- how long the document reports the last change
 M.STALE_S = 600         -- a change is checked against a document no older than this
+M.FLASH_LIMIT_S = 600   -- minimum interval between automatic wireless UCI commits
 local G5 = { { 36, 40, 44, 48, 52, 56, 60, 64 }, { 100, 104, 108, 112, 116, 120, 124, 128 },
              { 132, 136, 140, 144 }, { 149, 153, 157, 161, 165, 169, 173, 177 } }
 local WIDTHS = { ["5"] = { [20] = true, [40] = true, [80] = true, [160] = true }, ["2.4"] = { [20] = true, [40] = true } }
@@ -232,6 +233,7 @@ function M.plan(doc, a, now, last)
   for _, c in ipairs(cs) do
     local x = al[c]
     if not x or x.barred then return nil, x and "radar" or "channel" end
+    if doc.country == "IN" and R.band == "5" and c >= 169 then return nil, "channel" end
     if x.dfs then dfs = true end
   end
   if dfs then
@@ -260,10 +262,33 @@ M.COMMANDS = {
   chan_set = { args = { band = "band", ch = "num?", width = "num?", restore = "bool?" } },
   chan_scan = { args = { band = "band?" } },
 }
+-- block automatic/manual channel switches while a Voice/SIP or active RTP call is running
+function M.call_guard(ctx)
+  ctx = ctx or {}
+  if not sys.replay then
+    local ok, V = pcall(require, "jiospidown.voice")
+    if ok and V and V.status then
+      local ok2, st = pcall(V.status, { sys = sys, cfg = ctx.cfg, base = ctx.base or (ctx.cfg and ctx.cfg.base) })
+      if ok2 and type(st) == "table" and st.core and st.core.call and st.core.call.state and st.core.call.state ~= "idle" then
+        return "active_call"
+      end
+    end
+    if sys.exists("/usr/sbin/asterisk") then
+      local ast = sys.sh("asterisk -rx 'core show channels count'")
+      local n = tonumber(ast:match("(%d+)%s+active call") or "")
+      if n and n > 0 then return "active_call" end
+    end
+  end
+  if ctx.voip_active then return "active_call" end
+  return nil
+end
+
 function M.handlers(ctx)
   local H = {}
   function H.chan_set(a)
     local now = sys.time()
+    local guard = M.call_guard(ctx)
+    if guard then return nil, guard end
     local S = M.source(ctx.cfg)
     if not M.can_change(ctx.cfg, S) then return nil, "unsupported" end
     local RUN = run_dir(ctx)
@@ -271,9 +296,10 @@ function M.handlers(ctx)
     if type(doc) ~= "table" or not doc.t or now - doc.t > M.STALE_S then return nil, "stale" end
     local p, why = M.plan(doc, a, now, sys.loadjson(RUN .. "/chan.last", nil))
     if not p then return nil, why end
+    p.manual = true
     local ok, err = S.apply({ cfg = ctx.cfg, run = RUN, now = now }, p)
     if not ok then return nil, err or "failed" end
-    p.at, p.cs = now, nil
+    p.at, p.cs, p.manual = now, nil, nil
     sys.writef(RUN .. "/chan.last", sys.json.stringify(p))
     return { ok = true, ch = p.ch, width = p.width, restore = p.restore, eta_s = p.eta_s }
   end

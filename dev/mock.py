@@ -376,14 +376,265 @@ def adstate():
     return {'on': on, 'managed': managed, 'busy': busy, 'count': 0 if busy or not on else 80608 - len(AB['allow']), 'updated': int(time.time() - 3 * 3600),
             'blocked_today': 1873 if on and not busy else 0, 'top': top if on and not busy else [], 'allow': AB['allow'] if managed else [], 'msg': None,
             'link': None if managed else 'http://192.168.1.1:3000'}
-WRITES = ('rename', 'block', 'unblock', 'capture', 'adblock', 'adblock_update', 'adblock_allow', 'wifi_save', 'wifi_del',
-          'features', 'sync_apply', 'sync_remove', 'sync_test', 'chan_set', 'dot_preset')
+WRITES = ('rename', 'block', 'unblock', 'kick', 'wake', 'capture', 'adblock', 'adblock_update', 'adblock_allow', 'wifi_save', 'wifi_del',
+          'features', 'sync_apply', 'sync_remove', 'sync_test', 'chan_set', 'dot_preset',
+          'zapret_set', 'zapret_find', 'speedtest_start',
+          'parental_save', 'parental_del', 'portspeed_set', 'mtu_probe', 'leds_set', 'share_ctl', 'wan_dad_set',
+          'vpn_toggle', 'vpn_policy', 'vpn_import_wg', 'vpn_del', 'vpn_split_set', 'vpn_probe')
+RTOOLS = {'parental': [], 'ports': [{'name': 'lan1', 'up': True, 'speed_mbps': 1000, 'driver': 'mt7530-dsa'}], 'ethtool': True,
+          'leds': [{'name': 'blue:status', 'brightness': 255}], 'coexistence': {'wan_dad': '0', 'mwan3': {'present': False}, 'dhcp_master': {'masters': 1, 'ok': True}},
+          'shares': {'smb': {'pkg': 'ksmbd', 'running': True}, 'minidlna': {'running': True}}, 'mtu': {'mtu': 1492, 'mss': 1452}}
+ZAPRET = {'enabled': False, 'installed': True, 'running': False, 'strategy_idx': 1, 'hosts': 'thepiratebay.org 1337x.to rutracker.org',
+          'strategies': [{'idx': 1, 'name': 'Decoy and split at site name'}, {'idx': 2, 'name': 'Decoy with wrong sequence, then split'}, {'idx': 3, 'name': 'Decoy and split, out of order'}],
+          'find': {'state': 'none'}}
+SPEEDTEST = {'live': None, 'last': {'ts': int(time.time()) - 1800, 'server': 'Jio Fiber (Mumbai)', 'ping_ms': 4.8, 'jitter_ms': 0.9, 'down_mbps': 294.2, 'up_mbps': 286.5}, 'history': [], 'sqm': {'enabled': False}}
+VPN_MOCK = {
+    'tunnels': [
+        {
+            'id': 'wg_proton', 'name': 'Proton Mumbai (wg_proton)', 'kind': 'wireguard', 'role': 'client',
+            'ifname': 'wg_proton', 'up': True, 'enabled': True, 'endpoint': '193.148.18.42:51820',
+            'dns_ip': '10.2.0.1', 'has_v6': False, 'mtu': 1420,
+            'last_handshake': int(time.time()) - 42, 'rx_bytes': 1_288_490_188, 'tx_bytes': 319_815_680,
+            'peers_count': 1, 'kill_switch': True, 'ipv6_leak_shield': True, 'dns_via_vpn': False,
+            'devices': ['62:be:31:20:1e:69', '7e:29:99:fd:af:e5'],
+        },
+        {
+            'id': 'tailscale0', 'name': 'Tailscale Exit (lisbon-pi)', 'kind': 'tailscale', 'role': 'client',
+            'ifname': 'tailscale0', 'up': True, 'enabled': True, 'endpoint': 'blr.derp.tailscale.com',
+            'dns_ip': '100.100.100.100', 'has_v6': True, 'mtu': 1280,
+            'last_handshake': int(time.time()) - 8, 'rx_bytes': 482_344_960, 'tx_bytes': 94_371_840,
+            'peers_count': 1, 'kill_switch': False, 'ipv6_leak_shield': True, 'dns_via_vpn': False,
+            'devices': ['38:9b:73:a5:4d:ca'],
+        },
+    ],
+    'split': {
+        'groups': [
+            {'id': 'upi_in', 'label': 'Indian Banking & UPI (bypass VPN)', 'domains': ['upi.npci.org.in', 'onlinesbi.sbi', 'hdfcbank.com', 'icicibank.com', 'axisbank.com', 'paytm.in', 'phonepe.com']},
+            {'id': 'ai_tools', 'label': 'AI Assistants (Claude / OpenAI / Gemini)', 'domains': ['claude.ai', 'anthropic.com', 'chatgpt.com', 'openai.com', 'gemini.google.com', 'aistudio.google.com']},
+            {'id': 'streaming', 'label': 'Streaming (Netflix / Prime / Hotstar)', 'domains': ['netflix.com', 'nflxvideo.net', 'primevideo.com', 'hotstar.com']},
+            {'id': 'work_dev', 'label': 'Developer & Cloud (GitHub / Docker)', 'domains': ['github.com', 'githubusercontent.com', 'docker.io', 'npmjs.org']},
+        ],
+        'enabled_groups': ['upi_in'],
+        'custom_bypass': [],
+        'custom_vpn': [],
+        'tunnel_id': 'wg_proton',
+    },
+}
+def vpn_status():
+    tuns = VPN_MOCK['tunnels']
+    active_cnt = sum(1 for t in tuns if t.get('up'))
+    pinned = sum(len(t.get('devices') or []) for t in tuns)
+    return {
+        'v': 1,
+        'tunnels': tuns,
+        'split': VPN_MOCK['split'],
+        'audit': {
+            'fw4_offload': True,
+            'pbr_active': pinned > 0 and active_cnt > 0,
+            'pbr_supported': True,
+            'active_tunnels': active_cnt,
+            'pinned_devices': pinned,
+        },
+    }
+def mock_rt():
+    now = int(time.time())
+    if OPT.get('empty'):
+        return {
+            'v': 1, 'ts': now, 'window_s': 180, 'uptime_s': 95,
+            'cpu': {'busy_pct': 0.8, 'user_pct': 0.4, 'sys_pct': 0.3, 'sirq_pct': 0.1, 'iow_pct': 0.0, 'irq_pct': 0.0, 'core_pct': [0.5, 1.0, 0.8, 0.9], 'cores': 4, 'load1': 0.05, 'load5': 0.03, 'load15': 0.01, 'run_tasks': 1, 'total_tasks': 98},
+            'thermal': {'max_c': 44.2, 'sensors': [{'id': 'thermal_zone0', 'name': 'SoC / CPU', 'temp_c': 44.2}], 'cooling': [], 'fans': []},
+            'memory': {'total_bytes': 520093696, 'avail_bytes': 410000000, 'free_bytes': 330000000, 'anon_bytes': 64000000, 'page_cache_bytes': 52000000, 'buffers_bytes': 14000000, 'tmpfs_shmem_bytes': 6000000, 'slab_bytes': 22000000, 'slab_recl_bytes': 12000000, 'slab_unrecl_bytes': 10000000, 'kernel_bytes': 4000000, 'dirty_bytes': 0, 'writeback_bytes': 0, 'swap_total_bytes': 0, 'swap_used_bytes': 0},
+            'conntrack': {'count': 42, 'max': 32768},
+            'ports': [], 'storage': [{'mount': '/', 'dev': '/dev/root', 'fstype': 'squashfs', 'total_bytes': 33554432, 'used_bytes': 21000000, 'free_bytes': 12554432, 'used_pct': 62.6}],
+            'processes': {'supported': True, 'min_ram_mb': 128, 'list': []},
+            'hist': {'ts': [], 'cpu': [], 'sys': [], 'iow': [], 'sirq': [], 'mem_pct': [], 'mem_avail_mb': [], 'temp_c': [], 'rx_mbps': [], 'tx_mbps': [], 'ct': [], 'ct_hw': [], 'ct_sw': [], 'sn_drop': []},
+            'verdicts': [{'level': 'ok', 'title': 'Healthy headroom', 'detail': 'Waiting for live traffic and telemetry history.', 'metric': 'all'}],
+        }
+    r = random.Random(now)
+    n = 180
+    ts = [now - n + 1 + i for i in range(n)]
+    cpu, usr_a, sys_a, iow, sirq, mu_mb, mpct, mavail, tc, rxm, txm, ct, hw, sw, snd = [], [], [], [], [], [], [], [], [], [], [], [], [], [], []
+    tot_mb = 496
+    for i in range(n):
+        c = round(12.0 + 9.0 * math.sin(i / 14.0) + (26.0 if 112 <= i <= 118 else 0.0) + r.uniform(-1.5, 2.0), 1)
+        s = round(c * 0.28, 1); sq = round(c * 0.16, 1); iw = round(max(0.0, r.uniform(0.0, 0.8)), 1)
+        u = round(max(0.5, c - s - sq - iw), 1)
+        cpu.append(c); usr_a.append(u); sys_a.append(s); iow.append(iw); sirq.append(sq)
+        m_u = round(138.0 + 8.0 * math.sin(i / 35.0), 1)
+        mu_mb.append(m_u); mpct.append(round(m_u * 100.0 / tot_mb, 1)); mavail.append(round(tot_mb - m_u, 1))
+        tc.append(round(51.5 + 1.8 * math.sin(i / 25.0), 1))
+        rxm.append(round(max(2.0, 42.0 + 28.0 * math.sin(i / 9.0) + r.uniform(-4.0, 6.0)), 2))
+        txm.append(round(max(0.5, 6.5 + 4.0 * math.cos(i / 11.0) + r.uniform(-1.0, 1.5)), 2))
+        tot_ct = int(1240 + 90 * math.sin(i / 20.0))
+        ct.append(tot_ct); hw.append(int(tot_ct * 0.78)); sw.append(int(tot_ct * 0.14)); snd.append(0)
+    def mk_win(cnt, step_s, seed):
+        rr = random.Random(seed)
+        wts, wcpu, wusr, wsys, wsirq, wiow, wmu, wmp, wma, wtc, wrx, wtx, wct, whw, wsw, wsn = [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], []
+        for i in range(cnt):
+            t_i = now - (cnt - 1 - i) * step_s
+            spike = 29.0 if i == int(cnt * 0.65) else (12.0 if i in (int(cnt * 0.25), int(cnt * 0.85)) else 0.0)
+            c = round(9.5 + 4.5 * math.sin(i / 5.0) + spike + rr.uniform(0, 2.5), 1)
+            s = round(c * 0.27, 1); sq = round(c * 0.18, 1); iw = round(max(0.1, rr.uniform(0.1, 0.9)), 1)
+            u = round(max(0.5, c - s - sq - iw), 1)
+            m_u = round(141.0 + 11.0 * math.sin(i / 10.0) + (14.0 if spike > 20 else 0.0), 1)
+            wts.append(t_i); wcpu.append(c); wusr.append(u); wsys.append(s); wsirq.append(sq); wiow.append(iw)
+            wmu.append(m_u); wmp.append(round(m_u * 100.0 / tot_mb, 1)); wma.append(round(tot_mb - m_u, 1))
+            wtc.append(round(50.8 + 2.4 * math.sin(i / 7.0) + (2.5 if spike > 20 else 0), 1))
+            wrx.append(round(max(2.0, 38.0 + 25.0 * math.sin(i / 6.0)), 2))
+            wtx.append(round(max(0.8, 6.2 + 3.0 * math.cos(i / 7.0)), 2))
+            wct.append(1200 + int(120 * math.sin(i / 8.0))); whw.append(960); wsw.append(160); wsn.append(0)
+        return {'ts': wts, 'cpu': wcpu, 'user': wusr, 'sys': wsys, 'sirq': wsirq, 'iow': wiow,
+                'mem_used_mb': wmu, 'mem_pct': wmp, 'mem_avail_mb': wma, 'temp_c': wtc,
+                'rx_mbps': wrx, 'tx_mbps': wtx, 'ct': wct, 'ct_hw': whw, 'ct_sw': wsw, 'sn_drop': wsn}
+    h3m = {'ts': ts, 'cpu': cpu, 'user': usr_a, 'sys': sys_a, 'iow': iow, 'sirq': sirq, 'mem_used_mb': mu_mb, 'mem_pct': mpct, 'mem_avail_mb': mavail, 'temp_c': tc, 'rx_mbps': rxm, 'tx_mbps': txm, 'ct': ct, 'ct_hw': hw, 'ct_sw': sw, 'sn_drop': snd}
+    return {
+        'v': 1, 'ts': now, 'window_s': 180, 'uptime_s': 185420 + (now % 3600),
+        'cpu': {
+            'busy_pct': cpu[-1], 'user_pct': usr_a[-1], 'sys_pct': sys_a[-1], 'sirq_pct': sirq[-1],
+            'iow_pct': iow[-1], 'irq_pct': 0.2, 'cores': 4,
+            'core_pct': [round(cpu[-1] * 0.9, 1), round(cpu[-1] * 1.1, 1), round(cpu[-1] * 0.7, 1), round(cpu[-1] * 1.2, 1)],
+            'load1': 0.32, 'load5': 0.28, 'load15': 0.24, 'run_tasks': 2, 'total_tasks': 142,
+            'ctxt_s': 1840, 'intr_s': 2410, 'throttle_count': 0,
+            'policies': [{'name': 'policy0', 'cur_mhz': 2000, 'max_mhz': 2000, 'min_mhz': 600, 'gov': 'schedutil'}],
+        },
+        'psi': {'cpu': {'some10': 0.31, 'some60': 0.18}, 'memory': {'some10': 0.0, 'some60': 0.0}, 'io': {'some10': 0.04, 'some60': 0.02}},
+        'thermal': {
+            'max_c': tc[-1],
+            'sensors': [
+                {'id': 'thermal_zone0', 'name': 'SoC / CPU', 'raw_type': 'cpu-thermal', 'temp_c': tc[-1]},
+                {'id': 'hwmon1_t1', 'name': 'Wi-Fi 2.4G', 'raw_type': 'mt7915_phy0', 'temp_c': round(tc[-1] - 4.1, 1)},
+                {'id': 'hwmon2_t1', 'name': 'Wi-Fi 5G', 'raw_type': 'mt7976_phy1', 'temp_c': round(tc[-1] - 2.3, 1)},
+            ],
+            'cooling': [{'id': 'cooling_device0', 'type': 'thermal-cpufreq-0', 'cur': 0, 'max': 4}],
+            'fans': [],
+        },
+        'memory': {
+            'total_bytes': 520093696, 'avail_bytes': 378200000, 'used_bytes': 141893696, 'free_bytes': 234000000,
+            'anon_bytes': 92400000, 'page_cache_bytes': 96200000, 'buffers_bytes': 24600000, 'tmpfs_shmem_bytes': 12400000,
+            'slab_bytes': 38200000, 'slab_recl_bytes': 22400000, 'slab_unrecl_bytes': 15800000,
+            'kernel_bytes': 8200000, 'dirty_bytes': 65536, 'writeback_bytes': 0,
+            'swap_total_bytes': 260046848, 'swap_used_bytes': 8421376,
+        },
+        'vmstat': {'majflt_s': 0.0, 'swap_in_s': 0.0, 'swap_out_s': 0.0},
+        'zram': [{'name': 'zram0', 'algo': 'lzo-rle', 'orig_bytes': 28400000, 'compr_bytes': 7100000, 'mem_used_bytes': 7650000, 'zero_pages': 312, 'same_pages': 84, 'ratio': 4.0}],
+        'conntrack': {'count': ct[-1], 'max': 32768, 'buckets': 8192, 'hw': hw[-1], 'sw': sw[-1], 'cpu': ct[-1] - hw[-1] - sw[-1]},
+        'softnet': {'processed': 98210412, 'dropped': 0, 'squeezed': 14, 'queue_len': 0, 'pps': 6840, 'drop_s': 0.0, 'squeeze_s': 0.0},
+        'sockstat': {'sockets_used': 312, 'tcp_inuse': 68, 'tcp_orphan': 0, 'tcp_tw': 29, 'tcp_alloc': 84, 'tcp_mem_bytes': 1474560, 'udp_inuse': 22, 'udp_mem_bytes': 131072, 'frag_bytes': 0, 'tcp6_inuse': 14, 'udp6_inuse': 6},
+        'fd': {'open': 1420, 'max': 50120, 'pct': 2.8},
+        'ports': [
+            {'name': 'wan', 'role': 'wan', 'state': 'up', 'up': True, 'speed_mbps': 2500, 'duplex': 'full', 'mtu': 1500, 'driver': 'mtk_soc_eth', 'carrier_downs': 0, 'rx_bps': int(rxm[-1] * 1e6), 'tx_bps': int(txm[-1] * 1e6), 'rx_drops': 0, 'tx_drops': 0, 'rx_errs': 0, 'tx_errs': 0},
+            {'name': 'lan1', 'role': 'eth', 'state': 'up', 'up': True, 'speed_mbps': 1000, 'duplex': 'full', 'mtu': 1500, 'driver': 'mt7530-dsa', 'carrier_downs': 1, 'rx_bps': 2400000, 'tx_bps': 18500000, 'rx_drops': 0, 'tx_drops': 0, 'rx_errs': 0, 'tx_errs': 0},
+            {'name': 'lan2', 'role': 'eth', 'state': 'up', 'up': True, 'speed_mbps': 1000, 'duplex': 'full', 'mtu': 1500, 'driver': 'mt7530-dsa', 'carrier_downs': 0, 'rx_bps': 480000, 'tx_bps': 1250000, 'rx_drops': 0, 'tx_drops': 0, 'rx_errs': 0, 'tx_errs': 0},
+            {'name': 'phy0-ap0', 'role': 'wifi', 'state': 'up', 'up': True, 'mtu': 1500, 'driver': 'mt7915e', 'rx_bps': 3100000, 'tx_bps': 19200000, 'rx_drops': 0, 'tx_drops': 2, 'rx_errs': 0, 'tx_errs': 0},
+            {'name': 'phy1-ap0', 'role': 'wifi', 'state': 'up', 'up': True, 'mtu': 1500, 'driver': 'mt7915e', 'rx_bps': 4200000, 'tx_bps': 28600000, 'rx_drops': 0, 'tx_drops': 0, 'rx_errs': 0, 'tx_errs': 0},
+        ],
+        'storage': [
+            {'mount': '/overlay', 'dev': '/dev/ubi0_5', 'fstype': 'ubifs', 'total_bytes': 117440512, 'used_bytes': 28311552, 'free_bytes': 89128960, 'used_pct': 24.1, 'inodes_total': 16384, 'inodes_free': 14210},
+            {'mount': '/tmp', 'dev': 'tmpfs', 'fstype': 'tmpfs', 'total_bytes': 260046848, 'used_bytes': 12400000, 'free_bytes': 247646848, 'used_pct': 4.8},
+            {'mount': '/mnt/sda1', 'dev': '/dev/sda1', 'fstype': 'ext4', 'total_bytes': 128000000000, 'used_bytes': 18400000000, 'free_bytes': 109600000000, 'used_pct': 14.4, 'inodes_total': 7815168, 'inodes_free': 7791000},
+        ],
+        'flash': {'mtds': [{'id': 'mtd0', 'name': 'bl2'}, {'id': 'mtd1', 'name': 'fip'}, {'id': 'mtd2', 'name': 'ubi'}], 'ubis': [{'id': 'ubi0', 'max_ec': 19, 'bad_pebs': 0, 'avail_pebs': 24, 'total_pebs': 960}]},
+        'writes': {'today_bytes': 1843200, 'budget_mb': 25},
+        'subsystems': [
+            {'id': 'net', 'name': 'Network & Offload', 'note': 'Packet routing, NAPI softirq & netifd', 'color': '#006FFF', 'cpu_pct': 3.4, 'avg_pct': 3.1, 'rss_bytes': 2457600, 'pids': [810]},
+            {'id': 'wifi', 'name': 'Wi-Fi Radios', 'note': 'hostapd radios, client steering & crypto', 'color': '#F2B33D', 'cpu_pct': 2.1, 'avg_pct': 1.4, 'rss_bytes': 7801088, 'pids': [940]},
+            {'id': 'jsp', 'name': 'jiospidown', 'note': 'Real-time telemetry collector & dashboard', 'color': '#1DB5C4', 'cpu_pct': 1.9, 'avg_pct': 1.5, 'rss_bytes': 9422528, 'pids': [2410, 1892]},
+            {'id': 'dns', 'name': 'DNS & Ad blocker', 'note': 'dnsmasq, AdGuard Home & Stubby DoT', 'color': '#38C46A', 'cpu_pct': 1.4, 'avg_pct': 1.9, 'rss_bytes': 18120576, 'pids': [1120]},
+            {'id': 'share', 'name': 'USB & Media Sharing', 'note': 'ksmbd & MiniDLNA services', 'color': '#A855F7', 'cpu_pct': 0.8, 'avg_pct': 0.6, 'rss_bytes': 11400000, 'pids': [1540, 1620]},
+            {'id': 'sys', 'name': 'Core System', 'note': 'uhttpd, procd, ubusd & kernel tasks', 'color': '#8C929C', 'cpu_pct': 1.1, 'avg_pct': 0.7, 'rss_bytes': 14200000, 'pids': [1, 412]},
+        ],
+        'peaks': [
+            {'ts': ts[115], 'id': 'dns', 'name': 'Ad blocker blocklist sync', 'color': '#38C46A', 'pct': round(cpu[115], 1)},
+            {'ts': ts[42], 'id': 'net', 'name': 'Network softirq burst', 'color': '#006FFF', 'pct': round(cpu[42], 1)},
+            {'ts': ts[-10], 'id': 'jsp', 'name': 'jiospidown telemetry sweep', 'color': '#1DB5C4', 'pct': round(cpu[-10], 1)},
+        ],
+        'processes': {
+            'supported': True, 'min_ram_mb': 128,
+            'list': [
+                {'pid': 2410, 'name': 'jiospidownd', 'state': 'S', 'cpu_pct': 2.1, 'rss_bytes': 6422528, 'cmd': 'lua /usr/lib/jiospidown/jiospidownd.lua'},
+                {'pid': 1892, 'name': 'uhttpd', 'state': 'S', 'cpu_pct': 0.9, 'rss_bytes': 3145728, 'cmd': '/usr/sbin/uhttpd -f -h /usr/lib/jiospidown/www'},
+                {'pid': 1120, 'name': 'dnsmasq', 'state': 'S', 'cpu_pct': 0.9, 'rss_bytes': 4120576, 'cmd': '/usr/sbin/dnsmasq -C /var/etc/dnsmasq.conf'},
+                {'pid': 940, 'name': 'hostapd', 'state': 'S', 'cpu_pct': 0.6, 'rss_bytes': 3801088, 'cmd': '/usr/sbin/hostapd -s -g /var/run/hostapd/global'},
+                {'pid': 810, 'name': 'netifd', 'state': 'S', 'cpu_pct': 0.3, 'rss_bytes': 2457600, 'cmd': '/sbin/netifd'},
+            ],
+        },
+        'hist': h3m,
+        'windows': {'3m': h3m, '1h': mk_win(60, 60, now // 60), '24h': mk_win(96, 900, now // 900)},
+        'verdicts': [{'level': 'ok', 'title': 'Healthy headroom', 'detail': 'CPU, thermals, memory, packet queues and storage are all within normal limits.', 'metric': 'all'}],
+    }
 def write(op, a):
     """(status, body) of a write whose arguments passed mock_spool.validate (actions.lua's answers)."""
     if op == 'dot_preset':
         p = a['preset']; prov, host = DOT_MAP[p]
         DOT_PRESET.update({'preset': p, 'provider': prov, 'auth_host': host})
         return 200, {'ok': True, 'preset': p, 'provider': prov}
+    if op == 'zapret_set':
+        ZAPRET['enabled'] = bool(a['enabled']); ZAPRET['running'] = ZAPRET['enabled']
+        if a.get('strategy'): ZAPRET['strategy_idx'] = int(a['strategy'])
+        return 200, ZAPRET
+    if op == 'zapret_find':
+        ZAPRET['find'] = {'state': 'done', 'best_idx': 1, 'best': ZAPRET['strategies'][0]['name'], 'score': 6, 'max': 6}
+        return 200, ZAPRET['find']
+    if op == 'speedtest_start':
+        SPEEDTEST['last'] = {'ts': int(time.time()), 'server': 'Jio Fiber (Mumbai)', 'ping_ms': 4.5, 'jitter_ms': 0.7, 'down_mbps': 301.4, 'up_mbps': 291.2}
+        SPEEDTEST['live'] = SPEEDTEST['last'] | {'state': 'done'}
+        return 200, SPEEDTEST['live']
+    if op == 'parental_save':
+        RTOOLS['parental'] = [r for r in RTOOLS['parental'] if r['mac'] != a['mac']] + [a]
+        return 200, {'ok': True, 'rules': RTOOLS['parental']}
+    if op == 'parental_del':
+        RTOOLS['parental'] = [r for r in RTOOLS['parental'] if r['mac'] != a['mac']]
+        return 200, {'ok': True, 'rules': RTOOLS['parental']}
+    if op == 'mtu_probe':
+        RTOOLS['mtu'] = {'mtu': 1492, 'mss': 1452, 'ts': int(time.time())}
+        return 200, RTOOLS['mtu']
+    if op == 'leds_set': return 200, {'ok': True, 'mode': a['mode'], 'count': 1}
+    if op == 'share_ctl': return 200, RTOOLS['shares']
+    if op == 'portspeed_set': return 200, {'ok': True}
+    if op == 'wan_dad_set': return 200, {'ok': True}
+    if op == 'vpn_toggle':
+        t = next((x for x in VPN_MOCK['tunnels'] if x['id'] == a['id']), None)
+        if not t: return 400, {'error': 'not_found'}
+        t['enabled'] = bool(a['enabled']); t['up'] = bool(a['enabled'])
+        return 200, vpn_status()
+    if op == 'vpn_policy':
+        t = next((x for x in VPN_MOCK['tunnels'] if x['id'] == a['id']), None)
+        if not t: return 400, {'error': 'not_found'}
+        for k in ('kill_switch', 'ipv6_leak_shield', 'dns_via_vpn', 'dns_ip'):
+            if k in a: t[k] = a[k]
+        if 'devices' in a:
+            mv = set(a['devices'])
+            for o in VPN_MOCK['tunnels']:
+                if o['id'] != a['id']: o['devices'] = [m for m in o.get('devices', []) if m not in mv]
+            t['devices'] = list(a['devices'])
+        return 200, vpn_status()
+    if op == 'vpn_import_wg':
+        if a['id'] in ('lan', 'wan'): return 400, {'error': 'reserved_ifname'}
+        if '[Interface]' not in a['conf'] or 'PrivateKey' not in a['conf'] or 'PublicKey' not in a['conf']:
+            return 400, {'error': 'invalid_conf'}
+        ex = next((x for x in VPN_MOCK['tunnels'] if x['id'] == a['id']), None)
+        if ex:
+            ex['name'] = a.get('label') or a['id']; ex['up'] = True; ex['enabled'] = True
+        else:
+            VPN_MOCK['tunnels'].append({
+                'id': a['id'], 'name': a.get('label') or a['id'], 'kind': 'wireguard', 'role': 'client',
+                'ifname': a['id'], 'up': True, 'enabled': True, 'endpoint': '198.51.100.10:51820',
+                'dns_ip': '10.64.0.1', 'has_v6': False, 'mtu': 1420,
+                'last_handshake': int(time.time()), 'rx_bytes': 0, 'tx_bytes': 0,
+                'peers_count': 1, 'kill_switch': False, 'ipv6_leak_shield': True, 'dns_via_vpn': False, 'devices': [],
+            })
+        return 200, vpn_status()
+    if op == 'vpn_del':
+        VPN_MOCK['tunnels'] = [x for x in VPN_MOCK['tunnels'] if x['id'] != a['id']]
+        return 200, vpn_status()
+    if op == 'vpn_split_set':
+        if 'tunnel_id' in a: VPN_MOCK['split']['tunnel_id'] = a['tunnel_id']
+        if 'enabled_groups' in a: VPN_MOCK['split']['enabled_groups'] = list(a['enabled_groups'])
+        return 200, vpn_status()
+    if op == 'vpn_probe':
+        t = next((x for x in VPN_MOCK['tunnels'] if x['id'] == a['id']), None)
+        if not t: return 400, {'error': 'not_found'}
+        return 200, {'id': t['id'], 'up': t['up'], 'rtt_ms': 28.4 if t['up'] else None, 'rx_bytes': t['rx_bytes'], 'tx_bytes': t['tx_bytes'], 'ts': int(time.time())}
     if op in ('wifi_save', 'wifi_del'): return 200, wifi(op, a)
     if op == 'chan_set': return mock_channels.change(a, OPT)   # dev/mock_channels.py
     if op.startswith('sync_'): return mock_sync.route(op, a, FEATURES, len(FX['devices']))
@@ -400,6 +651,8 @@ def write(op, a):
     if op == 'capture' and OPT.get('no-capture'): return 400, {'error': 'tcpdump is not installed'}
     if op == 'block': blocked[m] = True; return 200, {'ok': True, 'blocked': True}
     if op == 'unblock': blocked.pop(m, None); return 200, {'ok': True, 'blocked': False}
+    if op == 'kick': return 200, {'ok': True, 'kicked': True}
+    if op == 'wake': return 200, {'ok': True, 'targets': ['br-lan'], 'packets': 2}
     caps[m] = time.time(); return 200, {'ok': True, 'ready_in': 31}
 class H(SimpleHTTPRequestHandler):
     def __init__(self, *a, **k): super().__init__(*a, directory=WWW, **k)
@@ -464,6 +717,11 @@ class H(SimpleHTTPRequestHandler):
         if op == 'state':   # api.lua adds the device that asks
             doc = json.load(open(OPT['state'])) if OPT.get('state') else state()
             return self.j(200, doc | {'you': {'ip': '192.168.1.15', 'mac': '7e:29:99:fd:af:e5'}})
+        if op == 'rt': return self.j(200, mock_rt())
+        if op == 'zapret_status': return self.j(200, ZAPRET)
+        if op == 'speedtest_status': return self.j(200, SPEEDTEST)
+        if op == 'tools_status': return self.j(200, RTOOLS)
+        if op == 'vpn_status': return self.j(200, vpn_status())
         if op == 'wifi': return self.j(200, wifi(op, {}))
         if op == 'channels': return self.j(200, mock_channels.channels(OPT))   # dev/mock_channels.py
         if op == 'history':   # the router reading old days back from a libSQL destination (sync/admin.lua)

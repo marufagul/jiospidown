@@ -45,11 +45,13 @@ function M.parse_board(b, compat)
   }
 end
 
+-- sum columns 1..8 only; cols 9..10 (guest, guest_nice) are already included in user/nice
 function M.parse_stat(text)
   local l = (text or ""):match("^cpu%s+([^\n]+)")
   if not l then return nil end
   local f, tot = {}, 0
-  for n in l:gmatch("%d+") do f[#f + 1] = tonumber(n); tot = tot + f[#f] end
+  for n in l:gmatch("%d+") do f[#f + 1] = tonumber(n) end
+  for i = 1, math.min(#f, 8) do tot = tot + f[i] end
   return tot, (f[4] or 0) + (f[5] or 0)
 end
 
@@ -57,7 +59,7 @@ function M.temp(texts)
   local best
   for _, t in ipairs(texts or {}) do
     local v = tonumber((t or ""):match("^%s*(%-?%d+)"))
-    if v and v > -40000 and v < 200000 then v = v / 1000; if not best or v > best then best = v end end
+    if v and v > -40000 and v < 150000 then v = v / 1000; if not best or v > best then best = v end end
   end
   return best
 end
@@ -94,8 +96,12 @@ function M.new()
     return M.parse_board(b, sys.readf("/proc/device-tree/compatible"))
   end
   function o:sample()
-    local temps = {}
-    for _, p in ipairs(M.THERMAL) do temps[#temps + 1] = sys.readf(p) end
+    local temps, paths = {}, {}
+    for _, z in ipairs(sys.ls("/sys/class/thermal")) do
+      if z:match("^thermal_zone%d+$") then paths[#paths + 1] = "/sys/class/thermal/" .. z .. "/temp" end
+    end
+    if #paths == 0 then paths = M.THERMAL end
+    for _, p in ipairs(paths) do temps[#temps + 1] = sys.readf(p) end
     local s = M.parse_info(sys.ubus("system", "info"), sys.readf("/proc/stat"), temps)
     if not s.mem_total and not s.cpu_total then return nil, "no system info" end
     return s

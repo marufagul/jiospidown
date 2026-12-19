@@ -13,7 +13,7 @@ report() { echo "check-names: $1"; printf '%s\n' "$2" | sed 's/^/  /'; rc=1; }
 
 OLDNAME='airtel|aot5222|netdash|NETDASH|(^|[^A-Za-z0-9_])(nd_|ND_)|lookout|LOOKOUT'
 hits=$(files 'router/*' 'packaging/*' 'install.sh' 'build.sh' |
-  grep -vE '^router/(geo\.bin|www/icons\.js)$' |
+  grep -vE '^router/(geo\.bin|oui\.gz|www/icons\.js)$' |
   while read -r f; do grep -nIE "$OLDNAME" "$f" 2>/dev/null | sed "s|^|$f:|"; done)
 [ -z "$hits" ] || report "legacy Airtel/lookout/netdash strings in core code" "$hits"
 

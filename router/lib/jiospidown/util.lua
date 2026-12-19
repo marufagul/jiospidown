@@ -7,6 +7,11 @@ local M = {}
 function M.ring(t, v, n) t[#t + 1] = v; while #t > n do table.remove(t, 1) end end
 function M.r1(x) return math.floor(x * 10 + 0.5) / 10 end
 function M.r2(x) return math.floor(x * 100 + 0.5) / 100 end
+function M.mac(v)
+  v = type(v) == "string" and v:lower() or nil
+  if v and v:match("^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$") then return v end
+  return nil
+end
 
 -- conntrack prints IPv6 in full (2404:6800:0000:...:005c), dnsmasq in short form (2404:6800::5c)
 function M.full6(a)

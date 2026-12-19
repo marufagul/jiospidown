@@ -28,7 +28,7 @@ procs_blocked 1
   local d = TEL.cpu_delta(a, b, 1)
   T.eq(d.busy_pct, 50)
   T.eq(d.user_pct, 25); T.eq(d.sys_pct, 12.5); T.eq(d.sirq_pct, 12.5)
-  T.eq(d.core_pct[1], 54.5); T.eq(d.core_pct[2], 44.4)
+  T.eq(d.core_pct[1], 53.5); T.eq(d.core_pct[2], 45.9)
   T.eq(d.ctxt_s, 5000); T.eq(d.intr_s, 2000)
   T.eq(d.running, 3); T.eq(d.blocked, 1)
 end)

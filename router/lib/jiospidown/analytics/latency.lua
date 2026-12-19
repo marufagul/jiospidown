@@ -5,6 +5,7 @@
 local sys = require "jiospidown.sys"
 local U = require "jiospidown.util"
 local r1 = U.r1
+local unpack_t = table.unpack or unpack
 
 local M = { SILENT_LIMIT = 3, RETRY_ICMP = 30 }
 
@@ -22,8 +23,8 @@ function M.cycle_stats(rtts, method, t)
   return {
     t = t or sys.time(),
     avg = n > 0 and r1(sum / n) or nil,
-    min = n > 0 and r1(math.min(table.unpack and table.unpack(ok) or unpack(ok))) or nil,
-    max = n > 0 and r1(math.max(table.unpack and table.unpack(ok) or unpack(ok))) or nil,
+    min = n > 0 and r1(math.min(unpack_t(ok))) or nil,
+    max = n > 0 and r1(math.max(unpack_t(ok))) or nil,
     jit = n > 1 and r1(jit / (n - 1)) or nil,
     sent = sent, lost = sent - n, method = method,
   }

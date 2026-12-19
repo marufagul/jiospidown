@@ -156,7 +156,25 @@ function M.parse_zram(text, name)
   }
 end
 
-local function wrap_diff(prev, cur)
+local function hex32_pair(h)
+  if type(h) ~= "string" then return nil end
+  h = h:lower():gsub("^0x", "")
+  if #h > 8 then h = h:sub(-8) end
+  if #h < 8 then h = string.rep("0", 8 - #h) .. h end
+  local hi, lo = tonumber(h:sub(1, 4), 16), tonumber(h:sub(5, 8), 16)
+  if not hi or not lo then return nil end
+  return { hi = hi, lo = lo }
+end
+
+local function wrap_diff(prev, cur, p_pair, c_pair)
+  if p_pair and c_pair then
+    local dlo = c_pair.lo - p_pair.lo
+    local borrow = 0
+    if dlo < 0 then dlo = dlo + 65536; borrow = 1 end
+    local dhi = c_pair.hi - p_pair.hi - borrow
+    if dhi < 0 then dhi = dhi + 65536 end
+    return dhi * 65536 + dlo
+  end
   if cur >= prev then return cur - prev end
   if prev <= M.WRAP32 then return cur + M.WRAP32 - prev end
   return 0
@@ -167,7 +185,11 @@ function M.parse_softnet(text)
   local agg = { processed = 0, dropped = 0, squeezed = 0, queue_len = 0, cores = {} }
   local idx = 0
   for line in text:gmatch("[^\n]+") do
-    local cols = {}; for h in line:gmatch("%x+") do cols[#cols + 1] = tonumber(h, 16) end
+    local cols, raw = {}, {}
+    for h in line:gmatch("%x+") do
+      raw[#raw + 1] = h
+      cols[#cols + 1] = tonumber(h, 16)
+    end
     if #cols >= 3 then
       idx = idx + 1
       local cpu = (#cols >= 13 and cols[13]) or (idx - 1)
@@ -176,7 +198,10 @@ function M.parse_softnet(text)
       agg.dropped = agg.dropped + cols[2]
       agg.squeezed = agg.squeezed + cols[3]
       agg.queue_len = agg.queue_len + ql
-      agg.cores[#agg.cores + 1] = { cpu = cpu, processed = cols[1], dropped = cols[2], squeezed = cols[3], queue_len = ql }
+      agg.cores[#agg.cores + 1] = {
+        cpu = cpu, processed = cols[1], dropped = cols[2], squeezed = cols[3], queue_len = ql,
+        proc32 = hex32_pair(raw[1]), drop32 = hex32_pair(raw[2]), sqz32 = hex32_pair(raw[3]),
+      }
     end
   end
   return idx > 0 and agg or nil
@@ -190,9 +215,9 @@ function M.softnet_delta(prev, cur, dt)
     for i, c in ipairs(cur.cores or {}) do
       local p = prev.cores and prev.cores[i]
       if p then
-        dp = dp + wrap_diff(p.processed, c.processed)
-        dd = dd + wrap_diff(p.dropped, c.dropped)
-        ds = ds + wrap_diff(p.squeezed, c.squeezed)
+        dp = dp + wrap_diff(p.processed, c.processed, p.proc32, c.proc32)
+        dd = dd + wrap_diff(p.dropped, c.dropped, p.drop32, c.drop32)
+        ds = ds + wrap_diff(p.squeezed, c.squeezed, p.sqz32, c.sqz32)
       end
     end
     out.pps = floor(dp / dt)

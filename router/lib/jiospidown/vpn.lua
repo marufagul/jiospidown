@@ -66,7 +66,7 @@ function M.parse_wg_conf(text)
           k = k:lower()
           v = v:gsub("%s+$", "")
           if sec == "interface" then
-            if k == "privatekey" and v:match("^[A-Za-z0-9+/=]{40,56}$") then out.private_key = v
+            if k == "privatekey" and v:match("^[A-Za-z0-9+/=]+$") and #v >= 40 and #v <= 56 then out.private_key = v
             elseif k == "address" then
               for addr in v:gmatch("[^,%s]+") do
                 if addr:match("^%d+%.%d+%.%d+%.%d+/%d+$") then out.address4 = out.address4 or addr
@@ -80,8 +80,8 @@ function M.parse_wg_conf(text)
               local m = tonumber(v); if m and m >= 1200 and m <= 1500 then out.mtu = math.floor(m) end
             end
           elseif sec == "peer" then
-            if k == "publickey" and v:match("^[A-Za-z0-9+/=]{40,56}$") then out.public_key = v
-            elseif k == "presharedkey" and v:match("^[A-Za-z0-9+/=]{40,56}$") then out.preshared_key = v
+            if k == "publickey" and v:match("^[A-Za-z0-9+/=]+$") and #v >= 40 and #v <= 56 then out.public_key = v
+            elseif k == "presharedkey" and v:match("^[A-Za-z0-9+/=]+$") and #v >= 40 and #v <= 56 then out.preshared_key = v
             elseif k == "endpoint" then
               local h6, p6 = v:match("^%[([%x:]+)%]:(%d+)$")
               local h4, p4 = v:match("^([%w%.%-]+):(%d+)$")

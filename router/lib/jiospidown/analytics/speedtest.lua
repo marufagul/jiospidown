@@ -6,6 +6,7 @@
 local sys = require "jiospidown.sys"
 local U = require "jiospidown.util"
 local r1, floor, max, min = U.r1, math.floor, math.max, math.min
+local unpack_t = table.unpack or unpack
 
 local M = { REQ_BYTES = 25000000, CHUNK = 32768, STREAMS = 4, PHASE_S = 8 }
 
@@ -23,7 +24,7 @@ function M.latency_stats(rtts)
   return {
     latency = r1(median(rtts)),
     jitter = #rtts > 1 and r1(j / (#rtts - 1)) or 0,
-    min = r1(math.min(table.unpack and table.unpack(rtts) or unpack(rtts))),
+    min = r1(math.min(unpack_t(rtts))),
   }
 end
 

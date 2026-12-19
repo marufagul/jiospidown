@@ -153,8 +153,60 @@ function M.change_cmd(sec, htmode, p)
   return table.concat(t, "; ")
 end
 
+function M.has_ap_scan(phy_text)
+  if type(phy_text) ~= "string" then return false end
+  return phy_text:find("AP mode scan", 1, true) ~= nil or phy_text:find("AP_SCAN", 1, true) ~= nil
+end
+
+function M.ch_freq(band, ch)
+  ch = tonumber(ch); if not ch then return nil end
+  if band == "2.4" then return ch == 14 and 2484 or (2407 + 5 * ch) end
+  if band == "5" then return 5000 + 5 * ch end
+  if band == "6" then return 5950 + 5 * ch end
+  return nil
+end
+
+function M.csa_args(band, ch)
+  local freq = M.ch_freq(band, ch)
+  if not freq then return nil end
+  return { freq = freq, bcn_count = 10, count = 10 }
+end
+
+function M.survey_tx_ms(text, freq)
+  local f, tx = nil, nil
+  for line in (text or ""):gmatch("[^\n]+") do
+    local v = line:match("frequency:%s*(%d+)")
+    if v then f = tonumber(v) end
+    if f == tonumber(freq) then
+      local t = line:match("channel transmit time:%s*(%d+)")
+      if t then return tonumber(t) end
+    end
+  end
+  return tx
+end
+
+local scan_unsup = {}
+
 function M.apply(ctx, p)
   local sec, htmode = M.uci_section(sys.ubus("network.wireless", "status"), p.radio)
+  if not p.restore and p.radio and p.ch then
+    -- prefer seamless hostapd switch_channel CSA when same width (no Wi-Fi drop)
+    local cur_w = htmode and W.htmode_width(htmode)
+    if (not p.width or p.width == cur_w) and not p.dfs then
+      local args = M.csa_args(p.band, p.ch)
+      if args then
+        local last_uci = sys.loadjson(((ctx.run or "/tmp/jiospidown") .. "/chan_uci.last"), nil)
+        local ok_csa = sys.ubus("hostapd." .. p.radio, "switch_channel", args)
+        if ok_csa ~= nil then
+          if sec and (not last_uci or (ctx.now or 0) - (last_uci.at or 0) >= 600 or p.manual) then
+            sys.exec("uci set wireless." .. sec .. ".channel=" .. math.floor(p.ch) .. " && uci commit wireless >/dev/null 2>&1")
+            sys.writef((ctx.run or "/tmp/jiospidown") .. "/chan_uci.last", sys.json.stringify({ at = ctx.now or sys.time() }))
+          end
+          return true
+        end
+      end
+    end
+  end
   local c = M.change_cmd(sec, htmode, p)
   if not c then return nil, "no_uci" end
   sys.exec("(sleep 2; " .. c .. ") </dev/null >/dev/null 2>&1 &")
@@ -199,9 +251,17 @@ function M.scan(ctx, band)
   local n = 0
   for _, i in ipairs(aps(ctx)) do
     local _, b = W.freq_ch(i.freq)
-    if not band or b == band then
-      sys.sh("iw dev " .. i.id .. " scan ap-force >/dev/null 2>&1")
-      n = n + 1
+    if (not band or b == band) and not (i.phy and scan_unsup[i.phy]) then
+      if i.phy and not M.has_ap_scan(sys.sh("iw phy " .. i.phy .. " info")) then
+        scan_unsup[i.phy] = true
+      else
+        local out = sys.sh("iw dev " .. i.id .. " scan ap-force 2>&1")
+        if out:find("Not supported", 1, true) or out:find("Operation not supported", 1, true) then
+          if i.phy then scan_unsup[i.phy] = true end
+        else
+          n = n + 1
+        end
+      end
     end
   end
   if n == 0 then return nil, band and "band" or "unsupported" end

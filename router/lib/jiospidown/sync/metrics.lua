@@ -23,7 +23,7 @@ local function num(v)
   return string.format("%.6g", v)
 end
 
-function M.render(st, sy, info)
+function M.render(st, sy, info, rt)
   st, sy, info = st or {}, sy or {}, info or {}
   local out, done = {}, {}
   local function m(name, typ, help, value, labels)
@@ -49,13 +49,29 @@ function M.render(st, sy, info)
   m("jiospidown_info", "gauge", "jiospidown and router identity.", 1, { router = info.router_id or "", model = r.model or "", firmware = r.firmware or "", version = info.version or "" })
   if st.ts then m("jiospidown_state_age_seconds", "gauge", "Seconds since the collector wrote its state.", math.max(0, (info.now or sys.time()) - st.ts)) end
   m("jiospidown_cpu_percent", "gauge", "Router CPU use.", r.cpu_pct)
+  m("jiospidown_temperature_celsius", "gauge", "Highest router thermal sensor.", r.temp_c or (rt and rt.thermal and rt.thermal.max_c))
   m("jiospidown_load1", "gauge", "One-minute load average.", r.load1)
   m("jiospidown_memory_total_bytes", "gauge", "Router memory.", r.mem_total_bytes)
   m("jiospidown_memory_available_bytes", "gauge", "Router memory available.", r.mem_avail_bytes)
+  m("jiospidown_swap_total_bytes", "gauge", "Router swap total.", r.swap_total_bytes)
+  m("jiospidown_swap_used_bytes", "gauge", "Router swap used.", r.swap_used_bytes)
   m("jiospidown_uptime_seconds", "gauge", "Router uptime.", r.uptime_s)
   local ct = type(r.conntrack) == "table" and r.conntrack or {}
   m("jiospidown_connections", "gauge", "Tracked connections.", ct.count)
   m("jiospidown_connections_max", "gauge", "Connection tracking table size.", ct.max)
+  if ct.hw ~= nil then m("jiospidown_connections_offloaded", "gauge", "Offloaded conntrack flows.", ct.hw, { mode = "hardware" }) end
+  if ct.sw ~= nil then m("jiospidown_connections_offloaded", "gauge", "Offloaded conntrack flows.", ct.sw, { mode = "software" }) end
+  if type(rt) == "table" then
+    if type(rt.cpu) == "table" then m("jiospidown_cpu_softirq_percent", "gauge", "CPU time spent in software interrupts.", rt.cpu.sirq_pct) end
+    if type(rt.softnet) == "table" then
+      m("jiospidown_softnet_dropped_total", "counter", "Kernel softnet RX dropped packets.", rt.softnet.dropped)
+      m("jiospidown_softnet_squeezed_total", "counter", "Kernel softnet NAPI time_squeeze events.", rt.softnet.squeezed)
+    end
+    for _, u in ipairs(type(rt.flash) == "table" and type(rt.flash.ubis) == "table" and rt.flash.ubis or {}) do
+      m("jiospidown_ubi_max_erase_count", "gauge", "Maximum PEB erase count per UBI device.", u.max_ec, { ubi = u.id or "" })
+      m("jiospidown_ubi_bad_pebs", "gauge", "Bad physical eraseblocks per UBI device.", u.bad_pebs, { ubi = u.id or "" })
+    end
+  end
   m("jiospidown_wan_up", "gauge", "1 when the internet connection is up.", w.up)
   m("jiospidown_wan_receive_bits_per_second", "gauge", "WAN download rate.", w.down_bps)
   m("jiospidown_wan_transmit_bits_per_second", "gauge", "WAN upload rate.", w.up_bps)

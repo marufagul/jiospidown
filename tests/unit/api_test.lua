@@ -345,6 +345,8 @@ T.test("edge: the route table (no PATH_INFO fallback to setup), the op table, co
   T.eq((call({ SCRIPT_NAME = "/api/remote", PATH_INFO = "/status" })), "401 Unauthorized")
   T.same({ call({ QUERY_STRING = "op=bogus", HTTP_COOKIE = "jiospidown_key=k3y" }) }, { "400 Bad Request", { error = "op" }, { status = "400 Bad Request", json = { error = "op" } } })
   T.eq((call({ QUERY_STRING = "op=rename", HTTP_COOKIE = "jiospidown_key=k3y" })), "405 Method Not Allowed", "a write op needs POST")
+  T.eq((call({ QUERY_STRING = "op=kick", HTTP_COOKIE = "jiospidown_key=k3y" })), "405 Method Not Allowed", "kick op is wired")
+  T.eq((call({ QUERY_STRING = "op=rt", HTTP_COOKIE = "jiospidown_key=k3y" })), "503 Service Unavailable", "rt without rt.json")
   st, j = call({ QUERY_STRING = "op=result&id=1-2-3-abc", HTTP_COOKIE = "jiospidown_key=k3y" })
   T.eq(st, "202 Accepted"); T.same(j, { queued = "1-2-3-abc" })
   local st2, _, res = call({ QUERY_STRING = "op=doctor", HTTP_COOKIE = "jiospidown_key=k3y" })

@@ -137,7 +137,7 @@ function caps(raw, D) {
 function device(x, online, you) {
   const k = obj(x.link), type = k.type === 'wifi' || k.type === 'wired' ? k.type : 'unknown', wifi = type === 'wifi', dns = obj(x.dns), md = x.mdns && typeof x.mdns === 'object' ? x.mdns : null;
   const d = {
-    mac: mac(x.mac), ip: str(x.ip4), ip6: arr(x.ip6), host: str(x.host), name: str(x.name), dtype: str(x.dtype), segment: str(x.segment),
+    mac: mac(x.mac), ip: str(x.ip4), ip6: arr(x.ip6), host: str(x.host), name: str(x.name), vendor: str(x.vendor), dtype: str(x.dtype), segment: str(x.segment),
     first_seen: num(x.first_seen), last_seen: num(x.last_seen), blocked: !!x.blocked, offline: !online,
     link: online ? type : 'unknown', band: wifi ? band(k.band) : null, ssid: wifi ? str(k.ssid) : null, channel: wifi ? num(k.channel) : null, radio: wifi ? str(k.radio) : null,
     sig: wifi ? num(k.signal_dbm) : null, noise: wifi ? num(k.noise_dbm) : null, tx_bps: num(k.tx_rate_bps), rx_bps: num(k.rx_rate_bps),
@@ -180,7 +180,7 @@ function load(raw) {
       storage: arr(r.storage).map(obj).map(s => ({ role: str(s.role), path: str(s.path), tier: str(s.tier), mode: str(s.mode), fallback: !!s.fallback, total_bytes: num(s.total_bytes), free_bytes: num(s.free_bytes) })),
       self: obj(r.self), lan_ip: str(lanSeg.ip4) },
     wan: { ifname: str(w.ifname), phys_ifname: str(w.phys_ifname), proto: str(w.proto), up: w.up == null ? null : !!w.up, since: num(w.since), ip4: str(w.ip4), ip6: str(w.ip6),
-      prefix6: str(w.prefix6), peer: str(w.peer), isp: str(w.isp), home_cc: str(w.home_cc), down_bps: num(w.down_bps), up_bps: num(w.up_bps), today_rx_bytes: num(w.today_rx_bytes),
+      prefix6: str(w.prefix6), peer: str(w.peer), isp: str(w.isp), home_cc: str(w.home_cc), nat4: w.nat4 && typeof w.nat4 === 'object' ? { status: str(w.nat4.status), wan_ip4: str(w.nat4.wan_ip4), public_ip4: str(w.nat4.public_ip4) } : null, down_bps: num(w.down_bps), up_bps: num(w.up_bps), today_rx_bytes: num(w.today_rx_bytes),
       today_tx_bytes: num(w.today_tx_bytes), spark_down_mbps: nums(w.spark_down_mbps), latency_ms: { cloudflare: num(lat.cloudflare), google: num(lat.google), isp: num(lat.isp) } },
     segments,
     radios: arr(raw.radios).map(obj).map(x => { const bss = arr(x.bss).map(obj);

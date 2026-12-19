@@ -45,9 +45,11 @@ function M.entry(line)
   local src, dst = line:match("src=(%S+) dst=(%S+)")
   if not src then return nil end
   local b1, b2 = line:match("bytes=(%d+).-bytes=(%d+)")
+  local hw = line:find("[HW_OFFLOAD]", 1, true) ~= nil
+  local sw = not hw and line:find("[OFFLOAD]", 1, true) ~= nil
   return { proto = line:match("^%S+%s+%d+%s+(%a+)"), src = src, sport = tonumber(line:match("sport=(%d+)") or ""),
            dst = dst, dport = tonumber(line:match("dport=(%d+)") or ""), bytes_out = tonumber(b1), bytes_in = tonumber(b2),
-           offloaded = line:find("OFFLOAD]", 1, true) ~= nil }
+           offloaded = hw or sw, offload_kind = hw and "hw" or (sw and "sw" or nil) }
 end
 
 ------------------------------------------------------------------ probe interface
@@ -80,7 +82,7 @@ function P:limits()
   return { count = tonumber(readf("/proc/sys/net/netfilter/nf_conntrack_count") or ""), max = max > 0 and max or nil }
 end
 
--- fw4 offload settings (UCI) and the MediaTek WED switch; nil where it can't be told
+-- fw4 offload settings (UCI), MediaTek WED, and Qualcomm NSS/ECM/SFE; nil where it can't be told
 function P:offload()
   local o = { software = nil, hardware = nil, wed = nil }
   local u = sys.uci_show("firewall")
@@ -88,10 +90,32 @@ function P:offload()
     o.software = u:match("%.flow_offloading='1'") ~= nil
     o.hardware = u:match("%.flow_offloading_hw='1'") ~= nil
   end
-  local w = readf("/sys/module/mt7915e/parameters/wed_enable")
-  if w then o.wed = w:match("^[Y1]") ~= nil end
+  for _, wp in ipairs({ "/sys/module/mt7915e/parameters/wed_enable", "/sys/module/mt7996e/parameters/wed_enable" }) do
+    local w = readf(wp)
+    if w then
+      local v = w:match("^[Y1]") ~= nil
+      if v then o.wed = true elseif o.wed == nil then o.wed = false end
+    end
+  end
+  if o.hardware == nil and (sys.exists("/sys/module/qca_nss_drv") or sys.exists("/sys/module/ecm") or sys.exists("/sys/module/shortcut_fe")) then
+    o.hardware = true
+  end
   if self.cfg.quirks and self.cfg.quirks.flow_bytes == false and o.hardware == nil then o.hardware = true end
   return o
+end
+
+-- exact conntrack offload breakdown capped at max_lines (default 65536) for telemetry
+function P:offload_counts(max_lines)
+  local f = sys.open(M.PATH, "r"); if not f then return nil, "conntrack_unreadable" end
+  local lim, tot, hw, sw = max_lines or 65536, 0, 0, 0
+  for line in f:lines() do
+    tot = tot + 1
+    if line:find("[HW_OFFLOAD]", 1, true) then hw = hw + 1
+    elseif line:find("[OFFLOAD]", 1, true) then sw = sw + 1 end
+    if tot >= lim then break end
+  end
+  f:close()
+  return { total = tot, hw = hw, sw = sw, cpu = math.max(0, tot - hw - sw), capped = tot >= lim }
 end
 
 function P:host_bytes() return nil, "not_supported" end

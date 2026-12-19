@@ -77,6 +77,9 @@ T.test("registry: JioRouter AX6000 profile detected across variants", function()
   end
   os.execute("rm -rf " .. q(d))
   -- without the boot files the same router is generic, and the registry's family entry speaks for it
+  -- Qualcomm IPQ JIDU6101 vs MediaTek Filogic JIDU6101 must not collide
+  T.eq(C.match_rules(C.profile("jiorouter-ipq").match, { board_name = "jio,jidu6101", target = "qualcommax/ipq50xx" }), "board_name")
+  T.eq(C.match_rules(C.profile("jiorouter-ipq").match, { board_name = "jio,jidu6101", target = "mediatek/filogic" }), nil)
   local g = json.parse((G2.doctor(T.fixture("generic/jio-pppoe"))))
   T.eq(g.router.profile.id, "generic"); T.eq(g.router.profile.confidence, "family")
   local c = json.parse((G2.doctor(T.fixture("generic/container-25.12.6"))))

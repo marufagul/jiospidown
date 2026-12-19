@@ -74,6 +74,7 @@ def build():
         },
     }
     voice_doc = mock.voice_status()
+    rt_doc = mock.mock_rt()
     voice_doc['hosts']['vpn'] = '10.66.66.1'
     voice_doc['secrets'] = {'1001': 'JioDemoSip1001Key'}
     if voice_doc.get('calls'):
@@ -91,6 +92,8 @@ def build():
         'remote': remote_doc,
         'remote_status': remote_status_doc,
         'voice': voice_doc,
+        'vpn': mock.vpn_status(),
+        'rt': rt_doc,
         'sync': sync_status,
         'history_hello': hello,
         'days': days,

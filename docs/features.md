@@ -24,6 +24,18 @@ Interactive globe tracing live traffic arcs from home to destination countries, 
 
 ![Data map](screens/map.png)
 
+### Router metrics
+
+Live 1-second router health telemetry (`Live 3m`, `Last hour`, `Last 24 hours`) pairing a stacked CPU area graph (`User`, `System`, `Softirq`, `IO wait`) with a selectable `Memory ceiling` / `Temp °C` / `WAN Mbps` secondary trace and synchronized crosshair readout. Includes expandable **Processor details** (per-core bars, clock/governor, kernel PSI pressure, interrupts, context switches) and **Memory & ZRAM details**, a **Services & subsystems** vs **Top Processes (`PIDs`)** attribution switcher, clickable **Busiest moments & verdicts**, multi-sensor thermals (`thermal_zone` + `hwmon`), `fw4` HW/SW/CPU flow-offload conntrack + softnet/socket breakdown, interface link speeds & carrier flaps, MTD/UBI wear (`EC` & bad PEBs) + flash write budget, and one-click JSON/CSV export.
+
+![Router metrics](screens/metrics.png)
+
+### VPN & policy routing
+
+Multi-tunnel control plane discovering kernel WireGuard clients, Tailscale exit nodes, and built-in `wg_home`. Features inline WireGuard `.conf` import (`route_allowed_ips='0'` so normal LAN traffic stays untouched), per-device `nftables` policy-based routing (`inet jiospidown_pbr` with `fw4` flow-offload bypass `ct mark`), **Strict Kill Switch**, dual-stack **IPv6 Leak Shield** (prevents Jio native IPv6 from leaking past an IPv4 tunnel), Tunnel DNS vs local DoT/Adblock switch, curated **App & Domain Split-Tunneling** (`Indian Banking & UPI`, `AI Assistants`, `Streaming`, `Developer & Cloud`), and live tunnel RTT probing.
+
+![VPN & policy routing](screens/vpn.png)
+
 ### Wi-Fi coverage by room
 
 Walk room to room with your phone while the router logs 10 one-second RSSI samples per band (`5 GHz` and `2.4 GHz`). Saves median dBm, link rate, and retry percentage, tracks **before-vs-after deltas** (`+dB` / `-dB`) across re-measurements, gives per-room band guidance, and exports a plain-text **Home Wi-Fi Coverage Report**.
@@ -76,7 +88,7 @@ Make and receive calls directly from a browser microphone (`https://router:9443/
 
 ### Settings
 
-Jio router services card (WAN VLAN / `464XLAT` / WED offload telemetry, one-click `stubby` DoT upstream switcher, USB mounts, Samba/MiniDLNA, SIP voice, USB printer, tunnels), router resources, Ad Blocker toggle/allowlist, recording & privacy toggles, cloud sync, Tailscale / WireGuard Home VPN (`wg_home`) / Cloudflare Tunnel setup, setup wizard deep links, and OpenWrt / custom dashboard authentication switcher.
+Jio router services card (WAN VLAN / `464XLAT` / WED offload telemetry, one-click `stubby` DoT upstream switcher, USB mounts, Samba/MiniDLNA, SIP voice, USB printer, tunnels), **Speedtest & DPI bypass** (multi-stream Ookla CLI speedtest, `zapret` / `nfqws` strategy switcher + auto-probe, Path MTU check, Router LED dim/off/on, Ethernet port speed, IPv6 DAD guard, USB sharing service controls, bedtime parental schedules), router resources, Ad Blocker toggle/allowlist, recording & privacy toggles, cloud sync, Tailscale / WireGuard Home VPN (`wg_home`) / Cloudflare Tunnel setup, setup wizard deep links, and OpenWrt / custom dashboard authentication switcher.
 
 ![Settings](images/settings.png)
 
@@ -95,6 +107,9 @@ Jio router services card (WAN VLAN / `464XLAT` / WED offload telemetry, one-clic
 | Packet capture | `tcpdump-mini` | Button disabled |
 | Browser & SIP trunk calling | `jio-voice-core` (`jiospidown voice install`) | QR/manual SIP extension & mic check only |
 | Built-in WireGuard Home VPN | `wireguard-tools` + kernel `wireguard` | WireGuard toggle shows install hint |
+| Router Metrics (`/metrics`) | `/proc` + `/sys` (`hwmon` / `zram` / `ubi`) | Core CPU/RAM & mounts shown when sensors absent |
+| VPN Policy Routing (`/vpn`) | `nftables` (`fw4`) + `ip rule` + `wg` / `tailscale` | Tunnels listed read-only or ready for `.conf` import |
+| Ookla Speedtest & Zapret DPI | Ookla `speedtest` CLI / `zapret` (`nfqws`) | Disabled with inline package/setup hint |
 
 Run `jiospidown doctor` over SSH to inspect every check and copy-paste commands for missing capabilities.
 

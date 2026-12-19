@@ -79,6 +79,7 @@ M.COMMANDS = {
   block = { args = { mac = "mac" } },
   unblock = { args = { mac = "mac" } },
   kick = { args = { mac = "mac" } },
+  wake = { args = { mac = "mac" } },
   rename = { args = { mac = "mac", name = "name?", kind = "devtype?" } },
   capture = { args = { mac = "mac", ip = "ip4" } },
   adblock = { args = { on = "bool" } },
@@ -130,6 +131,10 @@ function M.new(ctx)
   end
 
   function H.kick(a) probe("wifi"):kick(a.mac); return { ok = true, kicked = true } end
+  function H.wake(a)
+    local WOL = require "jiospidown.analytics.wol"
+    return WOL.send(a.mac, { lan = cfg.lan or "br-lan" })
+  end
 
   function H.rename(a)
     local names = loadjson(DATA .. "/names.json")

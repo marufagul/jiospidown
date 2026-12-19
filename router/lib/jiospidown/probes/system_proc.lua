@@ -11,17 +11,19 @@
 --   rss(pid)       -> VmRSS kB of a process ("self" for us), 0 if unknown
 --   uptime()       -> seconds since boot, or nil
 --   loadavg()      -> 1-minute load as text, or nil
---   temp()         -> first thermal zone in degrees C, or nil
+--   temp()         -> highest valid thermal zone in degrees C, or nil
 --   cpus()         -> number of processors in /proc/cpuinfo, or nil
 local sys = require "jiospidown.sys"
 local readf, sh = sys.readf, sys.sh
 
 local M = { DOMAIN = "system", SRC = "proc" }
 
+-- /proc/stat columns 1..8 (user..steal); col 9+ are guest/guest_nice already counted in user/nice
 function M.cpu()
   local l = (readf("/proc/stat") or ""):match("^cpu%s+([^\n]+)")
   local f = {}; for n in (l or ""):gmatch("%d+") do f[#f + 1] = tonumber(n) end
-  local idle = (f[4] or 0) + (f[5] or 0); local tot = 0; for _, v in ipairs(f) do tot = tot + v end
+  local idle = (f[4] or 0) + (f[5] or 0); local tot = 0
+  for i = 1, math.min(#f, 8) do tot = tot + f[i] end
   return tot, idle
 end
 
@@ -46,8 +48,22 @@ function M.uptime() return tonumber((readf("/proc/uptime") or ""):match("^(%S+)"
 function M.loadavg() return (readf("/proc/loadavg") or ""):match("^(%S+)") end
 
 function M.temp()
-  local v = tonumber((readf("/sys/class/thermal/thermal_zone0/temp") or ""):match("^%s*(%-?%d+)") or "")
-  return v and math.floor(v / 100 + 0.5) / 10 or nil
+  local best
+  local zones = {}
+  for _, z in ipairs(sys.ls("/sys/class/thermal")) do
+    if z:match("^thermal_zone%d+$") then zones[#zones + 1] = "/sys/class/thermal/" .. z .. "/temp" end
+  end
+  if #zones == 0 then
+    for i = 0, 15 do zones[#zones + 1] = "/sys/class/thermal/thermal_zone" .. i .. "/temp" end
+  end
+  for _, p in ipairs(zones) do
+    local v = tonumber((readf(p) or ""):match("^%s*(%-?%d+)") or "")
+    if v and v > -40000 and v < 150000 then
+      local c = math.floor(v / 100 + 0.5) / 10
+      if not best or c > best then best = c end
+    end
+  end
+  return best
 end
 
 function M.cpus()
@@ -110,8 +126,12 @@ end
 function P:storage(paths)
   local out = {}
   for _, p in ipairs(paths or {}) do
-    local d = M.df(p)
-    if d.total > 0 then out[p] = { total = d.total * 1024, used = d.used * 1024, free = d.free * 1024 } end
+    local st = sys.statvfs(p)
+    if st and (st.total or 0) > 0 then out[p] = st
+    else
+      local d = M.df(p)
+      if d.total > 0 then out[p] = { total = d.total * 1024, used = d.used * 1024, free = d.free * 1024 } end
+    end
   end
   return out
 end

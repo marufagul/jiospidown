@@ -1360,3 +1360,122 @@
   #v-voice .vocred-grid{grid-template-columns:minmax(0,1fr)}
   #v-remote .wqadd{grid-template-columns:minmax(0,1fr)}
 }
+
+/* ---------- Router Metrics (metrics.js) ---------- */
+#v-metrics .mhead{display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:var(--s3)}
+#v-metrics .mh{margin:0; font-size:20px; font-weight:600; letter-spacing:-.01em}
+#v-metrics .mhead .note{margin:4px 0 0}
+#v-metrics .macts{display:flex; flex-wrap:wrap; align-items:center; gap:var(--s2)}
+#v-metrics .mnum{font-variant-numeric:tabular-nums}
+#v-metrics .mkpis{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--s4); padding:var(--s2) 0 var(--s3)}
+#v-metrics .mkpi{min-width:0}
+#v-metrics .mkpi-l{font-size:var(--fs-cap); color:var(--t2); font-weight:500}
+#v-metrics .mkpi-v{font-size:28px; font-weight:600; letter-spacing:-.02em; line-height:1.15; margin:4px 0 2px; color:var(--t1); font-variant-numeric:tabular-nums}
+#v-metrics .mkpi-v small{font-size:14px; font-weight:500; color:var(--t2); margin-left:4px}
+#v-metrics .mkpi-s{font-size:12px; color:var(--t3); line-height:1.35}
+#v-metrics .mdrills{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--s2); padding-bottom:var(--s3); border-bottom:1px solid var(--hair)}
+#v-metrics .mdrill-panel{padding:var(--s3) 0; border-bottom:1px solid var(--hair); display:grid; gap:var(--s3)}
+#v-metrics .mcharts-hdr{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--s2); padding-top:var(--s3)}
+#v-metrics .mchart-wrap{position:relative; width:100%; height:190px}
+#v-metrics .mchart-wrap.sm{height:112px}
+#v-metrics .mchart-wrap canvas{display:block; width:100%; height:100%; cursor:crosshair}
+#v-metrics .mgrid{display:grid; grid-template-columns:minmax(0,1.45fr) minmax(0,1fr); gap:var(--s4); align-items:start}
+#v-metrics .mcol{display:grid; gap:var(--s4); min-width:0}
+#v-metrics .mverdicts{display:grid; gap:var(--s2)}
+#v-metrics .verdict{display:flex; align-items:flex-start; gap:var(--s3); padding:10px 14px; border-radius:var(--r-in); background:var(--inset); box-shadow:inset 0 0 0 1px var(--hair)}
+#v-metrics .verdict b{display:block; font-size:var(--fs-body); font-weight:600}
+#v-metrics .verdict .note{display:block; margin:2px 0 0}
+#v-metrics .verdict.lv-crit{box-shadow:inset 3px 0 0 var(--red), inset 0 0 0 1px var(--hair)}
+#v-metrics .verdict.lv-warn{box-shadow:inset 3px 0 0 var(--yellow), inset 0 0 0 1px var(--hair)}
+#v-metrics .verdict.lv-ok{box-shadow:inset 3px 0 0 var(--green), inset 0 0 0 1px var(--hair)}
+#v-metrics .mbar-stack{display:flex; height:10px; border-radius:999px; overflow:hidden; background:var(--track,var(--inset)); gap:1px}
+#v-metrics .mbar-stack.lg{height:12px}
+#v-metrics .mbar-stack i{display:block; height:100%; min-width:0; transition:width .18s}
+#v-metrics .mleg{display:flex; flex-wrap:wrap; gap:var(--s2) var(--s4); font-size:var(--fs-cap); color:var(--t2)}
+#v-metrics .mleg span{display:inline-flex; align-items:center; gap:6px}
+#v-metrics .mleg i{width:8px; height:8px; border-radius:2px; display:inline-block}
+#v-metrics .mleg b{color:var(--t1); font-weight:600}
+#v-metrics .mcores,#v-metrics .msens{display:grid; gap:8px}
+#v-metrics .mcore{display:grid; grid-template-columns:124px minmax(0,1fr) 92px; gap:var(--s3); align-items:center; font-size:var(--fs-cap)}
+#v-metrics .mcore > span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--t2)}
+#v-metrics .mcore > b{text-align:right; font-weight:600}
+#v-metrics .mtrk{height:7px; border-radius:999px; background:var(--track,var(--inset)); overflow:hidden}
+#v-metrics .mtrk i{display:block; height:100%; border-radius:999px; transition:width .18s}
+#v-metrics .msrv-list{display:grid}
+#v-metrics .msrv-hd{display:grid; grid-template-columns:minmax(0,1.6fr) 128px 66px 76px 18px; gap:var(--s2); font-size:var(--fs-micro); color:var(--t3); padding:4px 0 8px}
+#v-metrics .msrv-row{border-top:1px solid var(--hair); padding:9px 0; cursor:pointer}
+#v-metrics .msrv-row:hover{background:color-mix(in srgb,var(--t1) 3%,transparent)}
+#v-metrics .msrv-top{display:grid; grid-template-columns:minmax(0,1.6fr) 128px 66px 76px 18px; gap:var(--s2); align-items:center}
+#v-metrics .msrv-who{display:flex; align-items:flex-start; gap:8px; min-width:0}
+#v-metrics .msrv-dot{width:8px; height:8px; border-radius:2px; margin-top:5px; flex:0 0 auto}
+#v-metrics .msrv-nm{font-weight:600; color:var(--t1); line-height:1.25}
+#v-metrics .msrv-ds{font-size:12px; color:var(--t3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+#v-metrics .msrv-bar{display:grid; grid-template-columns:minmax(0,1fr) 44px; gap:6px; align-items:center}
+#v-metrics .msrv-ext{padding:8px 0 2px 16px; font-size:12px; color:var(--t2); display:flex; flex-wrap:wrap; gap:8px 16px}
+#v-metrics .mpeak{display:flex; align-items:center; justify-content:space-between; gap:var(--s2); padding:9px 0; border-top:1px solid var(--hair); cursor:pointer}
+#v-metrics .mpeak:first-child{border-top:0}
+#v-metrics .mpeak:hover{color:var(--blue)}
+#v-metrics .mpeak-l{display:flex; align-items:center; gap:8px; min-width:0}
+#v-metrics .kv.cols2{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:var(--s6)}
+#v-metrics .mtbl{width:100%}
+#v-metrics .warn{color:var(--yellow-t,var(--yellow)); font-weight:600}
+#v-metrics .ok{color:var(--green-t,var(--green)); font-weight:500}
+@media (max-width:1080px){
+  #v-metrics .mgrid{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:760px){
+  #v-metrics .mkpis{grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--s3)}
+  #v-metrics .mkpi-v{font-size:22px}
+  #v-metrics .kv.cols2{grid-template-columns:minmax(0,1fr)}
+  #v-metrics .mcore{grid-template-columns:92px minmax(0,1fr) 74px; gap:var(--s2)}
+  #v-metrics .msrv-hd,#v-metrics .msrv-top{grid-template-columns:minmax(0,1fr) 92px 66px}
+  #v-metrics .msrv-hd > :nth-child(3),#v-metrics .msrv-top > :nth-child(3),#v-metrics .msrv-hd > :nth-child(5),#v-metrics .msrv-top > :nth-child(5){display:none}
+}
+
+/* ---------- VPN & Policy Routing (vpn.js) ---------- */
+#v-vpn .vhead{display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:var(--s3)}
+#v-vpn .vh{margin:0; font-size:20px; font-weight:600; letter-spacing:-.01em}
+#v-vpn .vhead .note{margin:4px 0 0}
+#v-vpn .vacts{display:flex; flex-wrap:wrap; gap:var(--s2)}
+#v-vpn .vkpis{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--s4); padding:var(--s2) 0}
+#v-vpn .mkpi{padding:14px 16px; border-radius:var(--r-out,14px); background:var(--card); box-shadow:var(--lift,0 1px 2px rgba(0,0,0,.05))}
+#v-vpn .mkpi-l{font-size:var(--fs-cap); color:var(--t2); font-weight:500}
+#v-vpn .mkpi-v{font-size:24px; font-weight:600; line-height:1.15; margin:4px 0 2px; font-variant-numeric:tabular-nums}
+#v-vpn .mkpi-v small{font-size:13px; font-weight:500; color:var(--t2); margin-left:4px}
+#v-vpn .mkpi-s{font-size:12px; color:var(--t3)}
+#v-vpn .vtuns{display:grid; gap:var(--s4)}
+#v-vpn .vtun-title{display:flex; align-items:center; gap:var(--s3); min-width:0}
+#v-vpn .vbadge{width:34px; height:34px; border-radius:9px; display:grid; place-items:center; font-size:11px; font-weight:700; background:var(--inset); color:var(--t2); flex:0 0 auto}
+#v-vpn .vbadge.ok{background:color-mix(in srgb,var(--green) 16%,var(--inset)); color:var(--green-t,var(--green))}
+#v-vpn .vtun-grid{display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:var(--s5); padding-top:var(--s3); border-top:1px solid var(--hair)}
+#v-vpn .vtun-opts{display:grid; gap:var(--s3)}
+#v-vpn .vopt{display:grid; gap:6px; justify-items:start}
+#v-vpn .vopt .seg2{display:inline-flex; justify-self:start; width:fit-content; gap:2px; padding:2px; border-radius:var(--r-pill); background:var(--inset)}
+#v-vpn .vopt .seg2 button{height:28px; padding:0 14px; border:0; border-radius:var(--r-pill); background:none; color:var(--t2); font:inherit; font-weight:500; cursor:pointer}
+#v-vpn .vopt .seg2 button[aria-pressed="true"]{background:var(--tile); color:var(--t1); box-shadow:0 0 0 1px var(--hair-2)}
+#v-vpn .vopt .k,#v-vpn .vopt-sw .k{font-weight:600; color:var(--t1); font-size:var(--fs-body)}
+#v-vpn .vopt-sw{display:flex; align-items:center; justify-content:space-between; gap:var(--s3); padding-top:4px; border-top:1px solid var(--hair)}
+#v-vpn .vtun-devs{display:grid; gap:var(--s2); align-content:start}
+#v-vpn .vtun-dh{display:flex; align-items:center; justify-content:space-between; gap:var(--s2)}
+#v-vpn .vdev-list{display:grid}
+#v-vpn .vdev{display:flex; align-items:center; justify-content:space-between; gap:var(--s2); padding:8px 0; border-top:1px solid var(--hair)}
+#v-vpn .vdev-w{display:flex; align-items:center; gap:8px; min-width:0}
+#v-vpn .vdev-r{display:flex; align-items:center; gap:10px}
+#v-vpn .vdev .dot{width:7px; height:7px; border-radius:50%; background:var(--t3); flex:0 0 auto}
+#v-vpn .vdev .dot.ok{background:var(--green)}
+#v-vpn .vpicker{display:flex; flex-wrap:wrap; gap:6px; padding:8px; border-radius:var(--r-in); background:var(--inset)}
+#v-vpn .vsm{height:28px; padding:0 10px; font-size:12px}
+#v-vpn .vimp{display:grid; gap:var(--s3); padding-top:var(--s2)}
+#v-vpn .vimp-row{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:var(--s2)}
+#v-vpn .vgrid{display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:var(--s4); align-items:start}
+#v-vpn .vsplit-list{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--s2); padding-top:var(--s2)}
+#v-vpn .vsplit-chip{text-align:left; border:0; border-radius:var(--r-in); padding:10px 12px; background:var(--inset); color:var(--t1); cursor:pointer; display:grid; gap:2px; box-shadow:inset 0 0 0 1px var(--hair)}
+#v-vpn .vsplit-chip.on{background:color-mix(in srgb,var(--blue) 14%,var(--inset)); box-shadow:inset 0 0 0 1.5px var(--blue)}
+#v-vpn .vsplit-chip b{font-size:13px; font-weight:600}
+@media (max-width:960px){
+  #v-vpn .vtun-grid,#v-vpn .vgrid{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:760px){
+  #v-vpn .vkpis{grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--s2)}
+  #v-vpn .vsplit-list,#v-vpn .vimp-row{grid-template-columns:minmax(0,1fr)}
+}

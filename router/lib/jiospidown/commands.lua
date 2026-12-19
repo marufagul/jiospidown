@@ -39,12 +39,19 @@ local M = {}
 
 M.WAIT_S = 15
 
-local A, SY, SU, R, WE, JD, AU, VO = "jiospidown.actions", "jiospidown.sync.admin", "jiospidown.setupd", "jiospidown.remote.handlers", "jiospidown.wifienv", "jiospidown.jio.dot", "jiospidown.auth", "jiospidown.voice"
-M.FEATURES = { A, SY, SU, R, WE, JD, AU, VO }
+local A, SY, SU, R, WE, JD, AU, VO, ZP, ST, RT, VP = "jiospidown.actions", "jiospidown.sync.admin", "jiospidown.setupd", "jiospidown.remote.handlers", "jiospidown.wifienv", "jiospidown.jio.dot", "jiospidown.auth", "jiospidown.voice", "jiospidown.zapret", "jiospidown.analytics.speedtest", "jiospidown.routertools", "jiospidown.vpn"
+M.FEATURES = { A, SY, SU, R, WE, JD, AU, VO, ZP, ST, RT, VP }
 M.LIST = {
-  -- the dashboard (actions.lua): block, unblock, kick, capture, ad block, rename, Wi-Fi rooms, switches
-  block = A, unblock = A, kick = A, rename = A, capture = A, adblock = A, adblock_update = A, adblock_allow = A,
+  -- the dashboard (actions.lua): block, unblock, kick, wake, capture, ad block, rename, Wi-Fi rooms, switches
+  block = A, unblock = A, kick = A, wake = A, rename = A, capture = A, adblock = A, adblock_update = A, adblock_allow = A,
   wifi_save = A, wifi_rename = A, wifi_del = A, reload = A, features = A,
+  -- Zapret DPI bypass (zapret.lua) & Ookla speedtest (analytics/speedtest.lua)
+  zapret_set = ZP, zapret_find = ZP,
+  speedtest_start = ST,
+  -- Router tools (routertools.lua): parental schedules, port speed, MTU probe, LEDs, shares, WAN DAD
+  parental_save = RT, parental_del = RT, portspeed_set = RT, mtu_probe = RT, leds_set = RT, share_ctl = RT, wan_dad_set = RT,
+  -- VPN & policy routing (vpn.lua)
+  vpn_toggle = VP, vpn_policy = VP, vpn_import_wg = VP, vpn_del = VP, vpn_split_set = VP, vpn_probe = VP,
   -- Settings → Cloud sync (sync/admin.lua)
   sync_apply = SY, sync_remove = SY, sync_test = SY, sync_history = SY,
   -- the setup wizard (setupd.lua)

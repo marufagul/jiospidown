@@ -10,7 +10,7 @@ U=${1:-http://127.0.0.1:8765}; AB="agent-browser --session lkreadme$$"; O=docs/s
 # each page loads fresh.
 slug() { case $1 in dash) ;; ins) echo insights ;; topo) echo topology ;; clients) echo devices ;; flows) echo live ;; *) echo "$1" ;; esac; }
 $AB open "$U/" >/dev/null; $AB cookies set jiospidown_key devkey --url "$U/" >/dev/null
-for p in dash:dashboard ins:insights map:map wifi:coverage topo:topology radios:radios clients:devices flows:live logs:logs settings:settings; do
+for p in dash:dashboard ins:insights map:map metrics:metrics vpn:vpn wifi:coverage topo:topology radios:radios clients:devices flows:live voice:voice logs:logs settings:settings; do
   v=${p%%:*}; n=${p#*:}
   $AB set viewport 1440 900 >/dev/null
   $AB storage local set jiospidown_ui "{\"range\":\"d1\",\"theme\":\"dark\",\"redact\":true}" >/dev/null

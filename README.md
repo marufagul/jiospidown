@@ -30,7 +30,10 @@ Runs directly on your router at port <code>9080</code> — zero extra hardware, 
 ## Highlights
 
 - **Jio WAN & Hardware Offload Telemetry**: Tracks dual-stack IPv6 PD, `464XLAT` (`clat`), PPPoE/VLAN links (`wan.1015`), and `fw4` / MediaTek WED hardware flow offloading alongside `nlbwmon` counters.
-- **Device Intelligence & App Signatures**: Identifies connected Wi-Fi/wired hosts via `hostapd`, bridge FDB, DHCP/ARP, and mDNS (`AirPlay`, `Cast`, `HomeKit`, `ESPHome`, `Matter`, `SMB`, `SSH`), recognizes **144 apps & services** (streaming, AI assistants, UPI/banking, gaming, VPNs), and includes a **Rename + Custom Device Type/Icon Picker** (`Phone`, `Set-top box`, `Smart TV`, `Camera`, `Printer`, `Console`, etc.).
+- **Device Intelligence, 58k OUI & Wake-on-LAN**: Identifies connected Wi-Fi/wired hosts via `hostapd`, bridge FDB, DHCP/ARP, compressed **58,000+ IEEE `oui.gz` vendor lookup** (cached on tmpfs), and mDNS (`AirPlay`, `Cast`, `HomeKit`, `ESPHome`, `Matter`, `SMB`, `SSH`), recognizes **144 apps & services** (streaming, AI assistants, UPI/banking, gaming, VPNs), includes a **Rename + Custom Device Type/Icon Picker** (`Phone`, `Set-top box`, `Smart TV`, `Camera`, `Printer`, `Console`, etc.), and one-click **Wake-on-LAN** for offline devices.
+- **Router Metrics & Live Subsystem Profiler (`/metrics`)**: Synchronized `1s` stacked CPU (`User`, `System`, `Softirq`, `IO wait`) & dashed-ceiling Memory charts across `Live 3m`, `Last hour`, and `Last 24 hours`; expandable **Processor details** (per-core bars, clock/governor, kernel PSI pressure, context switches) & **Memory & ZRAM details** (`AnonPages`, Page Cache, Slab Reclaimable/Unreclaimable, ZRAM compression ratio, major faults); live **Services & subsystems** vs **Top Processes (`PIDs`)** switch; clickable **Busiest moments & verdicts**; multi-sensor thermals (`thermal_zone` + `hwmon`); `fw4` HW/SW/CPU offload conntrack + softnet/socket breakdown; interface link speeds & carrier flaps; MTD/UBI wear & flash write budget; plus JSON/CSV export.
+- **VPN & Policy-Based Device Routing (`/vpn`)**: Discovers WireGuard clients, Tailscale exit nodes, and built-in `wg_home`; one-paste `.conf` importer (with `route_allowed_ips='0'` so unassigned LAN traffic stays untouched); per-device policy routing pins; **Strict Kill Switch**; dual-stack **IPv6 Leak Shield**; Tunnel DNS vs router DoT/Adblock toggle; `fw4` flow-offload `ct mark` bypass; curated **App & Domain Split-Tunneling** (`Indian Banking & UPI`, `AI Assistants`, `Streaming`, `Developer & Cloud`); and live RTT probing.
+- **Speedtest, Zapret DPI & Hardware Tools**: Built-in multi-stream Ookla CLI router speedtests, `zapret` / `nfqws` SNI DPI bypass with automatic best-strategy probing, Path MTU discovery, Router LED brightness control (`On` / `Dim` / `Off`), USB Samba/MiniDLNA controls, Ethernet link speed tuning, Jio IPv6 DAD guard, and bedtime parental schedules in **Settings**.
 - **Wi-Fi 4/5/6/7 Health, Airtime & Live Channel Scanner**: Displays per-client **MIMO streams** (`1×1` / `2×2`), **Wi-Fi generation**, live **airtime share %**, retry histograms, on-demand **Scan nearby Wi-Fi** channel surveys, DFS radar history, and a room-by-room coverage walkthrough with **Before/After dBm comparison** & **Report Export**.
 - **Privacy-First DNS & Ad Blocker**: Switch `stubby` DNS-over-TLS presets (`Cloudflare`, `Quad9`, `AdGuard Public`, or custom DoT) directly from Settings, toggle built-in `dnsmasq` ad blocking (`StevenBlack Unified` with atomic inode-safe host updates), and manage allowed domains.
 - **USB Storage & Local Homelab Visibility**: Surfaces mounted `/mnt/sd*` storage, flash-saving USB history database mode, `samba4`/`ksmbd`, `minidlna` (`:8200`), SIP voice (`hgw-voice`), USB print servers (`:9100`), and WireGuard/tun interfaces.
@@ -49,9 +52,19 @@ Runs directly on your router at port <code>9080</code> — zero extra hardware, 
     <td align="center"><sub><b>Where Your Data Goes</b> — India vs abroad traffic globe</sub></td>
     <td align="center"><sub><b>Room Coverage</b> — 10-second walk tests &amp; deltas</sub></td>
   </tr>
+  <tr>
+    <td width="33%"><a href="docs/screens/metrics.png"><img src="docs/screens/metrics.png" alt="Router Metrics page with stacked CPU, Memory ceiling, subsystems, thermals, and offload counters"></a></td>
+    <td width="33%"><a href="docs/screens/vpn.png"><img src="docs/screens/vpn.png" alt="VPN & Policy Routing page showing WireGuard/Tailscale tunnels, Kill Switch, IPv6 Leak Shield, and split-tunneling"></a></td>
+    <td width="33%"><a href="docs/images/settings.png"><img src="docs/images/settings.png" alt="Settings page showing Ookla Speedtest, Zapret DPI bypass, Router services, and Ad Blocker controls"></a></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Router Metrics (`/metrics`)</b> — stacked CPU, ZRAM, thermals &amp; offload</sub></td>
+    <td align="center"><sub><b>VPN &amp; Policy Routing (`/vpn`)</b> — per-device PBR, kill switch &amp; IPv6 guard</sub></td>
+    <td align="center"><sub><b>Settings &amp; Router Tools</b> — Ookla speedtest, Zapret DPI &amp; services</sub></td>
+  </tr>
 </table>
 
-See every page (Voice Hub, Insights, Topology, Radios, Live Channel Scanner, Live Connections, Logs, Settings) in **[docs/features.md](docs/features.md)** with screenshots stored in **[docs/images/](docs/images/)** and supported hardware in **[docs/hardware.md](docs/hardware.md)**.
+See every page (Router Metrics, VPN & Policy Routing, Voice Hub, Insights, Topology, Radios, Live Channel Scanner, Live Connections, Logs, Settings) in **[docs/features.md](docs/features.md)** with screenshots stored in **[docs/images/](docs/images/)** and supported hardware in **[docs/hardware.md](docs/hardware.md)**.
 
 ---
 

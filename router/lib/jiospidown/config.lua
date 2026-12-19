@@ -29,7 +29,7 @@ local M = {}
 
 -- The profile registry (plan 7 and 16.11), tried in order by detect_profile(); generic is the
 -- fallback. A profile with an empty match list is listed (docs/hardware.md) but never detected.
-M.PROFILES = { "jiorouter-ax6000", "openwrt-test-images" }
+M.PROFILES = { "jiorouter-ipq", "jiorouter-ax6000", "openwrt-test-images" }
 
 M.DEFAULTS = {
   run_dir = "/tmp/jiospidown",

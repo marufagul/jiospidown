@@ -133,10 +133,31 @@ def vurl(v):
     return None, 'url'
 def vrec_file(v):
     return (v, None) if isinstance(v, str) and re.fullmatch(r'call_[A-Za-z0-9_-]+\.wav', v) else (None, 'file')
+def vpn_id(v):
+    v = v.strip() if isinstance(v, str) else ''
+    return (v, None) if 2 <= len(v) <= 15 and re.fullmatch(r'[A-Za-z0-9_-]+', v) else (None, 'id')
+def vpn_label(v):
+    if not isinstance(v, str): return None, 'label'
+    c = re.sub(r'[\x00-\x1f\x7f<>"]', '', v).strip()[:32]
+    return (c, None) if c else (None, 'label')
+def vpn_conf(v):
+    return (v, None) if isinstance(v, str) and 20 <= len(v) <= 8192 else (None, 'conf')
+def vpn_macs(v):
+    if not isinstance(v, list) or len(v) > 64: return None, 'devices'
+    out = []
+    for x in v:
+        c, why = mac(x)
+        if c is None: return None, why
+        out.append(c)
+    return out, None
+def vpn_str_list(v):
+    if not isinstance(v, list) or len(v) > 64: return None, 'list'
+    out = [re.sub(r'[\x00-\x1f\x7f<>"\']', '', x).strip()[:64] for x in v if isinstance(x, str)]
+    return [x for x in out if x], None
 
 # spool.lua ACTIONS, the dashboard's part ("?": optional)
 ACTIONS = {
-    'block': {'mac': mac}, 'unblock': {'mac': mac}, 'rename': {'mac': mac, 'name?': name}, 'capture': {'mac': mac, 'ip': ip4},
+    'block': {'mac': mac}, 'unblock': {'mac': mac}, 'kick': {'mac': mac}, 'wake': {'mac': mac}, 'rename': {'mac': mac, 'name?': name}, 'capture': {'mac': mac, 'ip': ip4},
     'adblock': {'on': boolean}, 'adblock_update': {}, 'adblock_allow': {'domain': domain, 'allow?': boolean},
     'wifi_save': {'room': room, 'band?': band, 'sig?': num, 'link?': num, 'rt?': num, 'dev?': mac, 'only?': boolean},
     'wifi_del': {'room': room}, 'features': {'set': features},
@@ -144,6 +165,16 @@ ACTIONS = {
     'sync_test': {'sink': sink, 'token?': token}, 'sync_history': {'from?': date},
     'chan_set': {'band': band, 'ch?': num, 'width?': num, 'restore?': boolean},
     'dot_preset': {'preset': dot_preset},
+    'zapret_set': {'enabled': boolean, 'strategy?': num},
+    'zapret_find': {'hosts?': name},
+    'speedtest_start': {'server_host?': name},
+    'parental_save': {'mac': mac, 'name?': name, 'start': name, 'stop': name, 'enabled': boolean},
+    'parental_del': {'mac': mac},
+    'portspeed_set': {'ifname': name, 'speed': num, 'force?': boolean},
+    'mtu_probe': {'ifname?': name},
+    'leds_set': {'mode': name},
+    'share_ctl': {'service': name, 'enabled': boolean},
+    'wan_dad_set': {'ifname': name, 'disable_dad': boolean},
     'voice_ext_add': {'ext': vext, 'label?': vlabel},
     'voice_ext_del': {'ext': vext},
     'voice_ext_reveal': {'ext': vext},
@@ -162,6 +193,12 @@ ACTIONS = {
     'voice_record': {'enabled': vbool, 'target?': vrec_target, 'custom_dir?': vrec_dir, 'max_mb?': vrec_mb},
     'voice_webhook': {'enabled': vbool, 'url?': vurl, 'secret?': vtpass},
     'voice_rec_del': {'file': vrec_file},
+    'vpn_toggle': {'id': vpn_id, 'enabled': vbool},
+    'vpn_policy': {'id': vpn_id, 'kill_switch?': vbool, 'ipv6_leak_shield?': vbool, 'dns_via_vpn?': vbool, 'dns_ip?': ip4, 'devices?': vpn_macs},
+    'vpn_import_wg': {'id': vpn_id, 'label?': vpn_label, 'conf': vpn_conf},
+    'vpn_del': {'id': vpn_id},
+    'vpn_split_set': {'tunnel_id?': vpn_id, 'enabled_groups?': vpn_str_list, 'custom_bypass?': vpn_str_list, 'custom_vpn?': vpn_str_list},
+    'vpn_probe': {'id': vpn_id},
 }
 
 def validate(action, args):

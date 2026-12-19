@@ -25,7 +25,7 @@ local function sys_step(st, ctot, cidle, mt, ma, up_s)
     rsys.storage = L.probes.system:storage({ BASE, "/tmp" })
     rsys.self_kb = SP.rss("self"); rsys.httpd_kb = SP.rss((readf(RUN .. "/httpd.pid") or ""):match("%d+"))
   end
-  if L.tickn % 150 == 1 then rsys.data_kb = sys.dirkb(BASE); rsys.tmp_kb = sys.dirkb(RUN) end
+  if L.tickn % 150 == 1 then rsys.data_kb = sys.dirkb(L.cfg.data_dir or BASE); rsys.tmp_kb = sys.dirkb(RUN) end
   -- flash writes so far today, per data-dir file (plan 9.3); RAM only, never in replay
   if L.tickn % 150 == 2 and not sys.replay then writef(RUN .. "/writes.json", json.stringify({ day = sys.writes_day, bytes = sys.written, files = sys.writes })) end
   return cpu_pct, up_s or 0

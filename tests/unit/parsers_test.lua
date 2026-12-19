@@ -97,6 +97,11 @@ T.test("flows_procfs: conntrack lines", function()
   local p, s, d, sp, dp, b = F.parse(u)
   T.eq(p, "udp"); T.eq(dp, "53"); T.eq(b, 0, "no byte counters (accounting off)")
   T.eq(select(2, F.parse("ipv4 2 unknown 0 garbage")), nil)
+  local hw = F.entry("ipv4 2 tcp 6 60 ESTABLISHED src=192.168.1.20 dst=203.0.113.5 sport=5000 dport=443 bytes=100 src=203.0.113.5 dst=192.168.1.20 sport=443 dport=5000 bytes=200 [HW_OFFLOAD]")
+  T.eq(hw.offloaded, true); T.eq(hw.offload_kind, "hw")
+  local sw = F.entry("ipv4 2 tcp 6 60 ESTABLISHED src=192.168.1.20 dst=203.0.113.5 sport=5000 dport=443 bytes=100 src=203.0.113.5 dst=192.168.1.20 sport=443 dport=5000 bytes=200 [OFFLOAD]")
+  T.eq(sw.offloaded, true); T.eq(sw.offload_kind, "sw")
+  T.eq(F.entry(l).offload_kind, nil)
 end)
 
 ------------------------------------------------------------------ net_proc / system_proc

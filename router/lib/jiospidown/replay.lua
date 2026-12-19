@@ -195,4 +195,27 @@ function M.stat(path, realstat)
   return st
 end
 
+function M.readlink(path, real_readlink)
+  local p = M.fs(path)
+  if p and real_readlink then
+    local l = real_readlink(p)
+    if l then return l end
+  end
+  local lp = lookup("fs" .. path .. ".link")
+  if lp then return (readall(lp) or ""):gsub("%s+$", "") end
+  return nil
+end
+
+function M.ls_dir(path, iter_fn)
+  local seen, out = {}, {}
+  local function scan(d)
+    local it = d and iter_fn(d); if not it then return end
+    for n in it do if n:sub(1, 1) ~= "." and not seen[n] then seen[n] = true; out[#out + 1] = n end end
+  end
+  for n = math.min(R.frame, R.maxframe), 1, -1 do scan(R.dir .. "/frames/" .. n .. "/fs" .. path) end
+  scan(R.dir .. "/fs" .. path)
+  table.sort(out)
+  return out
+end
+
 return M

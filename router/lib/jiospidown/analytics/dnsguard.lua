@@ -109,4 +109,15 @@ function M.watchdog_step(t, cfg, E)
   return M.state
 end
 
+function M.status()
+  return {
+    ok = M.state.ok,
+    rtt_ms = M.state.rtt_ms,
+    fails = M.state.fails or 0,
+    recoveries = M.state.recoveries or 0,
+    fallback = M.state.fallback == true,
+    last_check = M.state.last_check,
+  }
+end
+
 return M

@@ -4,7 +4,7 @@
    - App & Domain split-tunneling (e.g. bypass Indian UPI/Banking, route AI via VPN)
    - One-paste WireGuard .conf importer & live RTT probe */
 (() => {
-const { $, esc, ago, toast } = window.JIOSPIDOWN_KIT;
+const { $, esc, ago, toast, ipPill } = window.JIOSPIDOWN_KIT;
 const { call } = window.JIOSPIDOWN_CALL;
 
 const put = (id, h) => {
@@ -29,6 +29,7 @@ const V = {
   lastOk: 0,
   pickingFor: null,
   showAdd: false,
+  impKind: 'wg',
   leak: null,
   leakBusy: false,
   built: false,
@@ -64,7 +65,7 @@ function ensureDOM() {
       <div class="vacts">
         <button class="btn2 ghost" id="vRefresh">Refresh</button>
         <button class="btn2 ghost" id="vLeakAll">Run Leak &amp; Kill-Switch Test</button>
-        <button class="btn2" id="vAddBtn">+ Import WireGuard</button>
+        <button class="btn2" id="vAddBtn">+ Import VPN</button>
       </div>
     </div>
 
@@ -96,15 +97,20 @@ function ensureDOM() {
     const addClose = t.closest('#vImpCancel');
     if (addClose) { V.showAdd = false; renderImport(); return; }
 
+    const impTab = t.closest('[data-vimpk]');
+    if (impTab) { V.impKind = impTab.dataset.vimpk; renderImport(); return; }
+
     const impSub = t.closest('#vImpSave');
     if (impSub) {
       const id = ($('vImpId').value || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
       const label = ($('vImpLabel').value || '').trim();
       const conf = $('vImpConf').value || '';
       if (!id || id.length < 2) return toast('Enter a short tunnel name (e.g. wg_work)', 'bad');
+      const op = V.impKind === 'awg' ? 'vpn_import_awg' : V.impKind === 'ovpn' ? 'vpn_import_ovpn' : 'vpn_import_wg';
+      const lbl = V.impKind === 'awg' ? 'AmneziaWG' : V.impKind === 'ovpn' ? 'OpenVPN' : 'WireGuard';
       try {
-        V.data = await call('x', 'vpn_import_wg', { id, label: label || id, conf });
-        V.showAdd = false; renderAll(); toast(`Imported WireGuard tunnel ${id}`);
+        V.data = await call('x', op, { id, label: label || id, conf });
+        V.showAdd = false; renderAll(); toast(`Imported ${lbl} tunnel ${id} (policy-only, Route All OFF)`);
       } catch (err) { toast((err && err.detail) || (err && err.code) || 'Could not import config', 'bad'); }
       return;
     }
@@ -313,17 +319,29 @@ function renderImport() {
   if (!box) return;
   if (!V.showAdd) { box.hidden = true; put(box, ''); return; }
   box.hidden = false;
+  const k = V.impKind || 'wg';
+  const ph = k === 'ovpn'
+    ? 'client&#10;dev tun&#10;proto udp&#10;remote vpn.example.com 1194&#10;&lt;ca&gt;...&lt;/ca&gt;'
+    : k === 'awg'
+      ? '[Interface]&#10;PrivateKey = ...&#10;Address = 10.8.0.2/32&#10;Jc = 4&#10;Jmin = 40&#10;Jmax = 70&#10;S1 = 20&#10;S2 = 40&#10;[Peer]&#10;PublicKey = ...&#10;Endpoint = 1.2.3.4:51820'
+      : '[Interface]&#10;PrivateKey = ...&#10;Address = 10.2.0.2/32&#10;DNS = 10.2.0.1&#10;&#10;[Peer]&#10;PublicKey = ...&#10;Endpoint = 1.2.3.4:51820&#10;AllowedIPs = 0.0.0.0/0, ::/0';
   put(box, `
     <div class="card2" style="margin-bottom:var(--s4)">
-      <div class="th"><h2>Import WireGuard client config</h2><span class="note">Stored locally in OpenWrt UCI · Never enables auto-default route so unassigned LAN devices stay untouched</span></div>
+      <div class="th"><div><h2>Import VPN client config</h2><span class="note">Starts enabled for policy routing — never auto-enables Route All</span></div>
+        <span class="seg2" role="group" aria-label="Protocol">
+          <button type="button" data-vimpk="wg" aria-pressed="${k === 'wg'}">WireGuard</button>
+          <button type="button" data-vimpk="awg" aria-pressed="${k === 'awg'}">AmneziaWG</button>
+          <button type="button" data-vimpk="ovpn" aria-pressed="${k === 'ovpn'}">OpenVPN</button>
+        </span>
+      </div>
       <div class="vimp">
         <div class="vimp-row">
-          <input class="xin" id="vImpId" placeholder="Interface name (e.g. wg_proton)" maxlength="15">
-          <input class="xin" id="vImpLabel" placeholder="Friendly label (e.g. Mullvad / Proton Mumbai)" maxlength="32">
+          <input class="xin" id="vImpId" placeholder="Interface name (e.g. ${k}_work)" maxlength="15">
+          <input class="xin" id="vImpLabel" placeholder="Friendly label (e.g. Mumbai ${k.toUpperCase()})" maxlength="32">
         </div>
-        <textarea class="xin" id="vImpConf" rows="7" placeholder="[Interface]&#10;PrivateKey = ...&#10;Address = 10.2.0.2/32&#10;DNS = 10.2.0.1&#10;&#10;[Peer]&#10;PublicKey = ...&#10;Endpoint = 1.2.3.4:51820&#10;AllowedIPs = 0.0.0.0/0, ::/0"></textarea>
+        <textarea class="xin" id="vImpConf" rows="7" placeholder="${ph}"></textarea>
         <div class="macts">
-          <button class="btn2" id="vImpSave">Save &amp; bring up</button>
+          <button class="btn2" id="vImpSave">Save (policy-only)</button>
           <button class="btn2 ghost" id="vImpCancel">Cancel</button>
         </div>
       </div>
@@ -357,21 +375,21 @@ function renderTunnels() {
       <div class="card2 vtun">
         <div class="th">
           <div class="vtun-title">
-            <span class="vbadge ${t.up ? 'ok' : ''}">${t.kind === 'tailscale' ? 'TS' : 'WG'}</span>
+            <span class="vbadge ${t.up ? 'ok' : ''}">${t.kind === 'tailscale' ? 'TS' : t.kind === 'amneziawg' ? 'AWG' : t.kind === 'openvpn' ? 'OVPN' : 'WG'}</span>
             <div>
-              <h2>${esc(t.name)} <span class="note">${isSrv ? 'Inbound Home Server' : 'Policy Client'}</span></h2>
-              <span class="note">${t.up ? `Connected${t.last_handshake ? ` · handshake ${ago(t.last_handshake)}` : ''}` : 'Down / standby'} · ↓ ${fmtB(t.rx_bytes)} · ↑ ${fmtB(t.tx_bytes)}${t.endpoint ? ` · <span class="sen">${esc(t.endpoint)}</span>` : ''} · MTU ${t.mtu || 1420}</span>
+              <h2>${esc(t.name)} <span class="note">${isSrv ? 'Inbound Home Server' : 'Policy Client · Route All OFF'}</span></h2>
+              <span class="note">${t.up ? `Connected${t.last_handshake ? ` · handshake ${ago(t.last_handshake)}` : ''}` : 'Down / standby'} · ↓ ${fmtB(t.rx_bytes)} · ↑ ${fmtB(t.tx_bytes)}${t.endpoint ? ` · ${ipPill(t.endpoint)}` : ''} · MTU ${t.mtu || 1420}</span>
             </div>
           </div>
           <div class="macts">
             ${!isSrv ? `<button class="btn2 ghost" data-vleak="${esc(t.id)}">Leak test</button>` : ''}
             <button class="btn2 ghost" data-vprobe="${esc(t.id)}">Probe RTT</button>
-            ${!isSrv && t.kind === 'wireguard' ? `<button class="btn2 ghost" data-vdel="${esc(t.id)}" title="Delete interface">Delete</button>` : ''}
+            ${!isSrv && (t.kind === 'wireguard' || t.kind === 'amneziawg' || t.kind === 'openvpn') ? `<button class="btn2 ghost" data-vdel="${esc(t.id)}" title="Delete interface">Delete</button>` : ''}
             <label class="sw" title="Enable/pause tunnel"><input type="checkbox" data-vtog="${esc(t.id)}"${t.enabled ? ' checked' : ''}><i aria-hidden="true"></i></label>
           </div>
         </div>
         ${isSrv ? `
-          <div class="note" style="padding-top:4px">Built-in <code>wg_home</code> inbound server lets roaming phones reach your home LAN, Pi-hole/AdGuard &amp; Voice SIP extensions. <button class="linkbtn" data-go="remote">Manage peers &amp; QR ›</button></div>
+          <div class="note" style="padding-top:4px">Inbound WireGuard server lets roaming phones reach your home LAN and DNS. <button class="linkbtn" data-go="remote">Manage peers &amp; QR ›</button></div>
         ` : `
           <div class="vtun-grid">
             <div class="vtun-opts">
@@ -500,5 +518,15 @@ function draw() {
   if (!V.data || Date.now() - V.lastOk > 15000) load();
 }
 
-window.JSP_VPN = { draw, _state: V };
+function dashSummary() {
+  const d = V.data;
+  if (!d || !Array.isArray(d.tunnels)) return [];
+  return d.tunnels.filter(t => t.role !== 'server').slice(0, 6).map(t => ({
+    id: t.id, name: t.name, kind: t.kind,
+    state: !t.enabled ? 'off' : t.up ? 'up' : 'down',
+    pinned: (t.devices || []).length,
+  }));
+}
+
+window.JSP_VPN = { draw, load, dashSummary, _state: V };
 })();

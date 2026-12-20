@@ -283,6 +283,34 @@ function M.call_guard(ctx)
   return nil
 end
 
+-- Check whether nl80211 `iw phy` reports AP-mode active scanning support
+function M.supports_ap_scan(phy_text)
+  if type(phy_text) ~= "string" then return false end
+  return phy_text:find("AP mode scan", 1, true) ~= nil or phy_text:find("AP_SCAN", 1, true) ~= nil
+end
+
+-- Closed-loop channel move verifier (+60s / +300s TX progress & >=70% station retention)
+function M.eval_move(before, after, age_s)
+  before = before or {}
+  after = after or {}
+  age_s = tonumber(age_s) or 0
+  if age_s < 60 then return "wait", "settling" end
+  if after.enabled == false then return "rollback", "iface_down" end
+  local b_tx = tonumber(before.survey_tx_ms)
+  local a_tx = tonumber(after.survey_tx_ms)
+  if b_tx and a_tx and a_tx <= b_tx then
+    return "rollback", "tx_stalled"
+  end
+  local b_sta = tonumber(before.stations) or 0
+  local a_sta = tonumber(after.stations) or 0
+  if b_sta >= 3 and (a_sta / b_sta) < 0.70 then
+    if age_s >= 300 then return "rollback", "station_drop" end
+    return "wait", "reconnecting"
+  end
+  if age_s >= 300 then return "ok", "verified" end
+  return "wait", "monitoring"
+end
+
 function M.handlers(ctx)
   local H = {}
   function H.chan_set(a)

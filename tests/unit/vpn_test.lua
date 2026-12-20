@@ -88,3 +88,31 @@ T.test("vpn: block_dot 853 guard, boot guard, nft counters, conflicts & leak sco
   T.eq(rep.grade, "A+")
   T.eq(rep.score, 100)
 end)
+
+T.test("vpn: guardrails (private IPv6, orphan prune, IPv4-only pin) and AWG/OVPN parsers", function()
+  T.eq(VPN.is_private_v6("fe80::1"), true)
+  T.eq(VPN.is_private_v6("fd00:1234::1"), true)
+  T.eq(VPN.is_private_v6("2409:40d2:114a::1"), false)
+
+  local pol = { split_tunnel_id = "wg_gone", pinned_dash = { "wg_ok", "wg_gone" } }
+  local _, pruned = VPN.prune_orphan_refs(pol, { { id = "wg_ok" } })
+  T.eq(pruned, 2)
+  T.eq(pol.split_tunnel_id, nil)
+  T.same(pol.pinned_dash, { "wg_ok" })
+
+  -- IPv4-only pin forces IPv6 reject even if tunnel has_v6=true
+  local nft = VPN.build_nft({ { id = "wg_v6", ifname = "wg_v6", up = true, has_v6 = true } },
+    { tunnels = { wg_v6 = { enabled = true, ipv4_only_pin = true, devices = { "aa:bb:cc:dd:ee:09" } } } },
+    { lan = "br-lan", wan = "wan" })
+  T.match(nft, "jiospidown IPv6 leak shield")
+
+  local awg = VPN.parse_awg_conf("[Interface]\nPrivateKey = " .. string.rep("A", 43) .. "=\nAddress = 10.8.0.2/32\nJc = 4\nJmin = 40\nJmax = 70\nS1 = 20\n[Peer]\nPublicKey = " .. string.rep("B", 43) .. "=\nEndpoint = 1.2.3.4:51820\n")
+  T.eq(awg.obf.jc, 4)
+  T.eq(awg.obf.s1, 20)
+
+  local ovpn = VPN.parse_ovpn_conf("client\ndev tun\nproto tcp\nremote vpn.example.com 443\ncipher AES-256-GCM\n<ca>\nCERT\n</ca>\n")
+  T.eq(ovpn.remote_host, "vpn.example.com")
+  T.eq(ovpn.port, 443)
+  T.eq(ovpn.proto, "tcp")
+  T.eq(ovpn.has_ca, true)
+end)

@@ -1,7 +1,7 @@
 /* jiospidown UI: renders /api/x?op=state, refreshes every 2 s. The state document is read only by
    model.js (JIOSPIDOWN_MODEL.load); everything here works on the view model it returns. */
 (() => {
-const { $, esc, plural, dkey, ago, toast, copyText, saveUI: saveKit, setTheme: kitTheme, downloadCSV } = window.JIOSPIDOWN_KIT;   // kit.js
+const { $, esc, plural, dkey, ago, toast, copyText, saveUI: saveKit, setTheme: kitTheme, downloadCSV, ipPill } = window.JIOSPIDOWN_KIT;   // kit.js
 const { call, say } = window.JIOSPIDOWN_CALL;   // call.js
 const ICON = {
   pc:'<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>',
@@ -472,12 +472,15 @@ function drawHero() {
     else if (jw.ipv6_pd) jparts.push('IPv6 PD');
     if (jw.offload && jw.offload.wed) jparts.push('WED');
   }
+  const ngSt = window.JSP_NETGUARD && window.JSP_NETGUARD._state;
+  const wanCustom = ngSt && ngSt.uplinks && ngSt.uplinks.labels && ngSt.uplinks.labels.wan;
+  const wanUp = num(w.uptime_s) ? durH(w.uptime_s) : (num(r.uptime_s) ? durH(r.uptime_s) : null);
   put('hKv', `<div tabindex="0" data-tip="Since midnight: ↓ ${bytes(w.today_rx_bytes || 0)} ↑ ${bytes(w.today_tx_bytes || 0)}"><span class="k">Data used today</span><span class="v tnum">${bytes((w.today_rx_bytes || 0) + (w.today_tx_bytes || 0))}</span></div>
     <div><span class="k">Online</span><span class="v tnum">${plural(D.devices.length, 'device')}${num(c) ? `, ${c >= 1e4 ? (c / 1e3).toFixed(1) + 'k' : c.toLocaleString()} connections` : ''}</span></div>
-    <div><span class="k">${ispTile(11)}${esc(ispName())}</span><span class="v"><a href="https://speed.cloudflare.com/" target="_blank" rel="noopener">Speed test ↗</a></span></div>
+    <div><span class="k">${ispTile(11)}${esc(wanCustom || ispName())}</span><span class="v">${wanUp ? `<span class="dim small tnum">${esc(wanUp)}</span> · ` : ''}<a href="https://speed.cloudflare.com/" target="_blank" rel="noopener">Speed test ↗</a></span></div>
     ${jparts.length ? `<div><span class="k">WAN link</span><span class="v tnum">${esc(jparts.join(' · '))}</span></div>` : ''}
     ${w.ip4 ? `<div><span class="k">WAN IP</span><span class="v sen tnum">${esc(w.ip4)}${w.nat4 && w.nat4.status === 'cgnat' ? ' · CGNAT' : w.nat4 && w.nat4.status === 'double_nat' ? ' · Double NAT' : ''}</span></div>` : ''}
-    ${w.ip6 ? `<div tabindex="0" data-tip="${esc(w.ip6 + (w.prefix6 ? ` (prefix ${w.prefix6})` : '') + (jw && jw.clat && jw.clat.up ? ' · IPv4 uses 464XLAT' : ''))}"><span class="k">${w.ip4 ? 'WAN IPv6' : 'WAN IP'}</span><span class="v sen tnum">${esc(w.ip6)}</span></div>` : (!w.ip4 ? '<div><span class="k">WAN IP</span><span class="v sen tnum">—</span></div>' : '')}
+    ${w.ip6 ? `<div tabindex="0" data-tip="${esc(w.ip6 + (w.prefix6 ? ` (prefix ${w.prefix6})` : '') + (jw && jw.clat && jw.clat.up ? ' · IPv4 uses 464XLAT' : ''))}"><span class="k">${w.ip4 ? 'WAN IPv6' : 'WAN IP'}</span><span class="v tnum">${ipPill(w.ip6)}</span></div>` : (!w.ip4 ? '<div><span class="k">WAN IP</span><span class="v sen tnum">—</span></div>' : '')}
     <div><span class="k">Gateway IP</span><span class="v sen tnum">${esc(r.lan_ip || '—')}</span></div>`);
   put('hFoot', [r.firmware, r.soc].filter(Boolean).map(esc).join(' · '));
 }
@@ -670,7 +673,21 @@ function drawAd() {
   const tip = a.on && a.count ? `Block list: ${adDomains(a)}${a.busy ? ', updating' : ''}.` : ''; $('adBig').dataset.tip = tip; if (tip) $('adBig').tabIndex = 0; else $('adBig').removeAttribute('tabindex');
   put('adDuo', `<div class="xstat"><div class="k">Lookups today</div><div class="xbig">${D.has('dns') ? q.queries.toLocaleString() : '—'}</div></div><div class="xstat"><div class="k">Answered from cache</div><div class="xbig">${D.has('dns') && q.cached + q.forwarded ? Math.round(q.cached / (q.cached + q.forwarded) * 100) + '%' : '—'}</div></div>`);
 }
-function drawDash() { drawHero(); drawChartHead(); drawChart(); drawWho(); drawWifi(); drawRetry(); drawHealth(); drawAd(); }
+let dashPrefetched = false;
+function drawDashVpn() {
+  const el = $('dashVpnStrip');
+  if (!el) return;
+  if (!dashPrefetched) {
+    dashPrefetched = true;
+    if (window.JSP_VPN && window.JSP_VPN.load && !window.JSP_VPN._state.data) window.JSP_VPN.load(false).then(() => { if (S.view === 'dash') drawDashVpn(); }).catch(() => {});
+    if (window.JSP_NETGUARD && window.JSP_NETGUARD.load && !window.JSP_NETGUARD._state.shield) window.JSP_NETGUARD.load(false).then(() => { if (S.view === 'dash') { drawHero(); drawBanner(); } }).catch(() => {});
+  }
+  const items = window.JSP_VPN && window.JSP_VPN.dashSummary ? window.JSP_VPN.dashSummary() : [];
+  if (!items.length) { el.hidden = true; return; }
+  el.hidden = false;
+  put(el, `<span class="dvpn-l">VPN</span>` + items.map(x => `<button type="button" class="dvpn-chip ${x.state}" data-go="vpn" title="${esc(x.name)} · ${x.pinned} pinned"><i></i>${esc(x.name.replace(/\s*\([^)]*\)/, ''))}${x.pinned ? ` <small>${x.pinned}</small>` : ''}</button>`).join(''));
+}
+function drawDash() { drawHero(); drawDashVpn(); drawChartHead(); drawChart(); drawWho(); drawWifi(); drawRetry(); drawHealth(); drawAd(); }
 
 /* ---------- clients ---------- */
 function visible() {
@@ -1273,11 +1290,12 @@ function drawJio() {
   const dt = j.dot;
   if (dt && dt.installed) {
     const sel = `<select id="dotPreset" aria-label="Encrypted DNS provider" class="xin" style="width:auto;padding:2px 6px;height:auto">${
-      [['cloudflare', 'Cloudflare (1.1.1.1)'], ['quad9', 'Quad9 (9.9.9.9)'], ['adguard', 'AdGuard Public'], ['custom', 'Custom DoT']]
+      [['cloudflare', 'Cloudflare (1.1.1.1)'], ['quad9', 'Quad9 (9.9.9.9)'], ['quad9_unfiltered', 'Quad9 Unfiltered'], ['adguard', 'AdGuard Public'], ['custom', 'Custom DoT']]
         .filter(([v]) => v !== 'custom' || dt.preset === 'custom')
         .map(([v, lbl]) => `<option value="${v}"${dt.preset === v ? ' selected' : ''}>${lbl}</option>`).join('')
     }</select>`;
-    rows += sRow('Encrypted DNS (DoT)', `${sSt(dt.running ? 'ok' : 'drop', dt.running ? 'Stubby running' : 'Stopped')} ${sel}`, dt.auth_host ? `TLS: ${esc(dt.auth_host)}` : '', 'jdot');
+    const rWarn = Array.isArray(dt.retired_warnings) && dt.retired_warnings.length ? ` · Retired resolver detected` : '';
+    rows += sRow('Encrypted DNS (DoT)', `${sSt(dt.running ? 'ok' : 'drop', dt.running ? 'Stubby running' : 'Stopped')} ${sel}`, (dt.auth_host ? `TLS: ${esc(dt.auth_host)}` : '') + rWarn, 'jdot');
   }
   const st = j.storage;
   if (st) {
@@ -1427,7 +1445,7 @@ function drawAuthSummary() {
     : AUTH.has_user ? `Dashboard login (${AUTH.username})` : 'Dashboard access key';
 }
 function drawSettings() {
-  drawAdSettings(); drawTheme(); drawJio(); drawTools(); drawAuthSummary(); loadAuthInfo().then(drawAuthSummary); if (window.JSP_REMOTE) window.JSP_REMOTE.summary(); if (window.JSP_UPDATE) window.JSP_UPDATE.draw();
+  drawAdSettings(); drawTheme(); drawJio(); drawTools(); drawAuthSummary(); loadAuthInfo().then(drawAuthSummary); if (window.JSP_REMOTE) window.JSP_REMOTE.summary(); if (window.JSP_UPDATE) window.JSP_UPDATE.draw(); if (window.JSP_NETGUARD) window.JSP_NETGUARD.draw();
   const r = D.router, g = ssh(), down = g && g.ok === false, s = D.sync, bad = s && s.on && s.err, log = D.has('dns'), son = sitesOn();
   const sh = !g ? ['off', 'Not checked yet', ''] : down ? ['drop', g.iface && g.iface !== 'LAN' ? 'Switched off' : 'Not answering', '']
     : ['ok', `On for the LAN, port ${g.port || 22}${g.listening ? ', answering' : ''}`, `Checked ${ago(g.checked)}.`];
@@ -1494,7 +1512,15 @@ const HSTEP = { storage_missing: 'storage', storage_full: 'storage', iface_missi
 const hstep = h => typeof h.action === 'string' && /^setup:[a-z]+$/.test(h.action) ? h.action.slice(6) : HSTEP[h.id];
 const hview = h => typeof h.action === 'string' && /^view:[a-z]+$/.test(h.action) && VIEWS.includes(h.action.slice(5)) ? h.action.slice(5) : '';   // 'view:remote': Fix opens that page
 function drawBanner() {
-  const live = D.health, ids = new Set(live.map(h => h.id));
+  const live = D.health.slice();
+  const ng = window.JSP_NETGUARD && window.JSP_NETGUARD._state;
+  if (ng && ng.shield && ng.shield.dnsguard && ng.shield.dnsguard.fallback) {
+    live.push({ id: 'dnsguard_fallback', level: 'warn', since: ng.shield.dnsguard.last_check || 1, text: 'DNS self-heal active: local resolver stalled, temporary fallback servers are serving queries.', action: 'view:settings', fix: 'Inspect Edge Shield' });
+  }
+  if (ng && ng.uplinks && Array.isArray(ng.uplinks.usb_power_warnings) && ng.uplinks.usb_power_warnings.length) {
+    live.push({ id: 'usb_power', level: 'warn', since: 1, text: `USB power warning detected: ${ng.uplinks.usb_power_warnings[0].detail}`, action: 'view:settings', fix: 'Inspect Uplinks & Modem' });
+  }
+  const ids = new Set(live.map(h => h.id));
   Object.keys(HB).forEach(k => { if (!ids.has(k)) delete HB[k]; });
   const show = live.filter(h => HB[h.id] !== (h.since || 0)), el = $('hBanner');
   el.hidden = !show.length;
@@ -1600,6 +1626,7 @@ document.addEventListener('click', e => {
   const lp = t.closest('#v-logs .ptabs button'); if (lp) return setPane(lp.dataset.pane);
   const lc = t.closest('#eChips .chip'); if (lc) { LG.f = lc.dataset.f; drawEvents(); return $('eChips').querySelector('.on')?.focus(); }
   const ls = t.closest('#dPrev,#dNext'); if (ls) { const days = D.days.slice().reverse(), n = days[days.indexOf(dayPick) + (ls.id === 'dPrev' ? 1 : -1)]; if (n) setDay(n); return; }
+  const ipc = t.closest('[data-ipcopy]'); if (ipc) return copyText(ipc.dataset.ipcopy, 'Copied full address');
   const hd = t.closest('[data-hdis]'); if (hd) { const h = D.health.find(x => x.id === hd.dataset.hdis); if (h) { HB[h.id] = h.since || 0; try { localStorage.setItem('jiospidown_health', JSON.stringify(HB)); } catch (e) {} } return drawBanner(); }
   const cp = t.closest('#eList [data-copy]'); if (cp) { const ev = D.events.find(x => String(x.ts) === cp.dataset.copy && x.kind === 'crash'); return ev && copyText(evText(ev), 'Crash details copied'); }
   const rb = t.closest('#rChips .chip'); if (rb) { S.rband = rb.dataset.rb; drawRadioDevs(); return $('rChips').querySelector('.on')?.focus(); }

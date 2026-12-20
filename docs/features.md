@@ -86,7 +86,7 @@ Two-pane daily device usage log (`30` days kept on USB or flash) alongside a sea
 
 ### Settings
 
-Jio router services card (WAN VLAN / `464XLAT` / WED offload telemetry, one-click `stubby` DoT upstream switcher, USB mounts, Samba/MiniDLNA, USB printer, tunnels), **Speedtest & DPI bypass** (multi-stream Ookla CLI speedtest, `zapret` / `nfqws` strategy switcher + auto-probe, Path MTU check, LED control, port speed, IPv6 DAD guard, bedtime schedules — shows `Requires router root` in Companion mode), router resources, Ad Blocker toggle/allowlist, recording & privacy toggles, cloud sync, Tailscale / Cloudflare Tunnel setup, setup wizard deep links, and OpenWrt / custom dashboard authentication switcher.
+Jio router services card (WAN VLAN / `464XLAT` / WED offload telemetry, one-click `stubby` DoT upstream switcher including `Quad9 Unfiltered` and retired-resolver audit, USB mounts, Samba/MiniDLNA, USB printer, tunnels), **Edge Shield** (atomic instant-apply **CVE-2026-139281** IPv6 fragment guard, WAN ICMPv4/ICMPv6 ping toggles, live `dnsguard` self-heal watchdog + banner alert, stale IPv6 unreachable route sweep, PPPoE `PADT` fast reconnect, `mwan3`/Tailscale mark audit, `/etc/sysupgrade.conf` keep-list sync + browser `reset_epoch`), **Dynamic DNS** (7 active providers, retired services blocked, automatic CGNAT/double-NAT IPv4 gate), **Uplinks & Modem** (friendly WAN label + uptime on Home, opt-in 2-hop ONT finder, drop history, USB modem MAC pin + IPv6 relay + power alert — shows `Requires router root` in Companion mode), **Speedtest & DPI bypass** (multi-stream Ookla CLI speedtest, `zapret` / `nfqws` strategy switcher + auto-probe, Path MTU check, LED control, port speed, IPv6 DAD guard, bedtime schedules — shows `Requires router root` in Companion mode), router resources, Ad Blocker toggle/allowlist, recording & privacy toggles, cloud sync, Tailscale / Cloudflare Tunnel setup, setup wizard deep links, and OpenWrt / custom dashboard authentication switcher.
 
 ![Settings](images/settings.png)
 
@@ -104,7 +104,8 @@ Jio router services card (WAN VLAN / `464XLAT` / WED offload telemetry, one-clic
 | Crash diagnostics | Kernel `pstore` / `ramoops` | Restarts logged without cause |
 | Packet capture | `tcpdump-mini` | Button disabled |
 | Router Metrics (`/metrics`) | `/proc` + `/sys` (or Companion host stats) | Renders available CPU, memory & interfaces cleanly |
-| VPN Policy Routing (`/vpn`) | `nftables` (`fw4`) + `ip rule` + `wg` / `tailscale` | Read-only host interface view in Companion mode |
+| VPN Policy Routing (`/vpn`) | `nftables` (`fw4`) + `ip rule` + `wg` / `amneziawg` / `openvpn` / `tailscale` | Read-only host interface view in Companion mode |
+| Edge Shield, DDNS & Uplinks | `nftables` (`fw4`) + `ip` / `sysupgrade.conf` / optional `usb0` | Shows `Requires router root` in Companion mode |
 | Ookla Speedtest & Zapret DPI | Ookla `speedtest` CLI / `zapret` (`nfqws`) | Disabled (`Requires router root` in Companion mode) |
 | Mesh & satellites (`/mesh`) | `iw` / `lldpd` (optional) | Read-only gateway summary in Companion mode |
 | Verified auto-update | HTTPS (`uclient-fetch`/`wget`/`curl`), optional `usign` | Companion mode updates via `git pull` |

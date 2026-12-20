@@ -380,9 +380,45 @@ WRITES = ('rename', 'block', 'unblock', 'kick', 'wake', 'capture', 'adblock', 'a
           'features', 'sync_apply', 'sync_remove', 'sync_test', 'chan_set', 'dot_preset',
           'zapret_set', 'zapret_find', 'speedtest_start',
           'parental_save', 'parental_del', 'portspeed_set', 'mtu_probe', 'leds_set', 'share_ctl', 'dlna_rescan', 'wan_dad_set',
-          'vpn_toggle', 'vpn_policy', 'vpn_import_wg', 'vpn_del', 'vpn_split_set', 'vpn_probe', 'vpn_leak_test',
+          'vpn_toggle', 'vpn_policy', 'vpn_import_wg', 'vpn_import_awg', 'vpn_import_ovpn', 'vpn_del', 'vpn_split_set', 'vpn_probe', 'vpn_leak_test',
           'update_check', 'update_install',
-          'mesh_add', 'mesh_del', 'mesh_probe')
+          'mesh_add', 'mesh_del', 'mesh_probe',
+          'shield_set', 'sweep_v6_routes', 'pppoe_padt', 'keeplist_sync', 'reset_epoch_bump',
+          'ddns_save', 'ddns_del', 'ddns_sync',
+          'uplink_label', 'ont_scan_set', 'ont_probe', 'usb_pin_mac')
+SHIELD_MOCK = {
+    'v': 1, 'kernel': '6.6.63', 'v6_frag_vuln': True, 'v6_frag_guard': True,
+    'wan_ping_v4': True, 'wan_ping_v6': False,
+    'dnsguard': {'enabled': True, 'ok': True, 'rtt_ms': 6.4, 'fails': 0, 'recoveries': 0, 'fallback': False, 'last_check': int(time.time()) - 15},
+    'pppoe_padt': False, 'pppoe_sessions': [],
+    'stale_v6_routes': ['2409:40d2:114a::/48'],
+    'mark_audit': {'mwan3_present': False, 'tailscale_rules': True, 'conflict': False, 'recommended_mask': '0x0F00'},
+    'keeplist_missing': 2, 'reset_epoch': 1, 'nft_active': True,
+}
+DDNS_MOCK = {
+    'v': 1,
+    'providers': [
+        {'id': 'cloudflare', 'label': 'Cloudflare DNS', 'supports_v4': True, 'supports_v6': True, 'needs_zone': True},
+        {'id': 'duckdns', 'label': 'DuckDNS', 'supports_v4': True, 'supports_v6': True, 'needs_zone': False},
+        {'id': 'noip', 'label': 'No-IP', 'supports_v4': True, 'supports_v6': True, 'needs_zone': False},
+        {'id': 'porkbun', 'label': 'Porkbun', 'supports_v4': True, 'supports_v6': True, 'needs_zone': True},
+        {'id': 'hetzner', 'label': 'Hetzner DNS', 'supports_v4': True, 'supports_v6': True, 'needs_zone': True},
+        {'id': 'gandi', 'label': 'Gandi LiveDNS', 'supports_v4': True, 'supports_v6': True, 'needs_zone': True},
+        {'id': 'freemyip', 'label': 'FreeMyIP', 'supports_v4': True, 'supports_v6': True, 'needs_zone': False},
+    ],
+    'retired_blocked': ['dnsomatic', 'duiadns'],
+    'nat4': {'status': 'cgnat', 'wan_ip4': '100.64.18.22'},
+    'entries': [
+        {'id': 'home_duck', 'provider': 'duckdns', 'hostname': 'home-node.duckdns.org', 'enabled': True,
+         'ipv4': False, 'ipv6': True, 'ipv4_effective': False, 'ipv6_effective': True,
+         'ipv4_blocked_reason': 'cgnat', 'has_token': True, 'last_sync': int(time.time()) - 900, 'last_status': 'ready_v6_only'},
+    ],
+}
+UPLINKS_MOCK = {
+    'v': 1, 'labels': {'wan': 'Primary Fiber'}, 'ont_scan_enabled': False, 'last_ont': None,
+    'usb_modems': [], 'usb_pins': {}, 'usb_power_warnings': [],
+    'drops': [{'iface': 'wan', 'reason': 'link_down', 'ts': int(time.time()) - 14400}],
+}
 RTOOLS = {'parental': [], 'ports': [{'name': 'lan1', 'up': True, 'speed_mbps': 1000, 'driver': 'mt7530-dsa'}], 'ethtool': True,
           'leds': [{'name': 'blue:status', 'brightness': 255}], 'coexistence': {'wan_dad': '0', 'mwan3': {'present': False}, 'dhcp_master': {'masters': 1, 'ok': True}},
           'shares': {'smb': {'pkg': 'ksmbd', 'running': True}, 'minidlna': {'running': True}}, 'mtu': {'mtu': 1492, 'mss': 1452},
@@ -677,6 +713,65 @@ def write(op, a):
         return 200, mesh_status()
     if op == 'mesh_probe':
         return 200, {'ip4': a['ip4'], 'reachable': True, 'runs': 'OpenWrt / LuCI', 'rtt_ms': 1.9}
+    if op == 'shield_set':
+        for k in ('v6_frag_guard', 'wan_ping_v4', 'wan_ping_v6', 'pppoe_padt'):
+            if k in a: SHIELD_MOCK[k] = bool(a[k])
+        if 'dnsguard' in a: SHIELD_MOCK['dnsguard']['enabled'] = bool(a['dnsguard'])
+        return 200, SHIELD_MOCK
+    if op == 'sweep_v6_routes':
+        n = len(SHIELD_MOCK['stale_v6_routes'])
+        SHIELD_MOCK['stale_v6_routes'] = []
+        return 200, {'ok': True, 'found': n, 'removed': n, 'prefixes': []}
+    if op == 'pppoe_padt':
+        return 200, {'ok': True, 'sessions': len(SHIELD_MOCK['pppoe_sessions']), 'prepared_frames': 0}
+    if op == 'keeplist_sync':
+        added = SHIELD_MOCK['keeplist_missing']
+        SHIELD_MOCK['keeplist_missing'] = 0
+        return 200, {'ok': True, 'added': added, 'total': 7}
+    if op == 'reset_epoch_bump':
+        SHIELD_MOCK['reset_epoch'] += 1
+        return 200, {'ok': True, 'reset_epoch': SHIELD_MOCK['reset_epoch']}
+    if op == 'ddns_save':
+        DDNS_MOCK['entries'] = [e for e in DDNS_MOCK['entries'] if e['id'] != a['id']]
+        DDNS_MOCK['entries'].append({
+            'id': a['id'], 'provider': a['provider'], 'hostname': a['hostname'], 'zone': a.get('zone'),
+            'enabled': a.get('enabled', True), 'ipv4': bool(a.get('ipv4', False)), 'ipv6': bool(a.get('ipv6', True)),
+            'ipv4_effective': False, 'ipv6_effective': bool(a.get('ipv6', True)),
+            'ipv4_blocked_reason': DDNS_MOCK['nat4']['status'] if DDNS_MOCK['nat4']['status'] != 'public' else None,
+            'has_token': bool(a.get('token')), 'last_status': 'ready_v6_only', 'last_sync': int(time.time()),
+        })
+        return 200, DDNS_MOCK
+    if op == 'ddns_del':
+        DDNS_MOCK['entries'] = [e for e in DDNS_MOCK['entries'] if e['id'] != a['id']]
+        return 200, DDNS_MOCK
+    if op == 'ddns_sync':
+        for e in DDNS_MOCK['entries']:
+            if e['id'] == a['id']: e['last_sync'] = int(time.time())
+        return 200, DDNS_MOCK
+    if op == 'uplink_label':
+        UPLINKS_MOCK['labels'][a['ifname']] = a['label']
+        return 200, UPLINKS_MOCK
+    if op == 'ont_scan_set':
+        UPLINKS_MOCK['ont_scan_enabled'] = bool(a['enabled'])
+        return 200, UPLINKS_MOCK
+    if op == 'ont_probe':
+        if not UPLINKS_MOCK['ont_scan_enabled']: return 400, {'error': 'scan_disabled'}
+        UPLINKS_MOCK['last_ont'] = {'ip': '192.168.100.1', 'rtt_ms': 1.2, 'reachable': True, 'ts': int(time.time())}
+        return 200, UPLINKS_MOCK['last_ont']
+    if op == 'usb_pin_mac':
+        UPLINKS_MOCK['usb_pins'][a['ifname']] = {'mac': a['mac'], 'ipv6_relay': bool(a.get('ipv6_relay'))}
+        return 200, UPLINKS_MOCK
+    if op in ('vpn_import_awg', 'vpn_import_ovpn'):
+        kind = 'amneziawg' if op == 'vpn_import_awg' else 'openvpn'
+        VPN_MOCK['tunnels'] = [x for x in VPN_MOCK['tunnels'] if x['id'] != a['id']]
+        VPN_MOCK['tunnels'].append({
+            'id': a['id'], 'name': a.get('label') or a['id'], 'kind': kind, 'role': 'client',
+            'ifname': a['id'], 'up': False, 'enabled': True, 'endpoint': '198.51.100.20:51820',
+            'dns_ip': None, 'has_v6': False, 'mtu': 1380 if kind == 'amneziawg' else 1400, 'route_all': False,
+            'last_handshake': 0, 'rx_bytes': 0, 'tx_bytes': 0,
+            'peers_count': 1, 'kill_switch': False, 'ipv6_leak_shield': True, 'dns_via_vpn': False, 'devices': [],
+        })
+        return 200, vpn_status()
     if op == 'vpn_toggle':
         t = next((x for x in VPN_MOCK['tunnels'] if x['id'] == a['id']), None)
         if not t: return 400, {'error': 'not_found'}
@@ -827,6 +922,9 @@ class H(SimpleHTTPRequestHandler):
         if op == 'vpn_status': return self.j(200, vpn_status())
         if op == 'update_status': return self.j(200, UPDATE_MOCK)
         if op == 'mesh_status': return self.j(200, mesh_status())
+        if op == 'shield_status': return self.j(200, SHIELD_MOCK)
+        if op == 'ddns_status': return self.j(200, DDNS_MOCK)
+        if op == 'uplinks_status': return self.j(200, UPLINKS_MOCK)
         if op == 'wifi': return self.j(200, wifi(op, {}))
         if op == 'channels': return self.j(200, mock_channels.channels(OPT))   # dev/mock_channels.py
         if op == 'history':   # the router reading old days back from a libSQL destination (sync/admin.lua)

@@ -356,6 +356,18 @@ await test('schema + server: produces valid v2 state/channels & serves UI + API 
       assert.equal(rLeak.status, 400);
       assert.equal((await rLeak.json()).error, 'requires_router_root');
 
+      const rSh = await fetch(`http://127.0.0.1:${port}/api/x?op=shield_status`);
+      assert.equal(rSh.status, 200);
+      assert.equal((await rSh.json()).companion, true);
+
+      const rDd = await fetch(`http://127.0.0.1:${port}/api/x?op=ddns_status`);
+      assert.equal(rDd.status, 200);
+      assert.equal((await rDd.json()).companion, true);
+
+      const rUl = await fetch(`http://127.0.0.1:${port}/api/x?op=uplinks_status`);
+      assert.equal(rUl.status, 200);
+      assert.equal((await rUl.json()).companion, true);
+
       const rWol = await fetch(`http://127.0.0.1:${port}/api/x?op=wake`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Jiospidown': '1' },

@@ -1529,3 +1529,38 @@
 #sNas .nas-badge.ok{background:color-mix(in srgb,var(--green) 16%,var(--inset)); color:var(--green-t,var(--green))}
 #sNas .nas-badge.st-warn{background:color-mix(in srgb,var(--yellow) 22%,var(--inset)); color:var(--yellow-t,var(--yellow))}
 #sNas .nas-acts{display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end}
+
+/* ---------- Scroll containment, IPv6 copy-pill, Dashboard VPN strip & Netguard cards ---------- */
+.tblwrap,.pane,.upd-notes,#v-logs .dtbl,#v-logs .evl,#v-topo #topoBox{overscroll-behavior:contain}
+.ip-pill{display:inline-flex; align-items:center; max-width:190px; padding:1px 8px; border:0; border-radius:999px; background:var(--blue-soft); color:var(--blue); font:500 12px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; cursor:pointer; vertical-align:middle}
+.ip-pill:hover{filter:brightness(1.06)}
+.ip-pill-t{overflow:hidden; white-space:nowrap; -webkit-mask-image:linear-gradient(90deg,#000 78%,transparent); mask-image:linear-gradient(90deg,#000 78%,transparent)}
+.dvpn-strip{display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding-top:8px; border-top:1px solid var(--hair)}
+.dvpn-l{font-size:11px; font-weight:600; color:var(--t3); text-transform:uppercase; letter-spacing:.04em; margin-right:2px}
+.dvpn-chip{display:inline-flex; align-items:center; gap:5px; height:24px; padding:0 9px; border:0; border-radius:999px; background:var(--inset); color:var(--t1); font-size:11px; font-weight:500; cursor:pointer}
+.dvpn-chip:hover{background:var(--hover)}
+.dvpn-chip i{width:6px; height:6px; border-radius:50%; background:var(--t3)}
+.dvpn-chip.up i{background:var(--green)}
+.dvpn-chip.down i{background:var(--yellow)}
+.dvpn-chip small{color:var(--t3); font-variant-numeric:tabular-nums}
+.ng-badge{display:inline-flex; align-items:center; height:22px; padding:0 8px; border-radius:999px; font-size:11px; font-weight:600; background:var(--inset); color:var(--t2); white-space:nowrap}
+.ng-badge.ok{background:color-mix(in srgb,var(--green) 16%,var(--inset)); color:var(--green-t,var(--green))}
+.ng-badge.st-warn{background:color-mix(in srgb,var(--yellow) 22%,var(--inset)); color:var(--yellow-t,var(--yellow))}
+.ng-top{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:12px 0 8px}
+.ng-form{display:grid; gap:8px; padding:10px 0 12px; border-top:1px solid var(--hair)}
+.ng-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px}
+.ng-acts{display:flex; flex-wrap:wrap; align-items:center; gap:10px}
+.ng-chk{display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--t2)}
+.ng-row{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:10px 0; border-top:1px solid var(--hair)}
+.ng-row-l{min-width:0}
+.ng-row-r{display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap}
+.ng-in{width:150px; max-width:100%; height:30px; padding:0 10px; font-size:12px}
+#sShield .k,#sUplinks .k{display:block; flex:1 1 auto; min-width:0; line-height:1.35}
+#sShield .k .note,#sUplinks .k .note{margin-top:2px; font-weight:400; line-height:1.35}
+#sShield .v,#sUplinks .v{flex:0 0 auto; display:inline-flex; align-items:center; justify-content:flex-end; gap:8px}
+#sShield > .kv > div,#sUplinks > .kv > div{align-items:center; gap:16px}
+#sDdnsBody{padding-bottom:10px}
+@media (max-width:600px){
+  .ng-grid{grid-template-columns:minmax(0,1fr)}
+  .ng-in{width:120px}
+}

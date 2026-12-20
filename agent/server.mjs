@@ -221,6 +221,9 @@ export function startWebServer({ port, wwwDir, store, runtime }) {
           candidates: [],
         });
       }
+      if (op === 'shield_status') return sendJson(res, 200, { v: 1, companion: true, reset_epoch: 1 });
+      if (op === 'ddns_status') return sendJson(res, 200, { v: 1, companion: true, providers: [], nat4: { status: 'unknown' }, entries: [] });
+      if (op === 'uplinks_status') return sendJson(res, 200, { v: 1, companion: true, labels: {}, ont_scan_enabled: false, usb_modems: [], usb_pins: {}, usb_power_warnings: [], drops: [] });
       if (op === 'ins') return sendJson(res, 200, buildInsightsDocument({ store, dnsSrv: runtime.dnsSrv, wanGeo: runtime.wanGeo }));
       if (op === 'wifi') {
         return sendJson(res, 200, {
@@ -363,8 +366,10 @@ export function startWebServer({ port, wwwDir, store, runtime }) {
       }
       if (['block', 'unblock', 'kick', 'capture', 'zapret_set', 'zapret_find', 'speedtest_start',
            'parental_save', 'parental_del', 'portspeed_set', 'mtu_probe', 'leds_set', 'share_ctl', 'dlna_rescan', 'wan_dad_set',
-           'vpn_toggle', 'vpn_policy', 'vpn_import_wg', 'vpn_del', 'vpn_split_set', 'vpn_probe', 'vpn_leak_test',
-           'update_check', 'update_install', 'mesh_add', 'mesh_del', 'mesh_probe'].includes(op)) {
+           'vpn_toggle', 'vpn_policy', 'vpn_import_wg', 'vpn_import_awg', 'vpn_import_ovpn', 'vpn_del', 'vpn_split_set', 'vpn_probe', 'vpn_leak_test',
+           'update_check', 'update_install', 'mesh_add', 'mesh_del', 'mesh_probe',
+           'shield_set', 'sweep_v6_routes', 'pppoe_padt', 'keeplist_sync', 'reset_epoch_bump',
+           'ddns_save', 'ddns_del', 'ddns_sync', 'uplink_label', 'ont_scan_set', 'ont_probe', 'usb_pin_mac'].includes(op)) {
         return sendJson(res, 400, { error: 'requires_router_root' });
       }
       return sendJson(res, 400, { error: 'op' });

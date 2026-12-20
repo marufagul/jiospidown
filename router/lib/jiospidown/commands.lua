@@ -39,8 +39,8 @@ local M = {}
 
 M.WAIT_S = 15
 
-local A, SY, SU, R, WE, JD, AU, VO, ZP, ST, RT, VP = "jiospidown.actions", "jiospidown.sync.admin", "jiospidown.setupd", "jiospidown.remote.handlers", "jiospidown.wifienv", "jiospidown.jio.dot", "jiospidown.auth", "jiospidown.voice", "jiospidown.zapret", "jiospidown.analytics.speedtest", "jiospidown.routertools", "jiospidown.vpn"
-M.FEATURES = { A, SY, SU, R, WE, JD, AU, VO, ZP, ST, RT, VP }
+local A, SY, SU, R, WE, JD, AU, VO, ZP, ST, RT, VP, UP, MS = "jiospidown.actions", "jiospidown.sync.admin", "jiospidown.setupd", "jiospidown.remote.handlers", "jiospidown.wifienv", "jiospidown.jio.dot", "jiospidown.auth", "jiospidown.voice", "jiospidown.zapret", "jiospidown.analytics.speedtest", "jiospidown.routertools", "jiospidown.vpn", "jiospidown.update", "jiospidown.mesh"
+M.FEATURES = { A, SY, SU, R, WE, JD, AU, VO, ZP, ST, RT, VP, UP, MS }
 M.LIST = {
   -- the dashboard (actions.lua): block, unblock, kick, wake, capture, ad block, rename, Wi-Fi rooms, switches
   block = A, unblock = A, kick = A, wake = A, rename = A, capture = A, adblock = A, adblock_update = A, adblock_allow = A,
@@ -48,10 +48,13 @@ M.LIST = {
   -- Zapret DPI bypass (zapret.lua) & Ookla speedtest (analytics/speedtest.lua)
   zapret_set = ZP, zapret_find = ZP,
   speedtest_start = ST,
-  -- Router tools (routertools.lua): parental schedules, port speed, MTU probe, LEDs, shares, WAN DAD
-  parental_save = RT, parental_del = RT, portspeed_set = RT, mtu_probe = RT, leds_set = RT, share_ctl = RT, wan_dad_set = RT,
-  -- VPN & policy routing (vpn.lua)
-  vpn_toggle = VP, vpn_policy = VP, vpn_import_wg = VP, vpn_del = VP, vpn_split_set = VP, vpn_probe = VP,
+  -- Router tools (routertools.lua): parental schedules, port speed, MTU probe, LEDs, shares, DLNA rescan, WAN DAD
+  parental_save = RT, parental_del = RT, portspeed_set = RT, mtu_probe = RT, leds_set = RT, share_ctl = RT, dlna_rescan = RT, wan_dad_set = RT,
+  -- VPN & policy routing + leak/kill-switch self-test (vpn.lua)
+  vpn_toggle = VP, vpn_policy = VP, vpn_import_wg = VP, vpn_del = VP, vpn_split_set = VP, vpn_probe = VP, vpn_leak_test = VP,
+  -- Verified auto-update (update.lua) & Multi-AP / Mesh satellites (mesh.lua)
+  update_check = UP, update_install = UP,
+  mesh_add = MS, mesh_del = MS, mesh_probe = MS,
   -- Settings → Cloud sync (sync/admin.lua)
   sync_apply = SY, sync_remove = SY, sync_test = SY, sync_history = SY,
   -- the setup wizard (setupd.lua)

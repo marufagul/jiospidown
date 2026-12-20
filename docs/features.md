@@ -32,9 +32,15 @@ Live 1-second router health telemetry (`Live 3m`, `Last hour`, `Last 24 hours`) 
 
 ### VPN & policy routing
 
-Multi-tunnel control plane discovering kernel WireGuard clients, Tailscale exit nodes, and built-in `wg_home`. Features inline WireGuard `.conf` import (`route_allowed_ips='0'` so normal LAN traffic stays untouched), per-device `nftables` policy-based routing (`inet jiospidown_pbr` with `fw4` flow-offload bypass `ct mark`), **Strict Kill Switch**, dual-stack **IPv6 Leak Shield** (prevents Jio native IPv6 from leaking past an IPv4 tunnel), Tunnel DNS vs local DoT/Adblock switch, curated **App & Domain Split-Tunneling** (`Indian Banking & UPI`, `AI Assistants`, `Streaming`, `Developer & Cloud`), and live tunnel RTT probing.
+Multi-tunnel control plane discovering kernel WireGuard clients, Tailscale exit nodes, and built-in `wg_home`. Features inline WireGuard `.conf` import (`route_allowed_ips='0'` so normal LAN traffic stays untouched), per-device `nftables` policy-based routing (`inet jiospidown_pbr` with `fw4` flow-offload bypass `ct mark`), **Strict Kill Switch** + boot-time `forward`/`input 53` DNS guard (`40-jiospidown-vpn.nft`) and fail-closed disable confirmation, dual-stack **IPv6 Leak Shield**, **DoT / DoQ (port 853) Guard**, failover `dns_ip2`, **6-vector Leak & Kill-Switch Self-Test** (`A+`–`FAIL` grade, live `nft` counters, one-click Fix buttons), `mwan3`/port-forward conflict audit, curated **App & Domain Split-Tunneling** (`Indian Banking & UPI`, `AI Assistants`, `Streaming`, `Developer & Cloud`), and live tunnel RTT probing.
 
 ![VPN & policy routing](screens/vpn.png)
+
+### Mesh & satellites
+
+Multi-AP and mesh dashboard tracking the main router alongside wired Dumb APs (`2.5G`/`1G`/`100M` slow-cable detection), `802.11s` mesh peers (`iw station dump` + `mpath dump` next-hop routes), `WDS` repeaters, `LLDP` neighbors, and `relayd` MAC unrelaying. Includes an **802.11k/v/r (FT mobility domain) roaming parity audit**, **mesh-aware channel overlap advisor** (skips mesh-to-mesh links), ping-pong roamer detection, LAN AP candidate discovery, and inline Add Satellite + probe controls.
+
+![Mesh and satellites](screens/mesh.png)
 
 ### Wi-Fi coverage by room
 
@@ -44,9 +50,9 @@ Walk room to room with your phone while the router logs 10 one-second RSSI sampl
 
 ### Topology
 
-Real-time tree view from ISP -> Router -> Wi-Fi bands & Ethernet ports -> Devices, with animated traffic flow indicators and one-click device inspection.
+Real-time tree view from ISP -> Router -> Satellite APs & USB NAS hub -> Wi-Fi bands & Ethernet ports -> Devices, with animated traffic flow indicators, **`Traffic` / `Signal` / `Channels` / `Backhaul` lenses**, live search-path highlight, zoom controls (`60%–180%`), and one-click inspection.
 
-![Topology](images/topology.png)
+![Topology](screens/topology.png)
 
 ### Wi-Fi radios
 
@@ -110,6 +116,9 @@ Jio router services card (WAN VLAN / `464XLAT` / WED offload telemetry, one-clic
 | Router Metrics (`/metrics`) | `/proc` + `/sys` (`hwmon` / `zram` / `ubi`) | Core CPU/RAM & mounts shown when sensors absent |
 | VPN Policy Routing (`/vpn`) | `nftables` (`fw4`) + `ip rule` + `wg` / `tailscale` | Tunnels listed read-only or ready for `.conf` import |
 | Ookla Speedtest & Zapret DPI | Ookla `speedtest` CLI / `zapret` (`nfqws`) | Disabled with inline package/setup hint |
+| Mesh & satellites (`/mesh`) | `iw` / `lldpd` (optional) | Wired APs & ping monitor still work |
+| Verified auto-update | HTTPS (`uclient-fetch`/`wget`/`curl`), optional `usign` | Displays manual SSH upgrade command |
+| USB NAS & DLNA panel | Mounted `/mnt/*`, optional `smartctl`/`ksmbd`/`minidlna` | Shows unmounted / available services |
 
 Run `jiospidown doctor` over SSH to inspect every check and copy-paste commands for missing capabilities.
 

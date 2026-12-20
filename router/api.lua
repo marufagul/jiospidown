@@ -239,6 +239,12 @@ end
 local function vpn_status()
   return res("200 OK", require("jiospidown.vpn").status({ cfg = cfg, base = BASE, data = DATA, run = RUN }))
 end
+local function update_status()
+  return res("200 OK", require("jiospidown.update").view({ cfg = cfg, base = BASE, data = DATA, run = RUN }))
+end
+local function mesh_status()
+  return res("200 OK", require("jiospidown.mesh").status({ cfg = cfg, base = BASE, data = DATA, run = RUN }))
+end
 local function voice_rec(req)
   local fname = req.q("file") or ""
   local p, why = require("jiospidown.voice").rec_file_path({ sys = sys, cfg = cfg, base = BASE }, fname)
@@ -337,6 +343,7 @@ local OPS = {
   mtu_probe = { method = "POST", action = "mtu_probe" },
   leds_set = { method = "POST", action = "leds_set" },
   share_ctl = { method = "POST", action = "share_ctl" },
+  dlna_rescan = { method = "POST", action = "dlna_rescan" },
   wan_dad_set = { method = "POST", action = "wan_dad_set" },
   vpn_status = { run = vpn_status },
   vpn_toggle = { method = "POST", action = "vpn_toggle" },
@@ -345,6 +352,14 @@ local OPS = {
   vpn_del = { method = "POST", action = "vpn_del" },
   vpn_split_set = { method = "POST", action = "vpn_split_set" },
   vpn_probe = { method = "POST", action = "vpn_probe" },
+  vpn_leak_test = { method = "POST", action = "vpn_leak_test" },
+  update_status = { run = update_status },
+  update_check = { method = "POST", action = "update_check" },
+  update_install = { method = "POST", action = "update_install" },
+  mesh_status = { run = mesh_status },
+  mesh_add = { method = "POST", action = "mesh_add" },
+  mesh_del = { method = "POST", action = "mesh_del" },
+  mesh_probe = { method = "POST", action = "mesh_probe" },
 }
 
 ------------------------------------------------------------------ routes

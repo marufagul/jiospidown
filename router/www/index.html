@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2032%2032%27%3E%3Crect%20width=%2732%27%20height=%2732%27%20rx=%276%27%20fill=%27%23000%27/%3E%3Ctext%20x=%2716%27%20y=%2721%27%20text-anchor=%27middle%27%20font-family=%27ui-monospace,SFMono-Regular,Menlo,Consolas,monospace%27%20font-weight=%27700%27%20font-size=%2715%27%20fill=%27%23fff%27%3E%5BJ%5D%3C/text%3E%3C/svg%3E">
 <title>JioSpidown</title>
-<script>/* a page address with more after it (/devices/, /settings/x) would load the scripts and styles from the wrong folder: open the page itself. Page names: SLUG in app.js */{const m=location.pathname.match(/^(.*?\/)(home|insights|map|metrics|vpn|wifi|channels|topology|radios|devices|live|voice|logs|settings|sync|remote)\/.*$/);if(m)location.replace(m[1]+m[2]+location.search+location.hash)}</script>
+<script>/* a page address with more after it (/devices/, /settings/x) would load the scripts and styles from the wrong folder: open the page itself. Page names: SLUG in app.js */{const m=location.pathname.match(/^(.*?\/)(home|insights|map|metrics|vpn|mesh|wifi|channels|topology|radios|devices|live|voice|logs|settings|sync|remote)\/.*$/);if(m)location.replace(m[1]+m[2]+location.search+location.hash)}</script>
 <script>try{const u=JSON.parse(localStorage.getItem('jiospidown_ui')||'{}');document.documentElement.dataset.theme=u.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -326,7 +326,7 @@ dialog::backdrop{background:var(--shade)}
   #v-clients.fopen .pane.list{display:none}
 }
 @media (max-width:600px){
-  .brand{display:none} .logo{padding:0 14px; margin-right:auto} .logo.big{font-size:9.5px}
+  .brand{display:none} .logo{padding:0 8px; margin-right:auto} .logo.big{font-size:9.5px} .tright{gap:4px; padding:0 6px} .upd-pill{height:24px; padding:0 7px; font-size:11px} .upd-pill .upd-pfx{display:none}
   .body{grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto}
   .rail{order:2; flex-direction:row; align-items:stretch; gap:0; border-right:0; border-top:1px solid var(--line); padding:4px max(4px,var(--sar)) calc(4px + var(--sab)) max(4px,var(--sal))}
   .rail button{flex:1 1 0; width:auto; min-width:0; height:48px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; padding:0}
@@ -375,10 +375,10 @@ dialog::backdrop{background:var(--shade)}
 @media (max-width:600px){
   [data-redesign] .rail button span{font-size:11px; letter-spacing:0}
   [data-redesign] .rail .more{display:flex}
-  [data-redesign] .rail button:is([data-view=map],[data-view=metrics],[data-view=vpn],[data-view=topo],[data-view=flows],[data-view=voice],[data-view=logs],[data-view=settings]){display:none}
+  [data-redesign] .rail button:is([data-view=map],[data-view=metrics],[data-view=vpn],[data-view=mesh],[data-view=topo],[data-view=flows],[data-view=voice],[data-view=logs],[data-view=settings]){display:none}
   [data-redesign] .rail.open{flex-wrap:wrap; position:relative; z-index:30; border-radius:14px 14px 0 0; box-shadow:0 0 0 100vmax var(--shade)}
   [data-redesign] .rail.open > button{flex:1 1 20%}   /* the five tabs keep their own row under the sheet */
-  [data-redesign] .rail.open button:is([data-view=map],[data-view=metrics],[data-view=vpn],[data-view=topo],[data-view=flows],[data-view=voice],[data-view=logs],[data-view=settings]){display:flex; order:-1; flex:1 1 25%; height:60px}
+  [data-redesign] .rail.open button:is([data-view=map],[data-view=metrics],[data-view=vpn],[data-view=mesh],[data-view=topo],[data-view=flows],[data-view=voice],[data-view=logs],[data-view=settings]){display:flex; order:-1; flex:1 1 25%; height:60px}
   [data-redesign] .rail.open::after{content:""; order:-1; flex:1 1 100%; height:1px; margin:4px 0; background:var(--line)}
 }
 /* Devices on the newer pages' parts: filters and list are cards on the page, rows are rounded, selection is a quiet fill */
@@ -409,8 +409,8 @@ dialog::backdrop{background:var(--shade)}
    and the value or control on the right. A sticky section index sits beside the column on wide screens. */
 [data-redesign] #v-settings .col{grid-template-columns:168px minmax(0,720px); justify-content:center; column-gap:48px; row-gap:0; padding-top:24px}
 [data-redesign] #v-settings .scol.scol{display:contents}   /* beats the 1100/760 px column rules in views.css */
-[data-redesign] #sRouter{order:1} [data-redesign] #sRes{order:2} [data-redesign] #sTools{order:3} [data-redesign] #sJioC{order:4} [data-redesign] #sAd{order:5} [data-redesign] #sAllow{order:6}
-[data-redesign] #sBlk{order:7} [data-redesign] #sRec{order:8} [data-redesign] #sRemoteC{order:9} [data-redesign] #sSetup{order:10} [data-redesign] #sBrowser{order:11}
+[data-redesign] #sRouter{order:1} [data-redesign] #sRes{order:2} [data-redesign] #sNas{order:3} [data-redesign] #sTools{order:4} [data-redesign] #sJioC{order:5} [data-redesign] #sAd{order:6} [data-redesign] #sAllow{order:7}
+[data-redesign] #sBlk{order:8} [data-redesign] #sRec{order:9} [data-redesign] #sRemoteC{order:10} [data-redesign] #sUpd{order:11} [data-redesign] #sSetup{order:12} [data-redesign] #sBrowser{order:13}
 [data-redesign] #v-settings .scol > .card2,[data-redesign] #v-settings #sBrowser{grid-column:2; position:relative; margin:68px 0 0; padding:0 16px; gap:0;
   background:var(--tile); border-radius:12px; box-shadow:0 0 0 1px var(--hair), 0 1px 2px rgba(0,0,0,.04); scroll-margin-top:64px}
 [data-redesign] #v-settings #sRouter{margin-top:40px}
@@ -455,7 +455,7 @@ dialog::backdrop{background:var(--shade)}
 [data-redesign] #v-settings #allowErr:not(:empty){padding-bottom:12px; margin-top:-4px}
 [data-redesign] #v-settings .capnote{padding:12px 0}
 /* section index */
-[data-redesign] #v-settings .sidx{display:flex; flex-direction:column; gap:2px; grid-column:1; grid-row:1 / span 9; align-self:start; position:sticky; top:24px; margin-top:4px}
+[data-redesign] #v-settings .sidx{display:flex; flex-direction:column; gap:2px; grid-column:1; grid-row:1 / span 13; align-self:start; position:sticky; top:24px; margin-top:4px}
 [data-redesign] #v-settings .sidx a{display:flex; align-items:center; height:32px; padding:0 12px; border-radius:8px; color:var(--t2); text-decoration:none; font-weight:500}
 [data-redesign] #v-settings .sidx a:hover{background:var(--hover); color:var(--t1)}
 [data-redesign] #v-settings .sidx a.on{background:var(--tile); color:var(--t1); box-shadow:0 0 0 1px var(--hair)}
@@ -489,6 +489,7 @@ dialog::backdrop{background:var(--shade)}
                /_/</pre>
     <div class="brand" id="brandTitle"></div>
     <div class="tright">
+      <button class="pill upd-pill" id="updPill" type="button" hidden></button>
       <span class="pill" id="live" role="status"><span class="d"></span>Connecting</span>
       <button class="iconbtn" id="redact" aria-pressed="false" aria-label="Hide sensitive details" title="Hide sensitive details (for screenshots)"><svg class="eye-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.9 3.9M6.6 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/></svg></button>
       <button class="iconbtn" id="theme" aria-label="Switch theme" title="Switch light or dark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button>
@@ -502,6 +503,7 @@ dialog::backdrop{background:var(--shade)}
       <button data-view="map" data-tip="Where your data goes" aria-label="Where your data goes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.8 3.9 5.8 3.9 9s-1.3 6.2-3.9 9c-2.6-2.8-3.9-5.8-3.9-9S9.4 5.8 12 3Z"/></svg><span aria-hidden="true">Map</span></button>
       <button data-view="metrics" data-tip="Router metrics" aria-label="Router metrics"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M6.5 13.5 9.5 9.5l3 3 2.5-4 2.5 5M8 21h8M12 18v3"/></svg><span aria-hidden="true">Metrics</span></button>
       <button data-view="vpn" data-tip="VPN &amp; routing" aria-label="VPN and routing"><svg viewBox="0 0 24 24"><path d="M12 3 4.5 6.2v5.4c0 5 3.2 8.7 7.5 9.9 4.3-1.2 7.5-4.9 7.5-9.9V6.2L12 3Z"/><path d="M9.5 12.2 11.2 14l3.6-4"/></svg><span aria-hidden="true">VPN</span></button>
+      <button data-view="mesh" data-tip="Mesh &amp; satellites" aria-label="Mesh and satellites"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.2"/><circle cx="5.5" cy="18" r="2.2"/><circle cx="18.5" cy="18" r="2.2"/><path d="M10.8 6.9 6.7 16.1M13.2 6.9l4.1 9.2M7.7 18h8.6"/></svg><span aria-hidden="true">Mesh</span></button>
       <button data-view="topo" data-tip="Topology" aria-label="Topology"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="5" r="2"/><circle cx="18" cy="12" r="2"/><circle cx="18" cy="19" r="2"/><path d="M8.5 12H16M8 10.5 16 6M8 13.5l8 4.5"/></svg><span aria-hidden="true">Topology</span></button>
       <button data-view="radios" data-tip="Wi-Fi radios" aria-label="Wi-Fi radios"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/></svg><span aria-hidden="true">Radios</span></button>
       <button data-view="clients" data-tip="Client devices" aria-label="Client devices"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="13" height="10" rx="1.2"/><path d="M1.5 17h16"/><rect x="17.5" y="9" width="5" height="10" rx="1"/></svg><span aria-hidden="true">Devices</span></button>
@@ -636,7 +638,7 @@ dialog::backdrop{background:var(--shade)}
           <div class="fgroup"><h4>Device type</h4><div id="fType"></div></div>
         </div>
         <div class="pane list">
-          <div class="ph"><b>Devices</b><span class="dim small" id="clistCount"></span><span class="r"><button class="btn" id="fToggle" aria-expanded="false" aria-controls="fpane">Filters</button></span></div>
+          <div class="ph"><b>Devices</b><span class="dim small" id="clistCount"></span><span class="r"><button class="btn" id="devCsv" title="Export devices CSV">CSV</button><button class="btn" id="fToggle" aria-expanded="false" aria-controls="fpane">Filters</button></span></div>
           <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="q" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" placeholder="Search name, IP, MAC, app" aria-label="Search devices"></label>
           <ul class="clist" id="clist" role="listbox" aria-label="Devices"></ul>
         </div>
@@ -647,6 +649,22 @@ dialog::backdrop{background:var(--shade)}
       <section class="view" id="v-topo" aria-label="Topology">
         <div class="vh"><h1>Topology</h1><span class="dim">Moving dots show live traffic</span>
           <span class="leg"><span class="chipx"><i class="sw-d"></i>5 GHz</span><span class="chipx"><i class="sw-c"></i>2.4 GHz</span><span class="chipx" id="legW" hidden><i class="sw-w"></i>Wired</span><span class="chipx"><i class="sw-y"></i>Heavy</span></span></div>
+        <div class="tbar" id="topoBar">
+          <div class="chips" id="topoLens" role="group" aria-label="Topology lens">
+            <button class="chip on" data-tlens="traffic">Traffic</button>
+            <button class="chip" data-tlens="signal">Signal</button>
+            <button class="chip" data-tlens="channels">Channels</button>
+            <button class="chip" data-tlens="backhaul">Backhaul</button>
+          </div>
+          <div class="tbar-r">
+            <label class="srch tsrch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input id="topoQ" type="search" placeholder="Highlight device or AP" aria-label="Highlight device or AP" autocomplete="off" spellcheck="false"></label>
+            <div class="tzoom" role="group" aria-label="Zoom">
+              <button class="btn" type="button" id="tZoomOut" aria-label="Zoom out">−</button>
+              <button class="btn" type="button" id="tZoomFit" aria-label="Reset zoom">100%</button>
+              <button class="btn" type="button" id="tZoomIn" aria-label="Zoom in">+</button>
+            </div>
+          </div>
+        </div>
         <div class="card" id="topoBox"><svg class="topo" id="topo" role="group" aria-label="Network map"><g id="topoL"></g><g id="topoN"></g></svg></div>
       </section>
 
@@ -663,6 +681,12 @@ dialog::backdrop{background:var(--shade)}
       <!-- FLOWS -->
       <section class="view" id="v-flows" aria-label="Live connections">
         <div class="vh"><h1>Live connections</h1><span class="dim">New internet connections, newest first</span></div>
+        <div class="fbar2" id="flowBar">
+          <label class="srch fsrch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input id="flowQ" type="search" placeholder="Filter device, IP, host or port" aria-label="Filter live connections" autocomplete="off" spellcheck="false"></label>
+          <select id="flowProto" class="xin" aria-label="Protocol filter"><option value="all">All protocols</option><option value="tcp">TCP</option><option value="udp">UDP</option><option value="icmp">ICMP</option></select>
+          <button class="chip" id="flowVpn" type="button" aria-pressed="false">VPN only</button>
+          <button class="btn" id="flowPause" type="button" aria-pressed="false">Pause</button>
+        </div>
         <div class="card tblwrap" tabindex="0" role="region" aria-label="Connections table"><table class="log t-wide"><thead><tr><th>Time</th><th>Device</th><th>Destination</th><th>Type</th><th class="r">Port</th><th class="r" id="flowData">Data</th></tr></thead><tbody id="log"></tbody></table></div>
       </section>
 
@@ -684,6 +708,12 @@ dialog::backdrop{background:var(--shade)}
         <div class="col fw" id="vpnBody"></div>
       </section>
 
+      <!-- MESH & SATELLITES -->
+      <section class="view nv" id="v-mesh" aria-label="Mesh and satellites">
+        <h1 class="sr">Mesh and satellites</h1>
+        <div class="col fw" id="meshBody"></div>
+      </section>
+
       <!-- LOGS -->
       <section class="view nv" id="v-logs" aria-label="Logs"><div class="fw lg2" id="lg2" data-pane="day">
         <h1 class="sr">Logs</h1>
@@ -697,6 +727,7 @@ dialog::backdrop{background:var(--shade)}
               <button class="icbtn ln" id="dPrev" aria-label="Previous day" data-tip="Previous day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></button>
               <button class="xpill" data-menu="day" id="dPick" aria-haspopup="menu" aria-expanded="false" aria-label="Day to show"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/></svg><span id="dPickT"></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
               <button class="icbtn ln" id="dNext" aria-label="Next day" data-tip="Next day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></button>
+              <button class="btn2 ghost vsm" id="dayCsv" type="button" title="Download day usage CSV">CSV</button>
             </div></div>
           <div class="dsum" id="dSum" hidden></div>
           <div class="dtbl" id="dTbl" role="table" aria-label="Daily usage by device" tabindex="0"></div>
@@ -720,7 +751,7 @@ dialog::backdrop{background:var(--shade)}
       <section class="view nv" id="v-settings" aria-label="Settings"><div class="col fw">
         <h1 class="sr">Settings</h1>
         <nav class="sidx" id="sIdx" aria-label="Settings sections">
-          <a href="#sRouter">Router</a><a href="#sTools">Speed &amp; DPI</a><a href="#sJioC">Services</a><a href="#sAd">Ad blocker</a><a href="#sBlk">Blocked devices</a><a href="#sRec">Recording</a><a href="#sRemoteC">Remote access</a><a href="#sSetup">Setup</a><a href="#sBrowser">This browser</a>
+          <a href="#sRouter">Router</a><a href="#sNas">USB NAS &amp; DLNA</a><a href="#sTools">Speed &amp; DPI</a><a href="#sJioC">Services</a><a href="#sAd">Ad blocker</a><a href="#sBlk">Blocked devices</a><a href="#sRec">Recording</a><a href="#sRemoteC">Remote access</a><a href="#sUpd">Updates</a><a href="#sSetup">Setup</a><a href="#sBrowser">This browser</a>
         </nav>
         <div class="scol c1">
           <div class="card2" id="sRouter">
@@ -731,6 +762,10 @@ dialog::backdrop{background:var(--shade)}
           <div class="card2" id="sRemoteC">
             <div class="th"><h2>Remote access</h2><div class="r"><button class="btn2 ghost" data-go="remote">Manage</button></div></div>
             <div class="kv" id="sRemote"><div><span class="k">Checking…</span><span class="v"></span></div></div>
+          </div>
+          <div class="card2" id="sNas">
+            <div class="th"><h2>USB NAS &amp; DLNA</h2><span class="note" id="sNasNote">External storage &amp; media</span></div>
+            <div class="kv ctl" id="sNasBody"><div><span class="k">Checking USB storage…</span><span class="v"></span></div></div>
           </div>
           <div class="card2" id="sTools">
             <div class="th"><h2>Speedtest &amp; DPI bypass</h2></div>
@@ -770,6 +805,10 @@ dialog::backdrop{background:var(--shade)}
             <div class="th"><h2>Blocked devices</h2><span class="note" id="bNote"></span></div>
             <ul class="rows" id="bList"></ul>
             <div class="nod" id="bNone" hidden>No devices are blocked. Block one from its page in Devices.</div>
+          </div>
+          <div class="card2" id="sUpd">
+            <div class="th"><h2>Updates</h2><span class="note">SHA-256 verified releases</span></div>
+            <div class="kv ctl" id="sUpdBody"><div><span class="k">Version</span><span class="v muted">Checking…</span></div></div>
           </div>
           <div class="card2" id="sSetup">
             <div class="th"><h2>Setup</h2><span class="note" tabindex="0" data-tip="Each change opens the setup wizard at that step, with your current settings. Nothing changes until you apply on its Review step.">Opens the setup wizard</span></div>
@@ -850,6 +889,10 @@ dialog::backdrop{background:var(--shade)}
   </form>
 </dialog>
 
+<dialog id="updDlg" aria-labelledby="updDlgT">
+  <div class="card dlgc" id="updDlgBody"></div>
+</dialog>
+
 <script src="icons.js"></script><!-- brand logos; apps and providers without one get coloured initials -->
 <script src="kit.js"></script>
 <script src="call.js"></script>
@@ -866,5 +909,7 @@ dialog::backdrop{background:var(--shade)}
 <script src="voice.js"></script>
 <script src="metrics.js"></script>
 <script src="vpn.js"></script>
+<script src="update.js"></script>
+<script src="mesh.js"></script>
 </body>
 </html>

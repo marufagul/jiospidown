@@ -279,7 +279,25 @@
       DB.speedtest = { live: r, last: r, sqm: { enabled: false } };
       return jsonRes(r);
     }
-    if (op === 'tools_status') return jsonRes(DB.tools || { parental: [], leds: [{ name: 'blue:status', brightness: 255 }], coexistence: { wan_dad: '0', mwan3: { present: false } }, shares: { smb: { pkg: 'ksmbd', running: true }, minidlna: { running: true } }, mtu: { mtu: 1492, mss: 1452 } });
+    if (op === 'tools_status') return jsonRes(DB.tools || { parental: [], leds: [{ name: 'blue:status', brightness: 255 }], coexistence: { wan_dad: '0', mwan3: { present: false } }, shares: { smb: { pkg: 'ksmbd', running: true }, minidlna: { running: true } }, mtu: { mtu: 1492, mss: 1452 }, nas: { drives: [], smb: null, minidlna: null } });
+    if (op === 'dlna_rescan') return jsonRes({ ok: true, ts: Math.floor(Date.now() / 1000) });
+    if (op === 'update_status' || op === 'update_check') {
+      const u = DB.update || { v: 1, current: '1.2.0', latest: '1.2.0', available: false, status: 'ok', kind: 'demo', notes: [], security: { sha256_strict: true, verify_before_exec: true, dual_rollback_buffer: true }, install: { can: false, why: 'dev' } };
+      return jsonRes(u);
+    }
+    if (op === 'update_install') return jsonRes({ ok: true, job: { state: 'running', step: 'Demo mode — no changes made' } });
+    if (op === 'mesh_status' || op.startsWith('mesh_')) {
+      const ms = DB.mesh || (DB.mesh = { v: 1, nodes: [{ id: 'self', name: 'Main Router', self: true, state: 'ok', clients: 8, radios: [], roam: { ft_r: true, md: '4f57', rrm_k: true, bss_v: true, steering: 'usteer' } }], mesh_peers: [], mesh_mpath: [], lldp: [], roaming_audit: { matrix: [], issues: [] }, channel_advice: [], moves_today: [], ping_pong: [], candidates: [] });
+      if (op === 'mesh_add' && body.id) {
+        ms.nodes = (ms.nodes || []).filter(n => n.id !== body.id);
+        ms.nodes.push({ id: body.id, name: body.name || body.id, ip4: body.ip4, mac: body.mac, mode: body.mode || 'wired_ap', parent: body.parent || 'self', state: 'ok', clients: 0, backhaul: { kind: body.mode || 'wired_ap', rtt_ms: 1.5 }, radios: [] });
+      } else if (op === 'mesh_del') {
+        ms.nodes = (ms.nodes || []).filter(n => n.id !== body.id);
+      } else if (op === 'mesh_probe') {
+        return jsonRes({ ip4: body.ip4, reachable: true, runs: 'OpenWrt / Demo', rtt_ms: 1.8 });
+      }
+      return jsonRes(ms);
+    }
     if (op === 'parental_save') {
       DB.tools = DB.tools || { parental: [] };
       DB.tools.parental = (DB.tools.parental || []).filter(r => r.mac !== body.mac).concat([body]);
@@ -302,11 +320,15 @@
       if (op === 'vpn_toggle') {
         const t = (vp.tunnels || []).find(x => x.id === body.id);
         if (!t) return jsonRes({ error: 'not_found' }, 400);
+        if (!body.enabled && t.kill_switch && (t.devices || []).length && !body.keep_blocked && !body.allow_direct) {
+          return jsonRes({ requires_confirm: true, id: body.id, pinned_count: t.devices.length });
+        }
+        if (body.allow_direct) t.kill_switch = false;
         t.enabled = !!body.enabled; t.up = !!body.enabled;
       } else if (op === 'vpn_policy') {
         const t = (vp.tunnels || []).find(x => x.id === body.id);
         if (!t) return jsonRes({ error: 'not_found' }, 400);
-        for (const k of ['kill_switch', 'ipv6_leak_shield', 'dns_via_vpn', 'dns_ip']) if (body[k] !== undefined) t[k] = body[k];
+        for (const k of ['kill_switch', 'ipv6_leak_shield', 'dns_via_vpn', 'dns_ip', 'dns_ip2', 'block_dot']) if (body[k] !== undefined) t[k] = body[k];
         if (Array.isArray(body.devices)) {
           const mv = new Set(body.devices);
           for (const o of vp.tunnels || []) if (o.id !== body.id) o.devices = (o.devices || []).filter(m => !mv.has(m));
@@ -323,6 +345,20 @@
       } else if (op === 'vpn_probe') {
         const t = (vp.tunnels || []).find(x => x.id === body.id);
         return t ? jsonRes({ id: t.id, up: t.up, rtt_ms: t.up ? 28.4 : null, rx_bytes: t.rx_bytes, tx_bytes: t.tx_bytes, ts: Math.floor(Date.now() / 1000) }) : jsonRes({ error: 'not_found' }, 400);
+      } else if (op === 'vpn_leak_test') {
+        const t = (vp.tunnels || []).find(x => x.id === body.id);
+        if (!t) return jsonRes({ error: 'not_found' }, 400);
+        const checks = [
+          { id: 'exit_ip', label: 'Tunnel Exit IPv4', status: t.up ? 'pass' : 'fail', detail: 'Tunnel active · RTT 28.4 ms', counter_pkts: 0 },
+          { id: 'dns_leak', label: 'DNS Leak & Reachability', status: t.dns_via_vpn ? 'pass' : 'warn', detail: t.dns_via_vpn ? 'Port 53 DNAT forced into tunnel' : 'Using router DoT outside tunnel', counter_pkts: t.dns_via_vpn ? 412 : 0 },
+          { id: 'ipv6', label: 'IPv6 Leak Shield', status: (t.has_v6 || t.ipv6_leak_shield !== false) ? 'pass' : 'fail', detail: 'IPv6 blocked for pinned devices', counter_pkts: 148 },
+          { id: 'dot_guard', label: 'DoT / DoQ (Port 853) Guard', status: t.block_dot ? 'pass' : 'warn', detail: t.block_dot ? 'Port 853 blocked' : 'Port 853 allowed', counter_pkts: t.block_dot ? 12 : 0 },
+          { id: 'kill_switch', label: 'Kill Switch & Boot Guard', status: t.kill_switch ? 'pass' : 'warn', detail: 'Boot guard verified', counter_pkts: 0 },
+          { id: 'offload', label: 'fw4 Offload Mark Guard', status: 'pass', detail: 'ct mark bypass active', counter_pkts: 0 },
+        ];
+        const sc = checks.reduce((s, c) => s + (c.status === 'pass' ? 20 : c.status === 'warn' ? 10 : 0), 0);
+        const pct = Math.round(sc * 100 / (20 * checks.length));
+        return jsonRes({ id: t.id, name: t.name, score: pct, grade: pct >= 95 ? 'A+' : pct >= 85 ? 'A' : pct >= 70 ? 'B' : pct >= 50 ? 'C' : 'FAIL', exit_ip: '10.2.0.2', tunnel_dns: t.dns_ip, checks, ts: Math.floor(Date.now() / 1000) });
       }
       if (vp.audit) {
         vp.audit.active_tunnels = (vp.tunnels || []).filter(x => x.up).length;

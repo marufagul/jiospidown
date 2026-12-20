@@ -29,6 +29,8 @@ const V = {
   lastOk: 0,
   pickingFor: null,
   showAdd: false,
+  leak: null,
+  leakBusy: false,
   built: false,
 };
 
@@ -61,12 +63,14 @@ function ensureDOM() {
       </div>
       <div class="vacts">
         <button class="btn2 ghost" id="vRefresh">Refresh</button>
+        <button class="btn2 ghost" id="vLeakAll">Run Leak &amp; Kill-Switch Test</button>
         <button class="btn2" id="vAddBtn">+ Import WireGuard</button>
       </div>
     </div>
 
     <div class="vkpis" id="vKpis"></div>
     <div id="vBanner"></div>
+    <div id="vLeakCard" hidden></div>
     <div id="vAddBox" hidden></div>
     <div class="vtuns" id="vTunnels"></div>
     <div class="vgrid">
@@ -76,6 +80,12 @@ function ensureDOM() {
   `);
 
   $('vRefresh').addEventListener('click', () => load(true));
+  $('vLeakAll').addEventListener('click', () => {
+    const clients = (V.data && V.data.tunnels || []).filter(x => x.role !== 'server');
+    const tgt = clients.find(x => x.up) || clients[0];
+    if (!tgt) return toast('Add a client VPN tunnel first to run leak tests', 'bad');
+    runLeakTest(tgt.id);
+  });
   $('vAddBtn').addEventListener('click', () => {
     V.showAdd = !V.showAdd;
     renderImport();
@@ -159,6 +169,28 @@ function ensureDOM() {
       return;
     }
 
+    const lk = t.closest('[data-vleak]');
+    if (lk) { runLeakTest(lk.dataset.vleak); return; }
+
+    if (t.closest('#vLeakClose')) { V.leak = null; renderLeak(); return; }
+
+    const fix = t.closest('[data-vfix]');
+    if (fix) {
+      const [id, key] = fix.dataset.vfix.split('|');
+      const patch = { id };
+      if (key === 'dot_guard') patch.block_dot = true;
+      else if (key === 'kill_switch') patch.kill_switch = true;
+      else if (key === 'ipv6') patch.ipv6_leak_shield = true;
+      else if (key === 'dns_leak') patch.dns_via_vpn = true;
+      try {
+        V.data = await call('x', 'vpn_policy', patch);
+        renderAll();
+        toast('Applied leak protection fix — re-running test…');
+        runLeakTest(id);
+      } catch (err) { toast('Could not apply fix', 'bad'); }
+      return;
+    }
+
     const grp = t.closest('[data-vgrp]');
     if (grp) {
       const sp = (V.data && V.data.split) || {};
@@ -173,16 +205,107 @@ function ensureDOM() {
   host.addEventListener('change', async e => {
     const t = e.target;
     if (t.dataset && t.dataset.vtog) {
-      try { V.data = await call('x', 'vpn_toggle', { id: t.dataset.vtog, enabled: t.checked }); renderAll(); toast(`${t.dataset.vtog} ${t.checked ? 'enabled' : 'paused'}`); }
-      catch (err) { load(true); toast('Could not toggle tunnel', 'bad'); }
+      const id = t.dataset.vtog, on = t.checked;
+      try {
+        const res = await call('x', 'vpn_toggle', { id, enabled: on });
+        if (res && res.requires_confirm) {
+          const askFn = window.LK && window.LK.ask;
+          const keepBlocked = askFn
+            ? await askFn({
+                title: `Disable ${id} safely?`,
+                body: `${res.pinned_count || 1} pinned device(s) have Strict Kill Switch on. Choose OK to keep them blocked offline until VPN returns, or Cancel to leave VPN enabled.`,
+                ok: 'Keep blocked',
+                danger: true,
+              })
+            : true;
+          if (!keepBlocked) {
+            // offer secondary choice: allow direct WAN
+            const direct = askFn
+              ? await askFn({
+                  title: 'Allow direct internet instead?',
+                  body: `Disable Strict Kill Switch for ${id} and route pinned devices straight through your ISP?`,
+                  ok: 'Switch to direct WAN',
+                  danger: true,
+                })
+              : false;
+            if (direct) {
+              V.data = await call('x', 'vpn_toggle', { id, enabled: false, allow_direct: true });
+              toast(`${id} paused — pinned devices routed via WAN`);
+            } else {
+              load(true);
+            }
+          } else {
+            V.data = await call('x', 'vpn_toggle', { id, enabled: false, keep_blocked: true });
+            toast(`${id} paused — kill switch keeps pinned devices blocked`);
+          }
+          renderAll();
+          return;
+        }
+        V.data = res; renderAll(); toast(`${id} ${on ? 'enabled' : 'paused'}`);
+      } catch (err) { load(true); toast('Could not toggle tunnel', 'bad'); }
     } else if (t.dataset && t.dataset.vdns) {
       try { V.data = await call('x', 'vpn_policy', { id: t.dataset.vdns, dns_via_vpn: t.checked }); renderAll(); toast(t.checked ? 'DNS lookups routed inside VPN' : 'Using router DoT / AdGuard DNS'); }
       catch (err) { load(true); toast('Could not change DNS mode', 'bad'); }
+    } else if (t.dataset && t.dataset.vdot) {
+      try { V.data = await call('x', 'vpn_policy', { id: t.dataset.vdot, block_dot: t.checked }); renderAll(); toast(t.checked ? 'Blocked port 853 DoT/DoQ bypass' : 'Allowed port 853 DoT/DoQ'); }
+      catch (err) { load(true); toast('Could not update DoT/DoQ guard', 'bad'); }
     } else if (t.id === 'vSplitTun') {
       try { V.data = await call('x', 'vpn_split_set', { tunnel_id: t.value || null }); renderAll(); toast('Updated split-tunnel target'); }
       catch (err) { toast('Could not update split target', 'bad'); }
     }
   });
+}
+
+async function runLeakTest(id) {
+  if (V.leakBusy) return;
+  V.leakBusy = true;
+  V.leak = { id, loading: true };
+  renderLeak();
+  try {
+    V.leak = await call('x', 'vpn_leak_test', { id });
+    toast(`${id} leak audit: ${V.leak.grade} (${V.leak.score}%)`);
+  } catch (err) {
+    V.leak = { id, error: (err && err.detail) || (err && err.code) || 'Leak test unavailable' };
+    toast('Leak test failed', 'bad');
+  } finally {
+    V.leakBusy = false;
+    renderLeak();
+  }
+}
+
+function renderLeak() {
+  const el = $('vLeakCard');
+  if (!el) return;
+  const r = V.leak;
+  if (!r) { el.hidden = true; put(el, ''); return; }
+  el.hidden = false;
+  if (r.loading) {
+    put(el, `<div class="card2 vleak" style="margin-bottom:var(--s4)"><div class="th"><h2>Running leak &amp; kill-switch test for ${esc(r.id)}…</h2></div><p class="note" style="margin:0">Checking tunnel handshake, DNS containment, IPv6 leak shield, DoT/DoQ port 853, boot guard and nftables offload bypass.</p></div>`);
+    return;
+  }
+  if (r.error) {
+    put(el, `<div class="card2 vleak" style="margin-bottom:var(--s4)"><div class="th"><h2>Leak test unavailable</h2><button class="btn2 ghost vsm" id="vLeakClose">Close</button></div><p class="note" style="margin:0">${esc(r.error)}</p></div>`);
+    return;
+  }
+  const gCls = r.grade === 'A+' || r.grade === 'A' ? 'ok' : r.grade === 'B' ? 'st-warn' : 'bad';
+  const fixLabel = { dot_guard: 'Block 853', kill_switch: 'Arm kill switch', ipv6: 'Block IPv6 leak', dns_leak: 'Route DNS via VPN' };
+  const checks = (r.checks || []).map(c => {
+    const cid = c.id || c.key;
+    const stCls = c.status === 'pass' ? 'pass' : c.status === 'warn' ? 'st-warn' : 'fail';
+    const canFix = c.status !== 'pass' && fixLabel[cid];
+    return `<div class="vleak-row ${stCls}">
+      <div class="vleak-st">${c.status === 'pass' ? 'PASS' : c.status === 'warn' ? 'WARN' : 'FAIL'}</div>
+      <div class="vleak-bd"><b>${esc(c.label)}</b><div class="note">${esc(c.detail)}</div></div>
+      <div class="vleak-rt">${c.counter_pkts != null ? `<span class="note mnum">${Number(c.counter_pkts).toLocaleString()} pkts</span>` : ''}${canFix ? `<button class="btn2 ghost vsm" data-vfix="${esc(r.id)}|${esc(cid)}">${fixLabel[cid]}</button>` : ''}</div>
+    </div>`;
+  }).join('');
+  put(el, `<div class="card2 vleak" style="margin-bottom:var(--s4)">
+    <div class="th">
+      <div class="vleak-hdr"><span class="vgrade ${gCls}">${esc(r.grade || '—')}</span><div><h2>Leak &amp; kill-switch report · ${esc(r.name || r.id)}</h2><span class="note">Score ${r.score ?? 0}%${r.exit_ip ? ` · Exit <span class="sen">${esc(r.exit_ip)}</span>` : ''}${r.tunnel_dns ? ` · Tunnel DNS <span class="sen">${esc(r.tunnel_dns)}</span>` : ''}</span></div></div>
+      <div class="macts"><button class="btn2 ghost vsm" data-vleak="${esc(r.id)}">Re-run</button><button class="btn2 ghost vsm" id="vLeakClose">Close</button></div>
+    </div>
+    <div class="vleak-list">${checks}</div>
+  </div>`);
 }
 
 function renderImport() {
@@ -241,6 +364,7 @@ function renderTunnels() {
             </div>
           </div>
           <div class="macts">
+            ${!isSrv ? `<button class="btn2 ghost" data-vleak="${esc(t.id)}">Leak test</button>` : ''}
             <button class="btn2 ghost" data-vprobe="${esc(t.id)}">Probe RTT</button>
             ${!isSrv && t.kind === 'wireguard' ? `<button class="btn2 ghost" data-vdel="${esc(t.id)}" title="Delete interface">Delete</button>` : ''}
             <label class="sw" title="Enable/pause tunnel"><input type="checkbox" data-vtog="${esc(t.id)}"${t.enabled ? ' checked' : ''}><i aria-hidden="true"></i></label>
@@ -268,8 +392,12 @@ function renderTunnels() {
                 </span>
               </div>
               <div class="vopt-sw">
-                <div><div class="k">DNS lookups through VPN</div><div class="note">Off preserves local router AdGuard/Adblock + DoT; On forces DNS inside tunnel${t.dns_ip ? ` (${esc(t.dns_ip)})` : ''}.</div></div>
+                <div><div class="k">DNS lookups through VPN</div><div class="note">Off preserves local router AdGuard/Adblock + DoT; On forces DNS inside tunnel${t.dns_ip ? ` (<span class="sen">${esc(t.dns_ip)}</span>${t.dns_ip2 ? `, <span class="sen">${esc(t.dns_ip2)}</span>` : ''})` : ''}.</div></div>
                 <label class="sw"><input type="checkbox" data-vdns="${esc(t.id)}"${t.dns_via_vpn ? ' checked' : ''}><i aria-hidden="true"></i></label>
+              </div>
+              <div class="vopt-sw">
+                <div><div class="k">Block DoT / DoQ (port 853)</div><div class="note">Stops Android Private DNS &amp; DoQ from bypassing the tunnel's port-53 rule.</div></div>
+                <label class="sw"><input type="checkbox" data-vdot="${esc(t.id)}"${t.block_dot ? ' checked' : ''}><i aria-hidden="true"></i></label>
               </div>
             </div>
             <div class="vtun-devs">
@@ -304,13 +432,16 @@ function renderSplitAndAudit() {
       }).join('')}
     </div>`);
 
+  const conflicts = Array.isArray(au.conflicts) ? au.conflicts : [];
   put(auEl, `
     <div class="th"><h2>Routing &amp; offload integrity audit</h2><span class="note">${au.pbr_active ? 'nftables PBR active' : 'Standby'}</span></div>
     <div class="kv">
-      <div><span class="k">Kernel nftables PBR</span><span class="v">${au.pbr_active ? 'Active (`inet jiospidown_pbr`)' : au.pbr_supported ? 'Ready (no pinned devices)' : 'nft binary absent'}</span></div>
+      <div><span class="k">Kernel nftables PBR</span><span class="v">${au.pbr_active ? 'Active (inet jiospidown_pbr)' : au.pbr_supported ? 'Ready (no pinned devices)' : 'nft binary absent'}</span></div>
+      <div><span class="k">Boot-time DNS guard</span><span class="v">${au.boot_guard ? 'Installed (forward + input 53)' : 'Not active'}</span></div>
       <div><span class="k">fw4 hardware offload guard</span><span class="v">${au.fw4_offload ? 'Verified (pinned flows bypass offload)' : 'Offload off'}</span></div>
       <div><span class="k">Active VPN tunnels</span><span class="v mnum">${au.active_tunnels ?? 0} of ${(d.tunnels || []).length}</span></div>
       <div><span class="k">Companion compatibility</span><span class="v">${d.companion ? 'Companion read-only view' : 'Full router control'}</span></div>
+      ${conflicts.length ? `<div><span class="k">Detected conflicts</span><span class="v st-warn">${conflicts.map(c => esc(typeof c === 'string' ? c : (c.title || c.detail || c.id))).join(' · ')}</span></div>` : ''}
     </div>`);
 }
 
@@ -342,6 +473,7 @@ function renderAll() {
 
   put($('vBanner'), d.companion ? `<div class="inset xr lv-info" style="margin-bottom:var(--s4)"><div><b>Companion mode detected</b><span class="note">Per-device router kill switch, IPv6 leak shield &amp; WireGuard UCI provisioning require installing JioSpidown on your OpenWrt router.</span></div></div>` : '');
 
+  renderLeak();
   renderImport();
   renderTunnels();
   renderSplitAndAudit();

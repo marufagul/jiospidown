@@ -1479,3 +1479,114 @@
   #v-vpn .vkpis{grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--s2)}
   #v-vpn .vsplit-list,#v-vpn .vimp-row{grid-template-columns:minmax(0,1fr)}
 }
+
+/* ---------- VPN Leak & Kill-Switch Self-Test (vpn.js) ---------- */
+#v-vpn .vleak-hdr{display:flex; align-items:center; gap:var(--s3); min-width:0}
+#v-vpn .vgrade{min-width:46px; height:40px; padding:0 10px; border-radius:10px; display:grid; place-items:center; font-size:17px; font-weight:700; letter-spacing:-.02em; background:var(--inset); color:var(--t1); flex:none}
+#v-vpn .vgrade.ok{background:color-mix(in srgb,var(--green) 18%,var(--inset)); color:var(--green-t,var(--green))}
+#v-vpn .vgrade.st-warn{background:color-mix(in srgb,var(--yellow) 22%,var(--inset)); color:var(--yellow-t,var(--yellow))}
+#v-vpn .vgrade.bad{background:color-mix(in srgb,var(--red) 18%,var(--inset)); color:var(--red-t,var(--red))}
+#v-vpn .vleak-list{display:grid; padding-top:var(--s2)}
+#v-vpn .vleak-row{display:grid; grid-template-columns:54px minmax(0,1fr) auto; gap:var(--s3); align-items:center; padding:9px 0; border-top:1px solid var(--hair)}
+#v-vpn .vleak-row:first-child{border-top:0}
+#v-vpn .vleak-st{font-size:11px; font-weight:700; padding:3px 6px; border-radius:6px; text-align:center; background:var(--inset); color:var(--t2)}
+#v-vpn .vleak-row.pass .vleak-st{background:color-mix(in srgb,var(--green) 16%,var(--inset)); color:var(--green-t,var(--green))}
+#v-vpn .vleak-row.st-warn .vleak-st{background:color-mix(in srgb,var(--yellow) 20%,var(--inset)); color:var(--yellow-t,var(--yellow))}
+#v-vpn .vleak-row.fail .vleak-st{background:color-mix(in srgb,var(--red) 18%,var(--inset)); color:var(--red-t,var(--red))}
+#v-vpn .vleak-bd b{font-size:13px; font-weight:600; display:block}
+#v-vpn .vleak-rt{display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end}
+#v-vpn .st-warn{color:var(--yellow-t,var(--yellow)); font-weight:600}
+@media (max-width:760px){
+  #v-vpn .vleak-row{grid-template-columns:50px minmax(0,1fr)}
+  #v-vpn .vleak-rt{grid-column:2; justify-content:flex-start}
+}
+
+/* ---------- Verified Auto-Update pill & modal (update.js) ---------- */
+.upd-pill{border:1px solid color-mix(in srgb,var(--blue) 45%,transparent); background:var(--blue-soft); color:var(--blue); font-weight:600; cursor:pointer; flex:none}
+.upd-pill:hover{filter:brightness(1.06)}
+@media (max-width:600px){
+  .logo{padding:0 8px}
+  .tright{gap:4px; padding:0 6px}
+  .upd-pill{height:24px; padding:0 7px; font-size:11px}
+  .upd-pill .upd-pfx{display:none}
+}
+#updDlg{width:min(520px,calc(100vw - 32px))}
+#updDlg .upd-notes{display:grid; gap:10px; max-height:260px; overflow:auto; padding:10px 12px; border-radius:10px; background:var(--soft); margin-top:4px}
+#updDlg .upd-rel ul{margin:4px 0 0 18px; padding:0; display:grid; gap:2px; font-size:12px; color:var(--t2)}
+#updDlg .upd-ssh{padding-top:4px}
+
+/* ---------- Multi-AP & Mesh Satellites (mesh.js) ---------- */
+#v-mesh .ms-head{display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:var(--s3)}
+#v-mesh .mh{margin:0; font-size:20px; font-weight:600; letter-spacing:-.01em}
+#v-mesh .ms-head .note{margin:4px 0 0}
+#v-mesh .ms-acts{display:flex; flex-wrap:wrap; gap:var(--s2)}
+#v-mesh .ms-kpis{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--s4); padding:var(--s2) 0}
+#v-mesh .mkpi{padding:14px 16px; border-radius:var(--r-out,14px); background:var(--card); box-shadow:var(--lift,0 1px 2px rgba(0,0,0,.05))}
+#v-mesh .mkpi-l{font-size:var(--fs-cap); color:var(--t2); font-weight:500}
+#v-mesh .mkpi-v{font-size:24px; font-weight:600; line-height:1.15; margin:4px 0 2px; font-variant-numeric:tabular-nums}
+#v-mesh .mkpi-v small{font-size:13px; font-weight:500; color:var(--t2); margin-left:4px}
+#v-mesh .mkpi-s{font-size:12px; color:var(--t3)}
+#v-mesh .ms-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--s4); align-items:start}
+#v-mesh .ms-form{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--s2); padding-top:var(--s2)}
+#v-mesh .ms-pill{display:inline-flex; align-items:center; height:22px; padding:0 8px; border-radius:999px; font-size:11px; font-weight:600; background:var(--inset); color:var(--t2); white-space:nowrap}
+#v-mesh .ms-pill.ok{background:color-mix(in srgb,var(--green) 16%,var(--inset)); color:var(--green-t,var(--green))}
+#v-mesh .ms-pill.mesh{background:color-mix(in srgb,var(--blue) 16%,var(--inset)); color:var(--blue)}
+#v-mesh .ms-pill.wds{background:color-mix(in srgb,var(--purple) 18%,var(--inset)); color:var(--purple)}
+#v-mesh .ms-pill.st-warn{background:color-mix(in srgb,var(--yellow) 22%,var(--inset)); color:var(--yellow-t,var(--yellow))}
+#v-mesh .ms-down{opacity:.65}
+#v-mesh .ms-issue{padding:8px 10px; border-radius:8px; background:var(--inset); margin-top:8px; border-left:3px solid var(--blue)}
+#v-mesh .ms-issue.st-warn{border-left-color:var(--yellow)}
+#v-mesh .ms-cand{display:flex; align-items:center; justify-content:space-between; gap:var(--s2); padding:8px 0; border-top:1px solid var(--hair)}
+#v-mesh .ms-cand:first-of-type{border-top:0}
+#v-mesh .ok{color:var(--green-t,var(--green)); font-weight:600}
+#v-mesh .ms-warn{color:var(--yellow-t,var(--yellow)); font-weight:600}
+#v-mesh .mnum{font-variant-numeric:tabular-nums}
+@media (max-width:960px){
+  #v-mesh .ms-grid{grid-template-columns:minmax(0,1fr)}
+  #v-mesh .ms-form{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:760px){
+  #v-mesh .ms-kpis{grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--s2)}
+  #v-mesh .ms-form{grid-template-columns:minmax(0,1fr)}
+}
+
+/* ---------- Visual Topology toolbar & lenses + Flow filter bar ---------- */
+#v-topo .tbar{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px}
+#v-topo .tbar-r{display:flex; flex-wrap:wrap; align-items:center; gap:8px}
+#v-topo .tsrch,#v-flows .fsrch{display:flex; align-items:center; gap:6px; height:32px; padding:0 10px; border-radius:999px; background:var(--card); box-shadow:var(--lift,0 0 0 1px var(--line)); color:var(--t3)}
+#v-topo .tsrch svg,#v-flows .fsrch svg{width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; flex:none}
+#v-topo .tsrch input,#v-flows .fsrch input{border:0; outline:0; background:none; color:var(--t1); width:170px; min-width:0; font:inherit}
+#v-topo .tzoom{display:inline-flex; gap:4px}
+#v-topo .tzoom .btn{height:30px; min-width:34px; padding:0 10px; border-color:transparent; background:var(--card); box-shadow:var(--lift,0 0 0 1px var(--line))}
+#v-topo #topoBox{overflow:auto}
+#v-topo svg.topo{transform-origin:top left; transition:transform .14s ease}
+#v-topo .node.dim{opacity:.22}
+#v-topo .node.hit rect{stroke:var(--blue); stroke-width:2.2}
+#v-topo .node.ap rect{stroke-dasharray:none; stroke:var(--purple)}
+#v-topo .node.nas rect{stroke:var(--cyan)}
+#v-topo .node.st-warn rect{stroke:var(--yellow); stroke-width:2}
+#v-topo .flow.fs-ok{stroke:var(--green)} #v-topo .flow.fs-mid{stroke:var(--yellow)} #v-topo .flow.fs-bad{stroke:var(--red)}
+#v-topo .flow.fap{stroke:var(--purple)} #v-topo .flow.fnas{stroke:var(--cyan)} #v-topo .flow.fwarn{stroke:var(--yellow)}
+#v-topo .elbl{font:600 10px/1 var(--font); fill:var(--t2)}
+#v-topo .elbl.st-warn{fill:var(--yellow-t,var(--yellow))}
+#v-flows .fbar2{display:flex; flex-wrap:wrap; align-items:center; gap:8px}
+#v-flows .fbar2 .xin{height:32px; width:auto; padding:0 10px; border-radius:999px; border:0; background:var(--card); box-shadow:var(--lift,0 0 0 1px var(--line))}
+#v-flows .fbar2 .chip{height:32px; padding:0 12px; border:0; border-radius:999px; background:var(--card); box-shadow:var(--lift,0 0 0 1px var(--line)); color:var(--t2); cursor:pointer; font-weight:500}
+#v-flows .fbar2 .chip.on{background:var(--blue-soft); color:var(--blue)}
+#v-flows .fbar2 .btn{height:32px; border-color:transparent; background:var(--card); box-shadow:var(--lift,0 0 0 1px var(--line))}
+#v-flows .fbar2 .btn[aria-pressed="true"]{background:var(--yellow); color:#111}
+@media (max-width:600px){
+  #v-topo .tsrch input,#v-flows .fsrch input{width:130px; font-size:15px}
+}
+
+/* ---------- USB NAS & DLNA Quick Panel (Settings #sNas) ---------- */
+#sNas .nas-drv{display:grid; gap:6px; padding:10px 0; border-top:1px solid var(--hair)}
+#sNas .nas-drv:first-child{border-top:0}
+#sNas .nas-top{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px}
+#sNas .nas-bar{height:5px; border-radius:999px; background:var(--track,var(--inset)); overflow:hidden}
+#sNas .nas-bar b{display:block; height:100%; border-radius:999px; background:var(--blue)}
+#sNas .nas-bar b.st-warn{background:var(--yellow)} #sNas .nas-bar b.bad{background:var(--red)}
+#sNas .nas-badge{display:inline-flex; align-items:center; height:20px; padding:0 7px; border-radius:999px; font-size:11px; font-weight:600; background:var(--inset); color:var(--t2)}
+#sNas .nas-badge.ok{background:color-mix(in srgb,var(--green) 16%,var(--inset)); color:var(--green-t,var(--green))}
+#sNas .nas-badge.st-warn{background:color-mix(in srgb,var(--yellow) 22%,var(--inset)); color:var(--yellow-t,var(--yellow))}
+#sNas .nas-acts{display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end}

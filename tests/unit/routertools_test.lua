@@ -37,3 +37,15 @@ T.test("wifienv / channel AI: AP_SCAN capability, CSA payload, survey TX, countr
   local docIN = { country = "IN", radios = { { id = "w0", band = "5", allowed = { { ch = 169 } } } } }
   T.same({ W.plan(docIN, { band = "5", ch = 169, width = 20 }, 1000, nil) }, { nil, "channel" })
 end)
+
+T.test("routertools: NAS parsers (MiniDLNA HTML, smbstatus, smartctl JSON)", function()
+  local dlna = RT.parse_minidlna_html("<tr><td>Audio files</td><td>68</td></tr><tr><td>Video files</td><td>142</td></tr><tr><td>Image files</td><td>410</td></tr>")
+  T.eq(dlna.audio, 68); T.eq(dlna.video, 142); T.eq(dlna.image, 410)
+
+  local smb = RT.parse_smbstatus("PID Username Group Machine Protocol Version\n1234 media users MacBook-Pro (ipv4:192.168.1.24:54321) SMB3_11\n")
+  T.eq(#smb, 1)
+  T.eq(smb[1], "192.168.1.24")
+
+  local smart = RT.parse_smart_summary('{"smart_status":{"passed":true},"temperature":{"current":38}}')
+  T.eq(smart.health, "PASSED"); T.eq(smart.temp_c, 38)
+end)

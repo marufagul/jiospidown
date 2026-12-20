@@ -94,7 +94,7 @@ Make and receive calls directly from a browser microphone (`https://router:9443/
 
 ### Settings
 
-Jio router services card (WAN VLAN / `464XLAT` / WED offload telemetry, one-click `stubby` DoT upstream switcher, USB mounts, Samba/MiniDLNA, SIP voice, USB printer, tunnels), **Speedtest & DPI bypass** (multi-stream Ookla CLI speedtest, `zapret` / `nfqws` strategy switcher + auto-probe, Path MTU check, Router LED dim/off/on, Ethernet port speed, IPv6 DAD guard, USB sharing service controls, bedtime parental schedules), router resources, Ad Blocker toggle/allowlist, recording & privacy toggles, cloud sync, Tailscale / WireGuard Home VPN (`wg_home`) / Cloudflare Tunnel setup, setup wizard deep links, and OpenWrt / custom dashboard authentication switcher.
+Jio router services card (WAN VLAN / `464XLAT` / WED offload telemetry, one-click `stubby` DoT upstream switcher including `Quad9 Unfiltered` and retired-resolver audit, USB mounts, Samba/MiniDLNA, SIP voice, USB printer, tunnels), **Edge Shield** (atomic instant-apply **CVE-2026-139281** IPv6 fragment guard, WAN ICMPv4/ICMPv6 ping toggles, live `dnsguard` self-heal watchdog + banner alert, stale IPv6 unreachable route sweep, PPPoE `PADT` fast reconnect, `mwan3`/Tailscale mark audit, `/etc/sysupgrade.conf` keep-list sync + browser `reset_epoch`), **Dynamic DNS** (7 active providers, retired services blocked, automatic CGNAT/double-NAT IPv4 gate keeping IPv6 active), **Uplinks & Modem** (friendly WAN label + uptime on Home, opt-in 2-hop ONT finder, drop history, USB modem MAC pin + IPv6 relay + power alert), **Speedtest & DPI bypass** (multi-stream Ookla CLI speedtest, `zapret` / `nfqws` strategy switcher + auto-probe, Path MTU check, Router LED dim/off/on, Ethernet port speed, IPv6 DAD guard, USB sharing service controls, bedtime parental schedules), router resources, Ad Blocker toggle/allowlist, recording & privacy toggles, cloud sync, Tailscale / WireGuard Home VPN (`wg_home`) / Cloudflare Tunnel setup, setup wizard deep links, and OpenWrt / custom dashboard authentication switcher.
 
 ![Settings](images/settings.png)
 
@@ -114,7 +114,9 @@ Jio router services card (WAN VLAN / `464XLAT` / WED offload telemetry, one-clic
 | Browser & SIP trunk calling | `jio-voice-core` (`jiospidown voice install`) | QR/manual SIP extension & mic check only |
 | Built-in WireGuard Home VPN | `wireguard-tools` + kernel `wireguard` | WireGuard toggle shows install hint |
 | Router Metrics (`/metrics`) | `/proc` + `/sys` (`hwmon` / `zram` / `ubi`) | Core CPU/RAM & mounts shown when sensors absent |
-| VPN Policy Routing (`/vpn`) | `nftables` (`fw4`) + `ip rule` + `wg` / `tailscale` | Tunnels listed read-only or ready for `.conf` import |
+| VPN Policy Routing (`/vpn`) | `nftables` (`fw4`) + `ip rule` + `wg` / `amneziawg` / `openvpn` / `tailscale` | Tunnels listed read-only or ready for `.conf`/`.ovpn` import |
+| Edge Shield & DDNS (`Settings`) | `nftables` (`fw4`) + `ip` / `sysupgrade.conf` | Safe defaults shown; retired DDNS/DoT flagged automatically |
+| Uplinks & USB Tether (`Settings`) | Optional `usb0` / `wwan0` + `uci` | Friendly WAN label, drop history & opt-in ONT finder still work |
 | Ookla Speedtest & Zapret DPI | Ookla `speedtest` CLI / `zapret` (`nfqws`) | Disabled with inline package/setup hint |
 | Mesh & satellites (`/mesh`) | `iw` / `lldpd` (optional) | Wired APs & ping monitor still work |
 | Verified auto-update | HTTPS (`uclient-fetch`/`wget`/`curl`), optional `usign` | Displays manual SSH upgrade command |

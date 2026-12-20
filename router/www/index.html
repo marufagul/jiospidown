@@ -409,8 +409,8 @@ dialog::backdrop{background:var(--shade)}
    and the value or control on the right. A sticky section index sits beside the column on wide screens. */
 [data-redesign] #v-settings .col{grid-template-columns:168px minmax(0,720px); justify-content:center; column-gap:48px; row-gap:0; padding-top:24px}
 [data-redesign] #v-settings .scol.scol{display:contents}   /* beats the 1100/760 px column rules in views.css */
-[data-redesign] #sRouter{order:1} [data-redesign] #sRes{order:2} [data-redesign] #sNas{order:3} [data-redesign] #sTools{order:4} [data-redesign] #sJioC{order:5} [data-redesign] #sAd{order:6} [data-redesign] #sAllow{order:7}
-[data-redesign] #sBlk{order:8} [data-redesign] #sRec{order:9} [data-redesign] #sRemoteC{order:10} [data-redesign] #sUpd{order:11} [data-redesign] #sSetup{order:12} [data-redesign] #sBrowser{order:13}
+[data-redesign] #sRouter{order:1} [data-redesign] #sRes{order:2} [data-redesign] #sShield{order:3} [data-redesign] #sDdns{order:4} [data-redesign] #sUplinks{order:5} [data-redesign] #sNas{order:6} [data-redesign] #sTools{order:7} [data-redesign] #sJioC{order:8} [data-redesign] #sAd{order:9} [data-redesign] #sAllow{order:10}
+[data-redesign] #sBlk{order:11} [data-redesign] #sRec{order:12} [data-redesign] #sRemoteC{order:13} [data-redesign] #sUpd{order:14} [data-redesign] #sSetup{order:15} [data-redesign] #sBrowser{order:16}
 [data-redesign] #v-settings .scol > .card2,[data-redesign] #v-settings #sBrowser{grid-column:2; position:relative; margin:68px 0 0; padding:0 16px; gap:0;
   background:var(--tile); border-radius:12px; box-shadow:0 0 0 1px var(--hair), 0 1px 2px rgba(0,0,0,.04); scroll-margin-top:64px}
 [data-redesign] #v-settings #sRouter{margin-top:40px}
@@ -455,7 +455,7 @@ dialog::backdrop{background:var(--shade)}
 [data-redesign] #v-settings #allowErr:not(:empty){padding-bottom:12px; margin-top:-4px}
 [data-redesign] #v-settings .capnote{padding:12px 0}
 /* section index */
-[data-redesign] #v-settings .sidx{display:flex; flex-direction:column; gap:2px; grid-column:1; grid-row:1 / span 13; align-self:start; position:sticky; top:24px; margin-top:4px}
+[data-redesign] #v-settings .sidx{display:flex; flex-direction:column; gap:2px; grid-column:1; grid-row:1 / span 16; align-self:start; position:sticky; top:24px; margin-top:4px}
 [data-redesign] #v-settings .sidx a{display:flex; align-items:center; height:32px; padding:0 12px; border-radius:8px; color:var(--t2); text-decoration:none; font-weight:500}
 [data-redesign] #v-settings .sidx a:hover{background:var(--hover); color:var(--t1)}
 [data-redesign] #v-settings .sidx a.on{background:var(--tile); color:var(--t1); box-shadow:0 0 0 1px var(--hair)}
@@ -537,6 +537,7 @@ dialog::backdrop{background:var(--shade)}
               <div class="spk t" id="hSpark" tabindex="0"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><polygon/><polyline/></svg><i></i></div>
             </div>
             <div class="kv" id="hKv"></div>
+            <div id="dashVpnStrip" class="dvpn-strip" hidden></div>
             <p class="note" id="hFoot" style="margin:0"></p>
           </div>
           <div class="card2" id="cardH">
@@ -751,7 +752,7 @@ dialog::backdrop{background:var(--shade)}
       <section class="view nv" id="v-settings" aria-label="Settings"><div class="col fw">
         <h1 class="sr">Settings</h1>
         <nav class="sidx" id="sIdx" aria-label="Settings sections">
-          <a href="#sRouter">Router</a><a href="#sNas">USB NAS &amp; DLNA</a><a href="#sTools">Speed &amp; DPI</a><a href="#sJioC">Services</a><a href="#sAd">Ad blocker</a><a href="#sBlk">Blocked devices</a><a href="#sRec">Recording</a><a href="#sRemoteC">Remote access</a><a href="#sUpd">Updates</a><a href="#sSetup">Setup</a><a href="#sBrowser">This browser</a>
+          <a href="#sRouter">Router</a><a href="#sShield">Edge Shield</a><a href="#sDdns">Dynamic DNS</a><a href="#sUplinks">Uplinks</a><a href="#sNas">USB NAS &amp; DLNA</a><a href="#sTools">Speed &amp; DPI</a><a href="#sJioC">Services</a><a href="#sAd">Ad blocker</a><a href="#sBlk">Blocked devices</a><a href="#sRec">Recording</a><a href="#sRemoteC">Remote access</a><a href="#sUpd">Updates</a><a href="#sSetup">Setup</a><a href="#sBrowser">This browser</a>
         </nav>
         <div class="scol c1">
           <div class="card2" id="sRouter">
@@ -762,6 +763,18 @@ dialog::backdrop{background:var(--shade)}
           <div class="card2" id="sRemoteC">
             <div class="th"><h2>Remote access</h2><div class="r"><button class="btn2 ghost" data-go="remote">Manage</button></div></div>
             <div class="kv" id="sRemote"><div><span class="k">Checking…</span><span class="v"></span></div></div>
+          </div>
+          <div class="card2" id="sShield">
+            <div class="th"><h2>Edge Shield</h2><span class="note">Applies immediately with rollback</span></div>
+            <div class="kv ctl" id="sShieldBody"><div><span class="k">Edge Shield</span><span class="v muted">Loading…</span></div></div>
+          </div>
+          <div class="card2" id="sDdns">
+            <div class="th"><h2>Dynamic DNS</h2><span class="note" id="sDdnsNote">Active providers only</span></div>
+            <div id="sDdnsBody"><div class="note">Loading…</div></div>
+          </div>
+          <div class="card2" id="sUplinks">
+            <div class="th"><h2>Uplinks &amp; Modem</h2><span class="note">WAN labels, ONT finder &amp; USB tether</span></div>
+            <div class="kv ctl" id="sUplinksBody"><div><span class="k">Uplinks &amp; Modem</span><span class="v muted">Loading…</span></div></div>
           </div>
           <div class="card2" id="sNas">
             <div class="th"><h2>USB NAS &amp; DLNA</h2><span class="note" id="sNasNote">External storage &amp; media</span></div>
@@ -911,5 +924,6 @@ dialog::backdrop{background:var(--shade)}
 <script src="vpn.js"></script>
 <script src="update.js"></script>
 <script src="mesh.js"></script>
+<script src="netguard.js"></script>
 </body>
 </html>

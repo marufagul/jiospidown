@@ -368,6 +368,19 @@ function callPage(routes) {
   GMS.renderAll();
   ok("mesh: renderAll renders nodes, 802.11s peers & 802.11k/v/r matrix",
     els.msNodesCard.innerHTML.includes("Study AP") && els.msPeersCard.innerHTML.includes("ESTAB") && els.msRoamCard.innerHTML.includes("4f57"));
+
+  ok("kit: ipPill wraps long IPv6 into copy-pill button and keeps IPv4 plain",
+    K.ipPill("2409:40d2:114a:1234:abcd:ef01:2345:6789").includes("data-ipcopy") && !K.ipPill("192.168.1.1").includes("data-ipcopy"));
+
+  const storeMap = { jiospidown_epoch: "1", jiospidown_ui: '{"x":1}' };
+  const lsMock = { getItem: k => storeMap[k] ?? null, setItem: (k, v) => { storeMap[k] = String(v); }, removeItem: k => { delete storeMap[k]; } };
+  const K2 = page(["kit.js"], { ...domStub, localStorage: lsMock }).JIOSPIDOWN_KIT;
+  check("kit: resetEpochCheck clears stale UI state on epoch bump",
+    [K2.resetEpochCheck(2), storeMap.jiospidown_ui ?? null, storeMap.jiospidown_epoch],
+    [true, null, "2"]);
+
+  ok("vpn: dashSummary returns client tunnels only",
+    Array.isArray(GV.dashSummary()) && GV.dashSummary().length === 1 && GV.dashSummary()[0].id === "wg_proton");
 }
 
 console.log(failed ? `ui: ${failed} of ${n} failed` : `ui: ${n} passed`);

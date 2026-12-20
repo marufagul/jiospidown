@@ -28,7 +28,32 @@ M.PRESETS = {
       { address = "94.140.15.15", tls_auth_name = "dns.adguard-dns.com" },
     },
   },
+  quad9_unfiltered = {
+    label = "Quad9 Unfiltered",
+    resolvers = {
+      { address = "9.9.9.10", tls_auth_name = "dns10.quad9.net" },
+      { address = "149.112.112.10", tls_auth_name = "dns10.quad9.net" },
+    },
+  },
 }
+
+-- Retired / closed public DoT resolvers flagged during hygiene audit
+M.RETIRED = {
+  ["dns.mullvad.net"] = "Mullvad public DNS retired; switch to Cloudflare, Quad9, or AdGuard.",
+  ["194.242.2.2"] = "Legacy public resolver endpoint retired.",
+  ["194.242.2.3"] = "Legacy public resolver endpoint retired.",
+}
+
+function M.audit_retired(resolvers)
+  local warns = {}
+  for _, r in ipairs(resolvers or {}) do
+    local a = tostring(r.address or "")
+    local h = tostring(r.tls_auth_name or ""):lower()
+    if M.RETIRED[h] then warns[#warns + 1] = { target = h, reason = M.RETIRED[h] }
+    elseif M.RETIRED[a] then warns[#warns + 1] = { target = a, reason = M.RETIRED[a] } end
+  end
+  return warns
+end
 
 M.KINDS = {
   dot_preset = function(v)
@@ -48,6 +73,7 @@ local function classify(res)
   local a, h = tostring(first.address or ""), tostring(first.tls_auth_name or ""):lower()
   if a == "1.1.1.1" or a == "1.0.0.1" or h == "cloudflare-dns.com" then return "Cloudflare", "cloudflare" end
   if a == "9.9.9.9" or a == "149.112.112.112" or h == "dns.quad9.net" then return "Quad9", "quad9" end
+  if a == "9.9.9.10" or a == "149.112.112.10" or h == "dns10.quad9.net" then return "Quad9 Unfiltered", "quad9_unfiltered" end
   if a == "94.140.14.14" or a == "94.140.15.15" or h == "dns.adguard-dns.com" then return "AdGuard Public", "adguard" end
   return "Custom DoT", "custom"
 end
@@ -84,6 +110,7 @@ function M.parse(uci_stubby, uci_dhcp, pid_out, has_init)
     upstream_count = #res,
     auth_host = res[1] and res[1].tls_auth_name or nil,
     dnsmasq_forwarded = wired_to_stubby,
+    retired_warnings = M.audit_retired(res),
   }
 end
 

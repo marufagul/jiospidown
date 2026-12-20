@@ -152,5 +152,26 @@ function downloadCSV(filename, columns, rows) {
   return csv;
 }
 
-(typeof window !== 'undefined' ? window : globalThis).JIOSPIDOWN_KIT = { $, esc, arr, obj, plural, dkey, ago, SI, si, pcols, toast, copyText, ui, saveUI, setTheme, redact, redaction, csvCell, downloadCSV };
+/* ---------- Truncated IPv6 copy-pill & factory-reset browser epoch ---------- */
+function ipPill(addr) {
+  const s = String(addr ?? '').trim();
+  if (!s) return '—';
+  if (!s.includes(':') || s.length <= 22) return `<span class="sen">${esc(s)}</span>`;
+  return `<button type="button" class="ip-pill sen" data-ipcopy="${esc(s)}" title="${esc(s)} — click to copy" aria-label="Copy address ${esc(s)}"><span class="ip-pill-t">${esc(s)}</span></button>`;
+}
+function resetEpochCheck(epoch) {
+  if (epoch == null || typeof localStorage === 'undefined') return false;
+  const key = 'jiospidown_epoch';
+  const prev = localStorage.getItem(key);
+  const cur = String(epoch);
+  if (prev !== null && prev !== cur) {
+    try { localStorage.removeItem('jiospidown_ui'); localStorage.removeItem('jiospidown_health'); } catch (e) {}
+    localStorage.setItem(key, cur);
+    return true;
+  }
+  if (prev === null) { try { localStorage.setItem(key, cur); } catch (e) {} }
+  return false;
+}
+
+(typeof window !== 'undefined' ? window : globalThis).JIOSPIDOWN_KIT = { $, esc, arr, obj, plural, dkey, ago, SI, si, pcols, toast, copyText, ui, saveUI, setTheme, redact, redaction, csvCell, downloadCSV, ipPill, resetEpochCheck };
 })();

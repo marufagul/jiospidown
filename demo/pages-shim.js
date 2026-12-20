@@ -286,6 +286,16 @@
       return jsonRes(u);
     }
     if (op === 'update_install') return jsonRes({ ok: true, job: { state: 'running', step: 'Demo mode — no changes made' } });
+    if (op === 'shield_status' || op === 'shield_set') return jsonRes(DB.shield || { v: 1, kernel: '6.6.63', v6_frag_vuln: true, v6_frag_guard: true, wan_ping_v4: true, wan_ping_v6: false, dnsguard: { enabled: true, ok: true, rtt_ms: 6.4, fallback: false }, pppoe_padt: false, pppoe_sessions: [], stale_v6_routes: [], mark_audit: { conflict: false }, keeplist_missing: 0, reset_epoch: 1 });
+    if (op === 'sweep_v6_routes' || op === 'pppoe_padt' || op === 'keeplist_sync' || op === 'reset_epoch_bump') return jsonRes({ ok: true, removed: 0, added: 0, sessions: 0 });
+    if (op === 'ddns_status' || op === 'ddns_save' || op === 'ddns_del' || op === 'ddns_sync') return jsonRes(DB.ddns || { v: 1, providers: [{ id: 'duckdns', label: 'DuckDNS' }, { id: 'cloudflare', label: 'Cloudflare DNS' }], nat4: { status: 'cgnat' }, entries: [] });
+    if (op === 'uplinks_status' || op === 'uplink_label' || op === 'ont_scan_set' || op === 'usb_pin_mac') return jsonRes(DB.uplinks || { v: 1, labels: { wan: 'Primary Fiber' }, ont_scan_enabled: false, last_ont: null, usb_modems: [], usb_pins: {}, usb_power_warnings: [], drops: [] });
+    if (op === 'ont_probe') return jsonRes({ reachable: false });
+    if (op === 'vpn_import_awg' || op === 'vpn_import_ovpn') {
+      const vp = DB.vpn || { v: 1, tunnels: [], split: { groups: [], enabled_groups: [] }, audit: {} };
+      vp.tunnels.push({ id: body.id, name: body.label || body.id, kind: op === 'vpn_import_awg' ? 'amneziawg' : 'openvpn', role: 'client', ifname: body.id, up: false, enabled: true, endpoint: '198.51.100.20:51820', mtu: 1380, route_all: false, last_handshake: 0, rx_bytes: 0, tx_bytes: 0, kill_switch: false, ipv6_leak_shield: true, dns_via_vpn: false, devices: [] });
+      return jsonRes(vp);
+    }
     if (op === 'mesh_status' || op.startsWith('mesh_')) {
       const ms = DB.mesh || (DB.mesh = { v: 1, nodes: [{ id: 'self', name: 'Main Router', self: true, state: 'ok', clients: 8, radios: [], roam: { ft_r: true, md: '4f57', rrm_k: true, bss_v: true, steering: 'usteer' } }], mesh_peers: [], mesh_mpath: [], lldp: [], roaming_audit: { matrix: [], issues: [] }, channel_advice: [], moves_today: [], ping_pong: [], candidates: [] });
       if (op === 'mesh_add' && body.id) {

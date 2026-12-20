@@ -197,6 +197,8 @@ ACTIONS = {
     'vpn_toggle': {'id': vpn_id, 'enabled': vbool, 'keep_blocked?': vbool, 'allow_direct?': vbool},
     'vpn_policy': {'id': vpn_id, 'kill_switch?': vbool, 'ipv6_leak_shield?': vbool, 'dns_via_vpn?': vbool, 'dns_ip?': ip4, 'dns_ip2?': ip4, 'block_dot?': vbool, 'devices?': vpn_macs},
     'vpn_import_wg': {'id': vpn_id, 'label?': vpn_label, 'conf': vpn_conf},
+    'vpn_import_awg': {'id': vpn_id, 'label?': vpn_label, 'conf': vpn_conf},
+    'vpn_import_ovpn': {'id': vpn_id, 'label?': vpn_label, 'conf': vpn_conf},
     'vpn_del': {'id': vpn_id},
     'vpn_split_set': {'tunnel_id?': vpn_id, 'enabled_groups?': vpn_str_list, 'custom_bypass?': vpn_str_list, 'custom_vpn?': vpn_str_list},
     'vpn_probe': {'id': vpn_id},
@@ -206,6 +208,18 @@ ACTIONS = {
     'mesh_add': {'id': vpn_id, 'name': vpn_label, 'ip4': ip4, 'mac?': mac, 'mode': name, 'parent?': vpn_id},
     'mesh_del': {'id': vpn_id},
     'mesh_probe': {'ip4': ip4},
+    'shield_set': {'v6_frag_guard?': vbool, 'wan_ping_v4?': vbool, 'wan_ping_v6?': vbool, 'dnsguard?': vbool, 'pppoe_padt?': vbool},
+    'sweep_v6_routes': {},
+    'pppoe_padt': {},
+    'keeplist_sync': {},
+    'reset_epoch_bump': {},
+    'ddns_save': {'id': vpn_id, 'provider': name, 'hostname': domain, 'zone?': name, 'token?': token, 'ipv4?': vbool, 'ipv6?': vbool, 'enabled?': vbool},
+    'ddns_del': {'id': vpn_id},
+    'ddns_sync': {'id': vpn_id},
+    'uplink_label': {'ifname': name, 'label': vpn_label},
+    'ont_scan_set': {'enabled': vbool},
+    'ont_probe': {},
+    'usb_pin_mac': {'ifname': name, 'mac': mac, 'ipv6_relay?': vbool},
 }
 
 def validate(action, args):

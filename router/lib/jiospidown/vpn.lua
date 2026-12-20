@@ -109,6 +109,85 @@ function M.parse_wg_conf(text)
   return out
 end
 
+-- Return true if an IPv6 address is link-local, loopback, unspecified, or ULA (private — never public router sender)
+function M.is_private_v6(ip6)
+  if type(ip6) ~= "string" then return true end
+  local s = ip6:lower():gsub("^%s+", ""):gsub("/%d+$", ""):gsub("%s+$", "")
+  if s == "" or s == "::" or s == "::1" then return true end
+  if s:match("^fe[89ab]%x:") or s:match("^f[cd]%x%x:") or s:match("^fc00:") or s:match("^fd00:") then return true end
+  return false
+end
+
+-- Remove orphan references to deleted/unknown tunnels from policy (pins, split target, dashboard)
+function M.prune_orphan_refs(pol, tunnels)
+  if type(pol) ~= "table" then return pol, 0 end
+  local live = {}
+  for _, t in ipairs(tunnels or {}) do if t.id then live[t.id] = true end end
+  local removed = 0
+  if pol.split_tunnel_id and not live[pol.split_tunnel_id] then
+    pol.split_tunnel_id = nil
+    removed = removed + 1
+  end
+  if type(pol.pinned_dash) == "table" then
+    local kept = {}
+    for _, id in ipairs(pol.pinned_dash) do
+      if live[id] then kept[#kept + 1] = id else removed = removed + 1 end
+    end
+    pol.pinned_dash = kept
+  end
+  return pol, removed
+end
+
+-- Parse AmneziaWG .conf (WireGuard + DPI obfuscation params Jc/Jmin/Jmax/S1/S2/H1-H4)
+function M.parse_awg_conf(text)
+  local base, why = M.parse_wg_conf(text)
+  if not base then return nil, why end
+  base.obf = {}
+  for line in (text or ""):gmatch("[^\r\n]+") do
+    local k, v = line:gsub("^%s+", ""):gsub("%s*#.*$", ""):match("^([A-Za-z0-9]+)%s*=%s*(%d+)$")
+    if k then
+      local kl = k:lower()
+      if kl == "jc" or kl == "jmin" or kl == "jmax" or kl == "s1" or kl == "s2" or kl == "h1" or kl == "h2" or kl == "h3" or kl == "h4" then
+        base.obf[kl] = tonumber(v)
+      end
+    end
+  end
+  return base
+end
+
+-- Parse OpenVPN client .ovpn text safely (zero shell interpolation, detects required TLS/auth blobs)
+function M.parse_ovpn_conf(text)
+  if type(text) ~= "string" or #text < 20 or #text > 65536 then return nil, "conf_size" end
+  local out = { has_ca = false, has_cert = false, has_key = false, has_tls_auth = false, proto = "udp", port = 1194 }
+  for line in text:gmatch("[^\r\n]+") do
+    local s = line:gsub("^%s+", ""):gsub("%s+$", "")
+    if s ~= "" and s:sub(1, 1) ~= "#" and s:sub(1, 1) ~= ";" then
+      local rhost, rport, rproto = s:match("^remote%s+([%w%.%-]+)%s*(%d*)%s*(%w*)")
+      if rhost and not out.remote_host and not rhost:find("..", 1, true) then
+        out.remote_host = rhost
+        if rport ~= "" then
+          local pn = tonumber(rport)
+          if pn and pn >= 1 and pn <= 65535 then out.port = math.floor(pn) end
+        end
+        if rproto == "tcp" or rproto == "tcp-client" then out.proto = "tcp" end
+      elseif s:match("^proto%s+tcp") then out.proto = "tcp"
+      elseif s:match("^proto%s+udp") then out.proto = "udp"
+      elseif s:match("^dev%s+tap") then out.dev = "tap"
+      elseif s:match("^dev%s+tun") then out.dev = "tun"
+      elseif s:match("^cipher%s+([%w%-]+)") then out.cipher = s:match("^cipher%s+([%w%-]+)")
+      elseif s:match("^<ca>") then out.has_ca = true
+      elseif s:match("^<cert>") then out.has_cert = true
+      elseif s:match("^<key>") then out.has_key = true
+      elseif s:match("^<tls%-crypt") or s:match("^<tls%-auth") then out.has_tls_auth = true
+      elseif s:match("^auth%-user%-pass") then out.auth_user_pass = true
+      end
+    end
+  end
+  if not out.remote_host then return nil, "missing_remote" end
+  if not out.has_ca then return nil, "missing_ca" end
+  return out
+end
+
 -- Parse `wg show all dump` (tab-separated) per interface
 function M.parse_wg_all_dump(text)
   local ifaces = {}
@@ -180,7 +259,8 @@ function M.build_nft(tunnels, policy, ctx)
       if tpol.kill_switch and not tun.up then
         ks_rules[#ks_rules + 1] = string.format('    iifname "%s" ether saddr @%s oifname != "lo" reject with icmp type admin-prohibited counter comment "jiospidown VPN kill switch"', lan_if, setn)
       end
-      if tpol.ipv6_leak_shield ~= false and not tun.has_v6 then
+      -- Guardrail: devices pinned by IPv4-only rule ALWAYS drop IPv6 egress so v6 cannot bypass tunnel silently
+      if tpol.ipv4_only_pin == true or (tpol.ipv6_leak_shield ~= false and not tun.has_v6) then
         v6_rules[#v6_rules + 1] = string.format('    iifname "%s" ether saddr @%s meta nfproto ipv6 oifname "%s" reject with icmpv6 admin-prohibited counter comment "jiospidown IPv6 leak shield"', lan_if, setn, wan_if)
       end
       local dns_ip = valid_ip4(tpol.dns_ip or tun.dns_ip)
@@ -489,6 +569,39 @@ end
 local function apply_pbr(cfg, data_dir, run_dir)
   local pol = M.load_policy(data_dir)
   local tunnels = M.discover_tunnels(pol, run_dir)
+  -- Include imported AmneziaWG / OpenVPN entries stored in policy even when daemon isn't running
+  local seen_ids = {}
+  for _, t in ipairs(tunnels) do seen_ids[t.id] = true end
+  for id, tp in pairs(pol.tunnels or {}) do
+    if not seen_ids[id] and (tp.kind == "amneziawg" or tp.kind == "openvpn") then
+      tunnels[#tunnels + 1] = {
+        id = id,
+        name = tp.label or id,
+        kind = tp.kind,
+        role = "client",
+        ifname = id,
+        up = false,
+        enabled = tp.enabled ~= false,
+        endpoint = tp.endpoint,
+        dns_ip = valid_ip4(tp.dns_ip),
+        dns_ip2 = valid_ip4(tp.dns_ip2),
+        has_v6 = false,
+        mtu = tp.mtu or 1420,
+        route_all = false,
+        last_handshake = 0,
+        rx_bytes = 0,
+        tx_bytes = 0,
+        kill_switch = tp.kill_switch == true,
+        ipv6_leak_shield = tp.ipv6_leak_shield ~= false,
+        dns_via_vpn = tp.dns_via_vpn == true,
+        block_dot = tp.block_dot == true,
+        obf = tp.obf,
+        devices = tp.devices or {},
+      }
+    end
+  end
+  local _, pruned = M.prune_orphan_refs(pol, tunnels)
+  if pruned > 0 and not sys.replay then save_policy(data_dir, pol) end
   -- Clear prior fwmark ip rules safely (prio 30110..30119)
   for i = 1, 9 do
     sys.exec(string.format("ip rule del pref %d 2>/dev/null", PRIO_BASE + i))
@@ -534,6 +647,39 @@ function M.status(ctx)
   local run_dir = ctx.run or cfg.run_dir or "/tmp/jiospidown"
   local pol = M.load_policy(data_dir)
   local tunnels = M.discover_tunnels(pol, run_dir)
+  -- Include imported AmneziaWG / OpenVPN entries stored in policy even when daemon isn't running
+  local seen_ids = {}
+  for _, t in ipairs(tunnels) do seen_ids[t.id] = true end
+  for id, tp in pairs(pol.tunnels or {}) do
+    if not seen_ids[id] and (tp.kind == "amneziawg" or tp.kind == "openvpn") then
+      tunnels[#tunnels + 1] = {
+        id = id,
+        name = tp.label or id,
+        kind = tp.kind,
+        role = "client",
+        ifname = id,
+        up = false,
+        enabled = tp.enabled ~= false,
+        endpoint = tp.endpoint,
+        dns_ip = valid_ip4(tp.dns_ip),
+        dns_ip2 = valid_ip4(tp.dns_ip2),
+        has_v6 = false,
+        mtu = tp.mtu or 1420,
+        route_all = false,
+        last_handshake = 0,
+        rx_bytes = 0,
+        tx_bytes = 0,
+        kill_switch = tp.kill_switch == true,
+        ipv6_leak_shield = tp.ipv6_leak_shield ~= false,
+        dns_via_vpn = tp.dns_via_vpn == true,
+        block_dot = tp.block_dot == true,
+        obf = tp.obf,
+        devices = tp.devices or {},
+      }
+    end
+  end
+  local _, pruned = M.prune_orphan_refs(pol, tunnels)
+  if pruned > 0 and not sys.replay then save_policy(data_dir, pol) end
   local ov = cfg and cfg.quirks and cfg.quirks.flow_off == true or (sys.uci_show("firewall") or ""):find("flow_offloading='1'", 1, true) ~= nil
   local active_cnt, pinned_cnt = 0, 0
   for _, t in ipairs(tunnels) do
@@ -600,8 +746,10 @@ end
 
 M.COMMANDS = {
   vpn_toggle = { args = { id = "vpn_id", enabled = "bool", keep_blocked = "bool?", allow_direct = "bool?" } },
-  vpn_policy = { args = { id = "vpn_id", kill_switch = "bool?", ipv6_leak_shield = "bool?", dns_via_vpn = "bool?", dns_ip = "ip4?", dns_ip2 = "ip4?", block_dot = "bool?", devices = "vpn_macs?" } },
+  vpn_policy = { args = { id = "vpn_id", kill_switch = "bool?", ipv6_leak_shield = "bool?", dns_via_vpn = "bool?", dns_ip = "ip4?", dns_ip2 = "ip4?", block_dot = "bool?", ipv4_only_pin = "bool?", devices = "vpn_macs?" } },
   vpn_import_wg = { args = { id = "vpn_id", label = "vpn_label?", conf = "vpn_conf" } },
+  vpn_import_awg = { args = { id = "vpn_id", label = "vpn_label?", conf = "vpn_conf" } },
+  vpn_import_ovpn = { args = { id = "vpn_id", label = "vpn_label?", conf = "vpn_conf" } },
   vpn_del = { args = { id = "vpn_id" } },
   vpn_split_set = { args = { tunnel_id = "vpn_id?", enabled_groups = "vpn_str_list?", custom_bypass = "vpn_str_list?", custom_vpn = "vpn_str_list?" } },
   vpn_probe = { args = { id = "vpn_id" } },
@@ -646,6 +794,7 @@ function M.handlers(ctx)
     if a.dns_ip ~= nil then tp.dns_ip = a.dns_ip end
     if a.dns_ip2 ~= nil then tp.dns_ip2 = a.dns_ip2 end
     if a.block_dot ~= nil then tp.block_dot = a.block_dot end
+    if a.ipv4_only_pin ~= nil then tp.ipv4_only_pin = a.ipv4_only_pin end
     if a.devices ~= nil then
       -- ensure a MAC isn't assigned to multiple outbound tunnels simultaneously
       local mv = {}
@@ -670,7 +819,10 @@ function M.handlers(ctx)
     local parsed, why = M.parse_wg_conf(a.conf)
     if not parsed then return nil, why end
     local pol = M.load_policy(data_dir)
-    pol.tunnels[a.id] = pol.tunnels[a.id] or { enabled = true, devices = {}, ipv6_leak_shield = true }
+    -- Guardrail: imported tunnel starts enabled for policy routing, NEVER with Route All enabled
+    pol.tunnels[a.id] = pol.tunnels[a.id] or { enabled = true, route_all = false, devices = {}, ipv6_leak_shield = true }
+    pol.tunnels[a.id].enabled = true
+    pol.tunnels[a.id].route_all = false
     if a.label then pol.tunnels[a.id].label = a.label end
     if parsed.dns then pol.tunnels[a.id].dns_ip = parsed.dns end
     save_policy(data_dir, pol)
@@ -699,9 +851,45 @@ function M.handlers(ctx)
     return M.status(ctx)
   end
 
+  function H.vpn_import_awg(a)
+    if a.id == "wg_home" or a.id == "lan" or a.id == "wan" then return nil, "reserved_ifname" end
+    local parsed, why = M.parse_awg_conf(a.conf)
+    if not parsed then return nil, why end
+    local pol = M.load_policy(data_dir)
+    pol.tunnels[a.id] = {
+      enabled = true, route_all = false, kind = "amneziawg",
+      label = a.label or a.id,
+      endpoint = parsed.endpoint_host .. ":" .. tostring(parsed.endpoint_port),
+      dns_ip = parsed.dns, mtu = parsed.mtu or 1380, obf = parsed.obf,
+      devices = {}, ipv6_leak_shield = true,
+    }
+    save_policy(data_dir, pol)
+    return M.status(ctx)
+  end
+
+  function H.vpn_import_ovpn(a)
+    if a.id == "wg_home" or a.id == "lan" or a.id == "wan" then return nil, "reserved_ifname" end
+    local parsed, why = M.parse_ovpn_conf(a.conf)
+    if not parsed then return nil, why end
+    local pol = M.load_policy(data_dir)
+    pol.tunnels[a.id] = {
+      enabled = true, route_all = false, kind = "openvpn",
+      label = a.label or a.id,
+      endpoint = parsed.remote_host .. ":" .. tostring(parsed.port) .. "/" .. parsed.proto,
+      mtu = 1400, devices = {}, ipv6_leak_shield = true,
+    }
+    save_policy(data_dir, pol)
+    if not sys.replay then
+      sys.writef((data_dir or ".") .. "/ovpn_" .. a.id .. ".ovpn", a.conf)
+      sys.exec("chmod 0600 '" .. (data_dir or ".") .. "/ovpn_" .. a.id .. ".ovpn' >/dev/null 2>&1")
+    end
+    return M.status(ctx)
+  end
+
   function H.vpn_del(a)
     local pol = M.load_policy(data_dir)
     pol.tunnels[a.id] = nil
+    M.prune_orphan_refs(pol, M.discover_tunnels(pol, run_dir))
     save_policy(data_dir, pol)
     if not sys.replay and a.id ~= "wg_home" and a.id ~= "tailscale0" then
       sys.exec("ifdown " .. a.id .. " >/dev/null 2>&1; uci -q delete network." .. a.id .. "; uci -q delete network.wgpeer_" .. a.id .. "; uci -q commit network")

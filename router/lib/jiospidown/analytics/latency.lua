@@ -55,4 +55,30 @@ function M.probe_host(host, ping_fn, st, tcp_fn)
   return nil, "icmp"
 end
 
+-- Trimmed median helper (eliminates single-packet spike noise)
+function M.median(rtts)
+  local ok = {}
+  for _, v in ipairs(rtts or {}) do
+    if type(v) == "number" and v == v then ok[#ok + 1] = v end
+  end
+  if #ok == 0 then return nil end
+  table.sort(ok)
+  local mid = math.floor((#ok + 1) / 2)
+  if #ok % 2 == 1 then return r1(ok[mid]) end
+  return r1((ok[mid] + ok[mid + 1]) / 2)
+end
+
+-- Execute 3 probes against host and return median RTT, method, and full stats
+function M.probe_median3(host, ping_fn, st, tcp_fn)
+  local samples, method = {}, "icmp"
+  for _ = 1, 3 do
+    local v, m = M.probe_host(host, ping_fn, st, tcp_fn)
+    samples[#samples + 1] = v
+    if m then method = m end
+  end
+  local stats = M.cycle_stats(samples, method)
+  stats.median = M.median(samples)
+  return stats.median, method, stats
+end
+
 return M

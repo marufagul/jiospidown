@@ -49,3 +49,18 @@ T.test("routertools: NAS parsers (MiniDLNA HTML, smbstatus, smartctl JSON)", fun
   local smart = RT.parse_smart_summary('{"smart_status":{"passed":true},"temperature":{"current":38}}')
   T.eq(smart.health, "PASSED"); T.eq(smart.temp_c, 38)
 end)
+
+T.test("latency median-of-3, dot retired audit & wifienv closed-loop move verifier", function()
+  local LAT = require "jiospidown.analytics.latency"
+  T.eq(LAT.median({ 120, 14, 15 }), 15)
+  T.eq(LAT.median({ 10, 20, nil }), 15)
+
+  local DOT = require "jiospidown.jio.dot"
+  local rw = DOT.audit_retired({ { address = "194.242.2.2", tls_auth_name = "dns.mullvad.net" } })
+  T.eq(#rw, 1)
+
+  T.eq(W.supports_ap_scan("Device supports AP mode scan."), true)
+  T.eq(W.eval_move({ survey_tx_ms = 100, stations = 10 }, { enabled = true, survey_tx_ms = 100, stations = 10 }, 70), "rollback")
+  T.eq(W.eval_move({ survey_tx_ms = 100, stations = 10 }, { enabled = true, survey_tx_ms = 180, stations = 8 }, 310), "ok")
+  T.eq(W.eval_move({ survey_tx_ms = 100, stations = 10 }, { enabled = true, survey_tx_ms = 180, stations = 5 }, 310), "rollback")
+end)

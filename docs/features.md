@@ -32,9 +32,15 @@ Live 1-second router health telemetry (`Live 3m`, `Last hour`, `Last 24 hours`) 
 
 ### VPN & policy routing
 
-Multi-tunnel control plane discovering kernel WireGuard clients and Tailscale exit nodes. On OpenWrt routers, provides inline WireGuard `.conf` import (`route_allowed_ips='0'`), per-device `nftables` policy routing with `fw4` flow-offload bypass (`ct mark`), **Strict Kill Switch**, dual-stack **IPv6 Leak Shield**, Tunnel DNS vs router DoT/Adblock toggle, curated **App & Domain Split-Tunneling** (`Indian Banking & UPI`, `AI Assistants`, `Streaming`, `Developer & Cloud`), and live RTT probing. In Companion mode, safely falls back to read-only host VPN interface visibility (`wg` / `tun` / `tailscale`).
+Multi-tunnel control plane discovering kernel WireGuard clients and Tailscale exit nodes. On OpenWrt routers, provides inline WireGuard `.conf` import (`route_allowed_ips='0'`), per-device `nftables` policy routing with `fw4` flow-offload bypass (`ct mark`), **Strict Kill Switch** + boot-time `forward`/`input 53` DNS guard, dual-stack **IPv6 Leak Shield**, **DoT / DoQ (port 853) Guard**, failover `dns_ip2`, **6-vector Leak & Kill-Switch Self-Test** (`A+`–`FAIL` grade, live `nft` counters, one-click Fix buttons), `mwan3`/port-forward conflict audit, curated **App & Domain Split-Tunneling** (`Indian Banking & UPI`, `AI Assistants`, `Streaming`, `Developer & Cloud`), and live RTT probing. In Companion mode, safely falls back to read-only host VPN interface visibility (`wg` / `tun` / `tailscale`).
 
 ![VPN & policy routing](screens/vpn.png)
+
+### Mesh & satellites
+
+Multi-AP and mesh dashboard tracking the main router alongside wired Dumb APs (`2.5G`/`1G`/`100M` slow-cable detection), `802.11s` mesh peers (`iw station dump` + `mpath dump`), `WDS` repeaters, `LLDP` neighbors, and `relayd` MAC unrelaying. Includes an **802.11k/v/r (FT mobility domain) roaming parity audit**, **mesh-aware channel overlap advisor**, ping-pong roamer detection, AP candidate discovery, and Add Satellite controls (read-only gateway summary in Companion mode).
+
+![Mesh and satellites](screens/mesh.png)
 
 ### Wi-Fi coverage by room
 
@@ -44,9 +50,9 @@ Walk room to room with your phone while the router logs 10 one-second RSSI sampl
 
 ### Topology
 
-Real-time tree view from ISP -> Router -> Wi-Fi bands & Ethernet ports -> Devices, with animated traffic flow indicators and one-click device inspection.
+Real-time tree view from ISP -> Router -> Satellite APs & USB NAS hub -> Wi-Fi bands & Ethernet ports -> Devices, with animated traffic flow indicators, **`Traffic` / `Signal` / `Channels` / `Backhaul` lenses**, live search-path highlight, zoom controls (`60%–180%`), and one-click inspection.
 
-![Topology](images/topology.png)
+![Topology](screens/topology.png)
 
 ### Wi-Fi radios
 
@@ -100,6 +106,9 @@ Jio router services card (WAN VLAN / `464XLAT` / WED offload telemetry, one-clic
 | Router Metrics (`/metrics`) | `/proc` + `/sys` (or Companion host stats) | Renders available CPU, memory & interfaces cleanly |
 | VPN Policy Routing (`/vpn`) | `nftables` (`fw4`) + `ip rule` + `wg` / `tailscale` | Read-only host interface view in Companion mode |
 | Ookla Speedtest & Zapret DPI | Ookla `speedtest` CLI / `zapret` (`nfqws`) | Disabled (`Requires router root` in Companion mode) |
+| Mesh & satellites (`/mesh`) | `iw` / `lldpd` (optional) | Read-only gateway summary in Companion mode |
+| Verified auto-update | HTTPS (`uclient-fetch`/`wget`/`curl`), optional `usign` | Companion mode updates via `git pull` |
+| USB NAS & DLNA panel | Mounted `/mnt/*`, optional `smartctl`/`ksmbd`/`minidlna` | Shows `Requires router root` in Companion mode |
 
 On **OpenWrt / Linux routers**, run `jiospidown doctor` over SSH to inspect every check. In **Universal Companion mode**, run `node agent/index.mjs --once` to inspect detected UPnP IGD, SNMP, router HTTP brand adapter, DNS `:53`, and offline `geo.bin` status.
 

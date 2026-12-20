@@ -121,13 +121,20 @@ ACTIONS = {
     'mtu_probe': {'ifname?': name},
     'leds_set': {'mode': name},
     'share_ctl': {'service': name, 'enabled': boolean},
+    'dlna_rescan': {},
     'wan_dad_set': {'ifname': name, 'disable_dad': boolean},
-    'vpn_toggle': {'id': vpn_id, 'enabled': vbool},
-    'vpn_policy': {'id': vpn_id, 'kill_switch?': vbool, 'ipv6_leak_shield?': vbool, 'dns_via_vpn?': vbool, 'dns_ip?': ip4, 'devices?': vpn_macs},
+    'vpn_toggle': {'id': vpn_id, 'enabled': vbool, 'keep_blocked?': vbool, 'allow_direct?': vbool},
+    'vpn_policy': {'id': vpn_id, 'kill_switch?': vbool, 'ipv6_leak_shield?': vbool, 'dns_via_vpn?': vbool, 'dns_ip?': ip4, 'dns_ip2?': ip4, 'block_dot?': vbool, 'devices?': vpn_macs},
     'vpn_import_wg': {'id': vpn_id, 'label?': vpn_label, 'conf': vpn_conf},
     'vpn_del': {'id': vpn_id},
     'vpn_split_set': {'tunnel_id?': vpn_id, 'enabled_groups?': vpn_str_list, 'custom_bypass?': vpn_str_list, 'custom_vpn?': vpn_str_list},
     'vpn_probe': {'id': vpn_id},
+    'vpn_leak_test': {'id': vpn_id},
+    'update_check': {},
+    'update_install': {},
+    'mesh_add': {'id': vpn_id, 'name': vpn_label, 'ip4': ip4, 'mac?': mac, 'mode': name, 'parent?': vpn_id},
+    'mesh_del': {'id': vpn_id},
+    'mesh_probe': {'ip4': ip4},
 }
 
 def validate(action, args):

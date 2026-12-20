@@ -117,6 +117,79 @@ function M.list_leds()
   return out
 end
 
+function M.parse_minidlna_html(html)
+  if type(html) ~= "string" or html == "" then return {} end
+  local v = tonumber(html:match("Video%s+files%s*</td>%s*<td[^>]*>%s*(%d+)")) or tonumber(html:match("Video%s+files%D+(%d+)"))
+  local a = tonumber(html:match("Audio%s+files%s*</td>%s*<td[^>]*>%s*(%d+)")) or tonumber(html:match("Audio%s+files%D+(%d+)"))
+  local p = tonumber(html:match("Image%s+files%s*</td>%s*<td[^>]*>%s*(%d+)")) or tonumber(html:match("Image%s+files%D+(%d+)"))
+  return { video = v, audio = a, image = p }
+end
+
+function M.parse_smbstatus(text)
+  if type(text) ~= "string" or text == "" then return {} end
+  local clients, seen = {}, {}
+  for line in text:gmatch("[^\r\n]+") do
+    local ip = line:match("%((%d+%.%d+%.%d+%.%d+)%)") or line:match("ipv4:(%d+%.%d+%.%d+%.%d+):")
+    if ip and not seen[ip] then seen[ip] = true; clients[#clients + 1] = ip end
+  end
+  return clients
+end
+
+function M.parse_smart_summary(text)
+  if type(text) ~= "string" or text == "" then return nil end
+  local okj, j = pcall(sys.json.parse, text)
+  if not okj or type(j) ~= "table" then return nil end
+  local passed = j.smart_status and j.smart_status.passed
+  local temp = j.temperature and j.temperature.current
+  local hrs = j.power_on_time and j.power_on_time.hours
+  return { health = passed == true and "PASSED" or (passed == false and "FAIL" or "UNKNOWN"), temp_c = temp, power_hours = hrs }
+end
+
+function M.nas_status()
+  local drives = {}
+  local mounts = sys.readf("/proc/mounts") or ""
+  for line in mounts:gmatch("[^\r\n]+") do
+    local dev, mp, fstype, opts = line:match("^(%S+)%s+(%S+)%s+(%S+)%s+(%S+)")
+    if dev and mp and mp:match("^/mnt/") then
+      local st = sys.statvfs and sys.statvfs(mp) or nil
+      local blk = dev:match("^/dev/([a-z]+)")
+      local model = blk and (sys.readf("/sys/block/" .. blk .. "/device/model") or ""):gsub("^%s+", ""):gsub("%s+$", "") or nil
+      local usb_sp = blk and tonumber((sys.readf("/sys/block/" .. blk .. "/device/../../speed") or ""):match("%d+") or "") or nil
+      local smart
+      if blk and sys.exists("/usr/sbin/smartctl") then
+        smart = M.parse_smart_summary(sys.sh("smartctl -H -A -j /dev/" .. blk .. " 2>/dev/null"))
+      end
+      drives[#drives + 1] = {
+        dev = dev, mount = mp, fstype = fstype,
+        readonly = (opts or ""):match("^ro[,]") ~= nil or opts == "ro",
+        total_bytes = st and st.total_bytes or nil,
+        free_bytes = st and st.free_bytes or nil,
+        used_pct = (st and st.total_bytes and st.total_bytes > 0) and math.floor((st.total_bytes - (st.free_bytes or 0)) * 100 / st.total_bytes + 0.5) or nil,
+        model = (model and model ~= "") and model or nil,
+        usb_speed_mbps = usb_sp,
+        smart = smart,
+      }
+    end
+  end
+  local shares = M.shares_status()
+  local dlna_name = (sys.uci_show("minidlna") or ""):match("friendly_name='([^']+)'") or "JioSpidown Media"
+  local dlna_port = tonumber((sys.uci_show("minidlna") or ""):match("%.port='(%d+)'") or "") or 8200
+  local dlna_stats = {}
+  if shares.minidlna and shares.minidlna.running then
+    local html = sys.sh("wget -q -T 2 -O - http://127.0.0.1:" .. dlna_port .. "/ 2>/dev/null || uclient-fetch -q -T 2 -O - http://127.0.0.1:" .. dlna_port .. "/ 2>/dev/null")
+    dlna_stats = M.parse_minidlna_html(html)
+  end
+  local smb_clients = {}
+  if shares.smb and shares.smb.running and sys.exists("/usr/bin/smbstatus") then
+    smb_clients = M.parse_smbstatus(sys.sh("smbstatus -b 2>/dev/null"))
+  end
+  return {
+    drives = drives,
+    smb = shares.smb and { pkg = shares.smb.pkg, running = shares.smb.running, clients = smb_clients } or nil,
+    minidlna = shares.minidlna and { running = shares.minidlna.running, name = dlna_name, port = dlna_port, counts = dlna_stats } or nil,
+  }
+end
+
 function M.shares_status()
   local smb_pkg = sys.exists("/etc/init.d/ksmbd") and "ksmbd" or (sys.exists("/etc/init.d/samba4") and "samba4" or nil)
   local smb_run = smb_pkg and ((sys.sh("pidof ksmbd.mountd smbd") or ""):match("%d+") ~= nil) or false
@@ -169,6 +242,7 @@ function M.status(ctx)
       wan_dad = cfg.wan and (sys.readf("/proc/sys/net/ipv6/conf/" .. cfg.wan .. "/accept_dad") or ""):match("^(%d+)") or nil,
     },
     shares = M.shares_status(),
+    nas = M.nas_status(),
     mtu = mtu,
   }
 end
@@ -192,6 +266,7 @@ M.COMMANDS = {
   mtu_probe = { args = { ifname = "iface?" }, background = "mtu_probe" },
   leds_set = { args = { mode = "led_mode" } },
   share_ctl = { args = { service = "share_svc", enabled = "bool" } },
+  dlna_rescan = { args = {} },
   wan_dad_set = { args = { ifname = "iface", disable_dad = "bool" } },
 }
 
@@ -253,6 +328,12 @@ function M.handlers(ctx)
     if not sys.exists(init) then return nil, "not_installed" end
     sys.exec(init .. (a.enabled and " enable && " .. init .. " restart" or " stop && " .. init .. " disable") .. " >/dev/null 2>&1")
     return M.shares_status()
+  end
+
+  function H.dlna_rescan()
+    if not sys.exists("/etc/init.d/minidlna") then return nil, "not_installed" end
+    sys.exec("minidlnad -R >/dev/null 2>&1 || /etc/init.d/minidlna restart >/dev/null 2>&1")
+    return { ok = true, ts = sys.time() }
   end
 
   function H.wan_dad_set(a) return NETT.set_wan_dad(a.ifname, a.disable_dad) end

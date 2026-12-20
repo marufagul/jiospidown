@@ -314,6 +314,7 @@ local OPS = {
   mtu_probe = { method = "POST", action = "mtu_probe" },
   leds_set = { method = "POST", action = "leds_set" },
   share_ctl = { method = "POST", action = "share_ctl" },
+  dlna_rescan = { method = "POST", action = "dlna_rescan" },
   wan_dad_set = { method = "POST", action = "wan_dad_set" },
   vpn_status = { run = vpn_status },
   vpn_toggle = { method = "POST", action = "vpn_toggle" },
@@ -322,6 +323,14 @@ local OPS = {
   vpn_del = { method = "POST", action = "vpn_del" },
   vpn_split_set = { method = "POST", action = "vpn_split_set" },
   vpn_probe = { method = "POST", action = "vpn_probe" },
+  vpn_leak_test = { method = "POST", action = "vpn_leak_test" },
+  update_status = { run = function() return require("jiospidown.update").view({ cfg = cfg, base = BASE, run = RUN }) end },
+  update_check = { method = "POST", action = "update_check" },
+  update_install = { method = "POST", action = "update_install" },
+  mesh_status = { run = function() return require("jiospidown.mesh").status({ cfg = cfg, data = DATA, run = RUN }) end },
+  mesh_add = { method = "POST", action = "mesh_add" },
+  mesh_del = { method = "POST", action = "mesh_del" },
+  mesh_probe = { method = "POST", action = "mesh_probe" },
 }
 
 ------------------------------------------------------------------ routes

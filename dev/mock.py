@@ -379,11 +379,73 @@ def adstate():
 WRITES = ('rename', 'block', 'unblock', 'kick', 'wake', 'capture', 'adblock', 'adblock_update', 'adblock_allow', 'wifi_save', 'wifi_del',
           'features', 'sync_apply', 'sync_remove', 'sync_test', 'chan_set', 'dot_preset',
           'zapret_set', 'zapret_find', 'speedtest_start',
-          'parental_save', 'parental_del', 'portspeed_set', 'mtu_probe', 'leds_set', 'share_ctl', 'wan_dad_set',
-          'vpn_toggle', 'vpn_policy', 'vpn_import_wg', 'vpn_del', 'vpn_split_set', 'vpn_probe')
+          'parental_save', 'parental_del', 'portspeed_set', 'mtu_probe', 'leds_set', 'share_ctl', 'dlna_rescan', 'wan_dad_set',
+          'vpn_toggle', 'vpn_policy', 'vpn_import_wg', 'vpn_del', 'vpn_split_set', 'vpn_probe', 'vpn_leak_test',
+          'update_check', 'update_install',
+          'mesh_add', 'mesh_del', 'mesh_probe')
 RTOOLS = {'parental': [], 'ports': [{'name': 'lan1', 'up': True, 'speed_mbps': 1000, 'driver': 'mt7530-dsa'}], 'ethtool': True,
           'leds': [{'name': 'blue:status', 'brightness': 255}], 'coexistence': {'wan_dad': '0', 'mwan3': {'present': False}, 'dhcp_master': {'masters': 1, 'ok': True}},
-          'shares': {'smb': {'pkg': 'ksmbd', 'running': True}, 'minidlna': {'running': True}}, 'mtu': {'mtu': 1492, 'mss': 1452}}
+          'shares': {'smb': {'pkg': 'ksmbd', 'running': True}, 'minidlna': {'running': True}}, 'mtu': {'mtu': 1492, 'mss': 1452},
+          'nas': {
+              'drives': [{'dev': '/dev/sda1', 'mount': '/mnt/sda1', 'fstype': 'ext4', 'readonly': False,
+                          'total_bytes': 1_000_204_886_016, 'free_bytes': 412_850_110_464, 'used_pct': 59,
+                          'model': 'Samsung T7 Shield', 'usb_speed_mbps': 5000,
+                          'smart': {'health': 'PASSED', 'temp_c': 38}}],
+              'smb': {'pkg': 'ksmbd', 'running': True, 'clients': ['192.168.1.24']},
+              'minidlna': {'running': True, 'name': 'JioSpidown Media', 'port': 8200, 'counts': {'video': 142, 'audio': 68, 'image': 410}},
+          }}
+UPDATE_MOCK = {
+    'v': 1, 'current': '1.2.0', 'latest': '1.3.0', 'available': True, 'status': 'ok',
+    'checked_at': int(time.time()) - 1400, 'source': 'https://raw.githubusercontent.com/marufagul/jiospidown/dist',
+    'kind': 'release', 'command': 'wget -qO- https://raw.githubusercontent.com/marufagul/jiospidown/universal/install.sh | sh',
+    'security': {'sha256_strict': True, 'usign_pinned': False, 'dual_rollback_buffer': True, 'verify_before_exec': True},
+    'notes': [
+        {'version': '1.3.0', 'date': '2026-12-20', 'items': [
+            'Verified auto-update with strict 64-hex SHA-256 verification before install.',
+            'Interactive VPN Leak & Kill-Switch Self-Test (/vpn) with DoT/DoQ 853 guard.',
+            'Multi-AP & 802.11s Mesh Satellites view (/mesh) with 802.11k/v/r audit.',
+            'Topology lenses, zoom, search highlight & USB NAS/DLNA Quick Panel.',
+        ]},
+    ],
+    'install': {'can': True, 'why': None, 'job': None},
+}
+MESH_MOCK = {
+    'nodes': [
+        {'id': 'ap_study', 'name': 'Study AP', 'ip4': '192.168.1.2', 'mac': 'a4:2b:8c:10:20:30', 'mode': 'wired_ap', 'parent': 'self',
+         'model': 'OpenWrt Dumb AP', 'state': 'ok', 'clients': 6, 'weak_clients': 0, 'cpu_pct': 7, 'mem_pct': 34,
+         'backhaul': {'kind': 'wired_ap', 'port': 'lan2', 'speed_mbps': 2500, 'rtt_ms': 0.8},
+         'radios': [{'band': '2.4', 'channel': 6, 'width_mhz': 20, 'busy_pct': 18}, {'band': '5', 'channel': 149, 'width_mhz': 80, 'busy_pct': 12}],
+         'roam': {'ft_r': True, 'md': '4f57', 'rrm_k': True, 'bss_v': True, 'steering': 'usteer'}},
+        {'id': 'ap_bedroom', 'name': 'Bedroom Mesh', 'ip4': '192.168.1.3', 'mac': 'b4:fb:e4:55:66:77', 'mode': '80211s', 'parent': 'self',
+         'model': 'AX3000 Mesh', 'state': 'ok', 'clients': 4, 'weak_clients': 1, 'cpu_pct': 14, 'mem_pct': 46,
+         'backhaul': {'kind': '80211s', 'signal_dbm': -58, 'expected_mbps': 612, 'hops': 1, 'rtt_ms': 3.2},
+         'radios': [{'band': '2.4', 'channel': 3, 'width_mhz': 20, 'busy_pct': 41}, {'band': '5', 'channel': 36, 'width_mhz': 80, 'busy_pct': 27, 'mesh': True}],
+         'roam': {'ft_r': True, 'md': 'a1b2', 'rrm_k': True, 'bss_v': False, 'steering': 'off'}},
+    ],
+}
+def mesh_status():
+    main = {'id': 'self', 'name': 'Main Router', 'model': 'OpenWrt Router', 'ip4': '192.168.1.1',
+            'self': True, 'state': 'ok', 'clients': len(FX['devices']), 'weak_clients': 1, 'cpu_pct': 11, 'mem_pct': 52,
+            'radios': [{'band': '2.4', 'channel': 1, 'width_mhz': 20, 'busy_pct': 22}, {'band': '5', 'channel': 36, 'width_mhz': 80, 'busy_pct': 19, 'mesh': True}],
+            'roam': {'ft_r': True, 'md': '4f57', 'rrm_k': True, 'bss_v': True, 'steering': 'usteer'}}
+    nodes = [main] + MESH_MOCK['nodes']
+    matrix = [{'id': n['id'], 'name': n['name'], **n.get('roam', {})} for n in nodes]
+    issues = []
+    if any(n.get('roam', {}).get('md') != '4f57' for n in MESH_MOCK['nodes']):
+        issues.append({'level': 'warn', 'node': 'ap_bedroom', 'title': 'Bedroom Mesh: FT mobility domain mismatch',
+                       'detail': 'Expected 4f57 to match Main Router (currently a1b2). Fast roaming (802.11r) falls back to full re-auth.'})
+    return {
+        'v': 1, 'nodes': nodes, 'relayed_count': 0,
+        'mesh_peers': [{'mac': 'b4:fb:e4:55:66:77', 'plink': 'ESTAB', 'signal_dbm': -58, 'tx_mbps': 866, 'rx_mbps': 780, 'expected_mbps': 612}],
+        'mesh_mpath': [{'dst': 'b4:fb:e4:55:66:77', 'next_hop': 'b4:fb:e4:55:66:77', 'iface': 'mesh0', 'metric': 142}],
+        'lldp': [{'port': 'lan2', 'name': 'Study AP', 'ip4': '192.168.1.2', 'mac': 'a4:2b:8c:10:20:30'}],
+        'roaming_audit': {'matrix': matrix, 'issues': issues},
+        'channel_advice': [{'band': '2.4', 'nodes': ['Main Router', 'Bedroom Mesh'], 'channels': [1, 3], 'suggest': 11,
+                            'detail': 'Main Router (Ch 1) overlaps Bedroom Mesh (Ch 3) on 2.4 GHz — try Ch 11.'}],
+        'moves_today': [{'mac': '62:be:31:20:1e:69', 'from': 'Main Router', 'to': 'Study AP', 'ts': int(time.time()) - 2100}],
+        'ping_pong': [{'mac': '7e:29:99:fd:af:e5', 'label': 'Pixel 8', 'between': ['Main Router', 'Bedroom Mesh'], 'moves': 4}],
+        'candidates': [{'mac': '60:32:b1:88:99:aa', 'ip4': '192.168.1.48', 'name': 'RE305-Repeater', 'vendor': 'TP-Link'}],
+    }
 ZAPRET = {'enabled': False, 'installed': True, 'running': False, 'strategy_idx': 1, 'hosts': 'thepiratebay.org 1337x.to rutracker.org',
           'strategies': [{'idx': 1, 'name': 'Decoy and split at site name'}, {'idx': 2, 'name': 'Decoy with wrong sequence, then split'}, {'idx': 3, 'name': 'Decoy and split, out of order'}],
           'find': {'state': 'none'}}
@@ -395,7 +457,7 @@ VPN_MOCK = {
             'ifname': 'wg_proton', 'up': True, 'enabled': True, 'endpoint': '193.148.18.42:51820',
             'dns_ip': '10.2.0.1', 'has_v6': False, 'mtu': 1420,
             'last_handshake': int(time.time()) - 42, 'rx_bytes': 1_288_490_188, 'tx_bytes': 319_815_680,
-            'peers_count': 1, 'kill_switch': True, 'ipv6_leak_shield': True, 'dns_via_vpn': False,
+            'peers_count': 1, 'kill_switch': True, 'ipv6_leak_shield': True, 'dns_via_vpn': False, 'block_dot': False, 'dns_ip2': '10.2.0.2',
             'devices': ['62:be:31:20:1e:69', '7e:29:99:fd:af:e5'],
         },
         {
@@ -432,6 +494,9 @@ def vpn_status():
             'fw4_offload': True,
             'pbr_active': pinned > 0 and active_cnt > 0,
             'pbr_supported': True,
+            'boot_guard': True,
+            'conflicts': [],
+            'counters': {'jiospidown IPv6 leak shield': {'packets': 148, 'bytes': 19240}, 'jiospidown VPN kill switch': {'packets': 0, 'bytes': 0}},
             'active_tunnels': active_cnt,
             'pinned_devices': pinned,
         },
@@ -590,17 +655,40 @@ def write(op, a):
         return 200, RTOOLS['mtu']
     if op == 'leds_set': return 200, {'ok': True, 'mode': a['mode'], 'count': 1}
     if op == 'share_ctl': return 200, RTOOLS['shares']
+    if op == 'dlna_rescan': return 200, {'ok': True, 'ts': int(time.time())}
     if op == 'portspeed_set': return 200, {'ok': True}
     if op == 'wan_dad_set': return 200, {'ok': True}
+    if op == 'update_check':
+        UPDATE_MOCK['checked_at'] = int(time.time())
+        return 200, UPDATE_MOCK
+    if op == 'update_install':
+        UPDATE_MOCK['install'] = {'can': False, 'why': 'running', 'job': {'state': 'running', 'step': 'Verifying SHA-256 checksum…'}}
+        return 200, {'ok': True, 'job': UPDATE_MOCK['install']['job']}
+    if op == 'mesh_add':
+        MESH_MOCK['nodes'] = [n for n in MESH_MOCK['nodes'] if n['id'] != a['id']]
+        MESH_MOCK['nodes'].append({
+            'id': a['id'], 'name': a['name'], 'ip4': a['ip4'], 'mac': a.get('mac'), 'mode': a['mode'],
+            'parent': a.get('parent') or 'self', 'model': 'Satellite AP', 'state': 'ok', 'clients': 0,
+            'backhaul': {'kind': a['mode'], 'rtt_ms': 1.4}, 'radios': [], 'roam': {'ft_r': False, 'rrm_k': False, 'bss_v': False, 'steering': 'off'},
+        })
+        return 200, mesh_status()
+    if op == 'mesh_del':
+        MESH_MOCK['nodes'] = [n for n in MESH_MOCK['nodes'] if n['id'] != a['id']]
+        return 200, mesh_status()
+    if op == 'mesh_probe':
+        return 200, {'ip4': a['ip4'], 'reachable': True, 'runs': 'OpenWrt / LuCI', 'rtt_ms': 1.9}
     if op == 'vpn_toggle':
         t = next((x for x in VPN_MOCK['tunnels'] if x['id'] == a['id']), None)
         if not t: return 400, {'error': 'not_found'}
+        if not a['enabled'] and t.get('kill_switch') and t.get('devices') and not a.get('keep_blocked') and not a.get('allow_direct'):
+            return 200, {'requires_confirm': True, 'id': a['id'], 'pinned_count': len(t['devices'])}
+        if a.get('allow_direct'): t['kill_switch'] = False
         t['enabled'] = bool(a['enabled']); t['up'] = bool(a['enabled'])
         return 200, vpn_status()
     if op == 'vpn_policy':
         t = next((x for x in VPN_MOCK['tunnels'] if x['id'] == a['id']), None)
         if not t: return 400, {'error': 'not_found'}
-        for k in ('kill_switch', 'ipv6_leak_shield', 'dns_via_vpn', 'dns_ip'):
+        for k in ('kill_switch', 'ipv6_leak_shield', 'dns_via_vpn', 'dns_ip', 'dns_ip2', 'block_dot'):
             if k in a: t[k] = a[k]
         if 'devices' in a:
             mv = set(a['devices'])
@@ -635,6 +723,21 @@ def write(op, a):
         t = next((x for x in VPN_MOCK['tunnels'] if x['id'] == a['id']), None)
         if not t: return 400, {'error': 'not_found'}
         return 200, {'id': t['id'], 'up': t['up'], 'rtt_ms': 28.4 if t['up'] else None, 'rx_bytes': t['rx_bytes'], 'tx_bytes': t['tx_bytes'], 'ts': int(time.time())}
+    if op == 'vpn_leak_test':
+        t = next((x for x in VPN_MOCK['tunnels'] if x['id'] == a['id']), None)
+        if not t: return 400, {'error': 'not_found'}
+        checks = [
+            {'id': 'exit_ip', 'label': 'Tunnel Exit IPv4', 'status': 'pass' if t['up'] else 'fail', 'detail': f"Tunnel active ({t.get('endpoint') or '10.2.0.2'}) · RTT 28.4 ms", 'counter_pkts': 0},
+            {'id': 'dns_leak', 'label': 'DNS Leak & Reachability', 'status': 'pass' if t.get('dns_via_vpn') else 'warn', 'detail': 'Port 53 DNAT forced into tunnel' if t.get('dns_via_vpn') else 'Using router DoT / AdGuard DNS outside tunnel', 'counter_pkts': 412 if t.get('dns_via_vpn') else 0},
+            {'id': 'ipv6', 'label': 'IPv6 Leak Shield', 'status': 'pass' if (t.get('has_v6') or t.get('ipv6_leak_shield', True)) else 'fail', 'detail': 'Native IPv6 blocked for pinned devices', 'counter_pkts': 148},
+            {'id': 'dot_guard', 'label': 'DoT / DoQ (Port 853) Guard', 'status': 'pass' if t.get('block_dot') else 'warn', 'detail': 'Port 853 blocked so Private DNS follows tunnel' if t.get('block_dot') else 'Port 853 allowed — Private DNS bypasses DNAT', 'counter_pkts': 12 if t.get('block_dot') else 0},
+            {'id': 'kill_switch', 'label': 'Kill Switch & Boot Guard', 'status': 'pass' if t.get('kill_switch') else 'warn', 'detail': 'Strict kill switch + forward/input 53 boot guard verified', 'counter_pkts': 0},
+            {'id': 'offload', 'label': 'fw4 Offload Mark Guard', 'status': 'pass', 'detail': 'ct mark bypass active — pinned devices skip offload', 'counter_pkts': 0},
+        ]
+        sc = sum(20 if c['status'] == 'pass' else 10 if c['status'] == 'warn' else 0 for c in checks)
+        pct = round(sc * 100 / (20 * len(checks)))
+        gr = 'A+' if pct >= 95 else 'A' if pct >= 85 else 'B' if pct >= 70 else 'C' if pct >= 50 else 'FAIL'
+        return 200, {'id': t['id'], 'name': t['name'], 'score': pct, 'grade': gr, 'exit_ip': '10.2.0.2', 'tunnel_dns': t.get('dns_ip'), 'checks': checks, 'ts': int(time.time())}
     if op in ('wifi_save', 'wifi_del'): return 200, wifi(op, a)
     if op == 'chan_set': return mock_channels.change(a, OPT)   # dev/mock_channels.py
     if op.startswith('sync_'): return mock_sync.route(op, a, FEATURES, len(FX['devices']))
@@ -722,6 +825,8 @@ class H(SimpleHTTPRequestHandler):
         if op == 'speedtest_status': return self.j(200, SPEEDTEST)
         if op == 'tools_status': return self.j(200, RTOOLS)
         if op == 'vpn_status': return self.j(200, vpn_status())
+        if op == 'update_status': return self.j(200, UPDATE_MOCK)
+        if op == 'mesh_status': return self.j(200, mesh_status())
         if op == 'wifi': return self.j(200, wifi(op, {}))
         if op == 'channels': return self.j(200, mock_channels.channels(OPT))   # dev/mock_channels.py
         if op == 'history':   # the router reading old days back from a libSQL destination (sync/admin.lua)

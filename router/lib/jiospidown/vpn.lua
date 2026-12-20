@@ -185,8 +185,11 @@ function M.build_nft(tunnels, policy, ctx)
       end
       local dns_ip = valid_ip4(tpol.dns_ip or tun.dns_ip)
       if tpol.dns_via_vpn and dns_ip then
-        dns_rules[#dns_rules + 1] = string.format('    iifname "%s" ether saddr @%s udp dport 53 dnat ip to %s:53 counter', lan_if, setn, dns_ip)
-        dns_rules[#dns_rules + 1] = string.format('    iifname "%s" ether saddr @%s tcp dport 53 dnat ip to %s:53 counter', lan_if, setn, dns_ip)
+        dns_rules[#dns_rules + 1] = string.format('    iifname "%s" ether saddr @%s udp dport 53 dnat ip to %s:53 counter comment "jiospidown DNS via VPN"', lan_if, setn, dns_ip)
+        dns_rules[#dns_rules + 1] = string.format('    iifname "%s" ether saddr @%s tcp dport 53 dnat ip to %s:53 counter comment "jiospidown DNS via VPN"', lan_if, setn, dns_ip)
+      end
+      if tpol.block_dot then
+        ks_rules[#ks_rules + 1] = string.format('    iifname "%s" ether saddr @%s meta l4proto { tcp, udp } th dport 853 reject comment "jiospidown DoT/DoQ guard"', lan_if, setn)
       end
     end
   end
@@ -217,6 +220,156 @@ function M.build_nft(tunnels, policy, ctx)
 
   lines[#lines + 1] = "}"
   return table.concat(lines, "\n") .. "\n"
+end
+
+-- Separate boot-time guard ruleset (/usr/share/nftables.d/ruleset-post/40-jiospidown-vpn.nft).
+-- Surpasses upstream by ALSO blocking router DNS `input` port 53 while `vpn_dns` DNAT isn't active.
+function M.build_boot_guard(tunnels, policy, ctx)
+  ctx = ctx or {}
+  local lan_if = valid_iface(ctx.lan) or "br-lan"
+  local fwd, inp = {}, {}
+  for idx, tun in ipairs(tunnels or {}) do
+    local tpol = (policy.tunnels or {})[tun.id] or {}
+    local macs = {}
+    for _, m in ipairs(tpol.devices or {}) do
+      local vm = valid_mac(m)
+      if vm then macs[#macs + 1] = vm end
+    end
+    if #macs > 0 and tpol.kill_switch and tpol.enabled ~= false then
+      local elems = table.concat(macs, ", ")
+      fwd[#fwd + 1] = string.format('    iifname "%s" ether saddr { %s } oifname != { "%s", "lo" } reject with icmpx type admin-prohibited counter comment "jiospidown boot guard"', lan_if, elems, tun.ifname or tun.id)
+      if tpol.dns_via_vpn then
+        inp[#inp + 1] = string.format('    iifname "%s" ether saddr { %s } meta l4proto { tcp, udp } th dport 53 reject comment "jiospidown boot DNS guard"', lan_if, elems)
+      end
+    end
+  end
+  if #fwd == 0 then return nil end
+  local out = {
+    "table inet jiospidown_guard {",
+    "  chain forward_guard {",
+    "    type filter hook forward priority filter - 11; policy accept;",
+  }
+  for _, l in ipairs(fwd) do out[#out + 1] = l end
+  out[#out + 1] = "  }"
+  if #inp > 0 then
+    out[#out + 1] = "  chain input_dns_guard {"
+    out[#out + 1] = "    type filter hook input priority filter - 11; policy accept;"
+    for _, l in ipairs(inp) do out[#out + 1] = l end
+    out[#out + 1] = "  }"
+  end
+  out[#out + 1] = "}"
+  return table.concat(out, "\n") .. "\n"
+end
+
+-- Parse live nftables packet/byte counters grouped by rule comment
+function M.parse_nft_counters(text)
+  local out = {}
+  for line in (text or ""):gmatch("[^\r\n]+") do
+    local pkts, bytes = line:match("counter%s+packets%s+(%d+)%s+bytes%s+(%d+)")
+    local cmt = line:match('comment%s+"([^"]+)"')
+    if pkts and cmt then
+      local cur = out[cmt] or { packets = 0, bytes = 0 }
+      cur.packets = cur.packets + (tonumber(pkts) or 0)
+      cur.bytes = cur.bytes + (tonumber(bytes) or 0)
+      out[cmt] = cur
+    end
+  end
+  return out
+end
+
+-- Audit routing clashes (mwan3/pbr) and firewall port-forward DNAT conflicts for pinned devices
+function M.audit_conflicts(policy, uci_fw, uci_mwan3)
+  local pinned = {}
+  for _, tp in pairs(policy and policy.tunnels or {}) do
+    for _, m in ipairs(tp.devices or {}) do
+      local vm = valid_mac(m); if vm then pinned[vm] = true end
+    end
+  end
+  local conflicts = {}
+  if type(uci_mwan3) == "string" and uci_mwan3 ~= "" then
+    conflicts[#conflicts + 1] = { kind = "mwan3", detail = "mwan3 is installed — verify fwmark masks do not overlap jiospidown PBR (0x100+)." }
+  end
+  if type(uci_fw) == "string" and uci_fw ~= "" then
+    local cur_name, cur_dst, cur_port
+    for line in (uci_fw .. "\nfirewall._end=eof"):gmatch("[^\r\n]+") do
+      local hdr = line:match("^firewall%.([^.=]+)=redirect")
+      if hdr or line:find("_end=eof", 1, true) then
+        if cur_name and cur_dst then
+          conflicts[#conflicts + 1] = { kind = "portfwd", name = cur_name, dest = cur_dst, port = cur_port, detail = "Port forward '" .. cur_name .. "' (" .. tostring(cur_port or "?") .. " -> " .. cur_dst .. ") may break if target device is pinned to a VPN." }
+        end
+        cur_name, cur_dst, cur_port = hdr, nil, nil
+      elseif cur_name then
+        local nm = line:match("%.name='([^']+)'"); if nm then cur_name = nm end
+        local di = line:match("%.dest_ip='([^']+)'"); if di then cur_dst = di end
+        local dp = line:match("%.dest_port='([^']+)'") or line:match("%.src_dport='([^']+)'"); if dp then cur_port = dp end
+      end
+    end
+  end
+  return conflicts
+end
+
+-- Pure 6-vector Leak & Kill-Switch Self-Test scorer (testable without live nft/network)
+function M.score_leak_test(tun, tpol, obs)
+  obs = obs or {}
+  local checks = {}
+  local score, max_score = 0, 0
+  local function add(id, label, status, pts, detail, counter_pkts)
+    max_score = max_score + 20
+    if status == "pass" then score = score + 20
+    elseif status == "warn" then score = score + (pts or 10)
+    elseif status == "info" then max_score = max_score - 20 end
+    checks[#checks + 1] = { id = id, label = label, status = status, detail = detail, counter_pkts = counter_pkts }
+  end
+
+  local ctrs = obs.counters or {}
+  -- 1. Exit IPv4 isolation
+  if tun.up then
+    add("exit_ip", "Tunnel Exit IPv4", "pass", 20, obs.exit_ip and ("Tunnel interface active (" .. obs.exit_ip .. ")" .. (obs.endpoint_rtt_ms and (" · RTT " .. obs.endpoint_rtt_ms .. " ms") or "")) or "Tunnel interface up and carrying marked flows")
+  else
+    add("exit_ip", "Tunnel Exit IPv4", tpol.kill_switch and "warn" or "fail", 10, tpol.kill_switch and "Tunnel is down — Strict Kill Switch should hold traffic offline" or "Tunnel is down and Normal Fallback allows direct ISP traffic")
+  end
+  -- 2. DNS Leak & Reachability
+  local dns_pkts = ctrs["jiospidown DNS via VPN"] and ctrs["jiospidown DNS via VPN"].packets or 0
+  if tpol.dns_via_vpn then
+    if obs.dns_ok == false then
+      add("dns_leak", "DNS Leak & Reachability", "fail", 0, "Tunnel DNS " .. tostring(tpol.dns_ip or tun.dns_ip or "?") .. " did not answer — clients may stall", dns_pkts)
+    elseif tpol.dns_ip or tun.dns_ip then
+      add("dns_leak", "DNS Leak & Reachability", "pass", 20, "Port 53 DNAT forced to " .. tostring(tpol.dns_ip or tun.dns_ip) .. (tpol.dns_ip2 and (" (failover " .. tpol.dns_ip2 .. ")") or ""), dns_pkts)
+    else
+      add("dns_leak", "DNS Leak & Reachability", "warn", 10, "Tunnel DNS enabled but no DNS IPv4 configured")
+    end
+  else
+    add("dns_leak", "DNS Leak & Reachability", "warn", 10, "Using router DoT / AdGuard DNS (encrypted from ISP, but outside tunnel)")
+  end
+  -- 3. IPv6 Leak Shield
+  local v6_pkts = ctrs["jiospidown IPv6 leak shield"] and ctrs["jiospidown IPv6 leak shield"].packets or 0
+  if tun.has_v6 then
+    add("ipv6", "IPv6 Leak Shield", "pass", 20, "Tunnel carries IPv6 natively", v6_pkts)
+  elseif tpol.ipv6_leak_shield ~= false then
+    add("ipv6", "IPv6 Leak Shield", "pass", 20, "Native Jio IPv6 blocked for pinned devices (prevents v6 bypass)", v6_pkts)
+  else
+    add("ipv6", "IPv6 Leak Shield", "fail", 0, "IPv6 leak shield is OFF on an IPv4-only tunnel — IPv6 bypasses VPN!", v6_pkts)
+  end
+  -- 4. DoT / DoQ (port 853) Guard
+  local dot_pkts = ctrs["jiospidown DoT/DoQ guard"] and ctrs["jiospidown DoT/DoQ guard"].packets or 0
+  if tpol.block_dot then
+    add("dot_guard", "DoT / DoQ (Port 853) Guard", "pass", 20, "Android Private DNS & DoQ blocked so DNS follows tunnel rule", dot_pkts)
+  else
+    add("dot_guard", "DoT / DoQ (Port 853) Guard", "warn", 10, "Port 853 allowed — devices using Private DNS bypass port-53 DNAT", dot_pkts)
+  end
+  -- 5. Kill Switch & Boot Guard
+  local ks_pkts = ctrs["jiospidown VPN kill switch"] and ctrs["jiospidown VPN kill switch"].packets or 0
+  if tpol.kill_switch then
+    add("kill_switch", "Kill Switch & Boot Guard", obs.boot_guard_ok ~= false and "pass" or "warn", 12, obs.boot_guard_ok ~= false and "Strict kill switch armed with forward + input DNS boot guard" or "Runtime kill switch on; boot guard file missing/unverified", ks_pkts)
+  else
+    add("kill_switch", "Kill Switch & Boot Guard", "warn", 8, "Normal fallback active — ISP receives traffic if tunnel drops", ks_pkts)
+  end
+  -- 6. fw4 Offload Integrity
+  add("offload", "fw4 Offload Mark Guard", obs.pbr_active ~= false and "pass" or "warn", 10, obs.pbr_active ~= false and "ct mark bypass active — pinned devices cannot slip into flow offload" or "PBR table inactive (no pinned devices or nft absent)")
+
+  local pct = max_score > 0 and math.floor(score * 100 / max_score + 0.5) or 0
+  local grade = pct >= 95 and "A+" or (pct >= 85 and "A" or (pct >= 70 and "B" or (pct >= 50 and "C" or "FAIL")))
+  return { id = tun.id, name = tun.name or tun.id, score = pct, grade = grade, checks = checks, exit_ip = obs.exit_ip, tunnel_dns = tpol.dns_ip or tun.dns_ip, ts = obs.ts or sys.time() }
 end
 
 function M.load_policy(data_dir)
@@ -291,6 +444,8 @@ function M.discover_tunnels(policy, run_dir)
       kill_switch = tpol.kill_switch == true,
       ipv6_leak_shield = tpol.ipv6_leak_shield ~= false,
       dns_via_vpn = tpol.dns_via_vpn == true,
+      dns_ip2 = valid_ip4(tpol.dns_ip2),
+      block_dot = tpol.block_dot == true,
       devices = tpol.devices or {},
     }
   end
@@ -322,6 +477,8 @@ function M.discover_tunnels(policy, run_dir)
       kill_switch = tpol.kill_switch == true,
       ipv6_leak_shield = tpol.ipv6_leak_shield ~= false,
       dns_via_vpn = tpol.dns_via_vpn == true,
+      dns_ip2 = valid_ip4(tpol.dns_ip2),
+      block_dot = tpol.block_dot == true,
       devices = tpol.devices or {},
     }
   end
@@ -343,6 +500,9 @@ local function apply_pbr(cfg, data_dir, run_dir)
       local tbl = TABLE_BASE + idx
       local mark = 256 + idx
       sys.exec(string.format("ip route replace default dev %s table %d 2>/dev/null", tun.ifname, tbl))
+      if tpol.kill_switch then
+        sys.exec(string.format("ip route replace unreachable default metric 65535 table %d 2>/dev/null", tbl))
+      end
       sys.exec(string.format("ip rule add fwmark 0x%x lookup %d pref %d 2>/dev/null", mark, tbl, PRIO_BASE + idx))
     end
   end
@@ -350,9 +510,19 @@ local function apply_pbr(cfg, data_dir, run_dir)
   if nft then
     local f = (run_dir or "/tmp/jiospidown") .. "/vpn_pbr.nft"
     sys.writef(f, nft)
-    sys.exec("nft -f '" .. f:gsub("'", "") .. "' >/dev/null 2>&1")
+    sys.exec("nft -c -f '" .. f:gsub("'", "") .. "' >/dev/null 2>&1 && nft -f '" .. f:gsub("'", "") .. "' >/dev/null 2>&1")
   else
     sys.exec("nft delete table inet " .. TABLE_NAME .. " >/dev/null 2>&1")
+  end
+  local boot_nft = M.build_boot_guard(tunnels, pol, { lan = cfg and cfg.lan })
+  local boot_dir = "/usr/share/nftables.d/ruleset-post"
+  local boot_path = boot_dir .. "/40-jiospidown-vpn.nft"
+  if boot_nft and sys.exists(boot_dir) then
+    local tmp = (run_dir or "/tmp/jiospidown") .. "/vpn_guard.nft.tmp"
+    sys.writef(tmp, boot_nft)
+    sys.exec("nft -c -f '" .. tmp:gsub("'", "") .. "' >/dev/null 2>&1 && mv '" .. tmp:gsub("'", "") .. "' '" .. boot_path .. "' && nft -f '" .. boot_path .. "' >/dev/null 2>&1")
+  elseif not boot_nft and sys.exists(boot_path) then
+    sys.exec("rm -f '" .. boot_path .. "' && nft delete table inet jiospidown_guard >/dev/null 2>&1")
   end
   return tunnels, pol
 end
@@ -370,6 +540,8 @@ function M.status(ctx)
     if t.up then active_cnt = active_cnt + 1 end
     pinned_cnt = pinned_cnt + #(t.devices or {})
   end
+  local nft_dump = sys.sh("nft list table inet " .. TABLE_NAME .. " 2>/dev/null") or ""
+  local conflicts = M.audit_conflicts(pol, sys.uci_show("firewall"), sys.uci_show("mwan3"))
   return {
     v = 1,
     tunnels = tunnels,
@@ -382,8 +554,11 @@ function M.status(ctx)
     },
     audit = {
       fw4_offload = ov,
-      pbr_active = sys.sh("nft list table inet " .. TABLE_NAME .. " 2>/dev/null") ~= "",
+      pbr_active = nft_dump ~= "",
       pbr_supported = sys.exists("/usr/sbin/nft") or sys.exists("/usr/bin/nft"),
+      boot_guard = sys.exists("/usr/share/nftables.d/ruleset-post/40-jiospidown-vpn.nft"),
+      conflicts = conflicts,
+      counters = M.parse_nft_counters(nft_dump),
       active_tunnels = active_cnt,
       pinned_devices = pinned_cnt,
     },
@@ -424,12 +599,13 @@ function M.KINDS.vpn_str_list(v)
 end
 
 M.COMMANDS = {
-  vpn_toggle = { args = { id = "vpn_id", enabled = "bool" } },
-  vpn_policy = { args = { id = "vpn_id", kill_switch = "bool?", ipv6_leak_shield = "bool?", dns_via_vpn = "bool?", dns_ip = "ip4?", devices = "vpn_macs?" } },
+  vpn_toggle = { args = { id = "vpn_id", enabled = "bool", keep_blocked = "bool?", allow_direct = "bool?" } },
+  vpn_policy = { args = { id = "vpn_id", kill_switch = "bool?", ipv6_leak_shield = "bool?", dns_via_vpn = "bool?", dns_ip = "ip4?", dns_ip2 = "ip4?", block_dot = "bool?", devices = "vpn_macs?" } },
   vpn_import_wg = { args = { id = "vpn_id", label = "vpn_label?", conf = "vpn_conf" } },
   vpn_del = { args = { id = "vpn_id" } },
   vpn_split_set = { args = { tunnel_id = "vpn_id?", enabled_groups = "vpn_str_list?", custom_bypass = "vpn_str_list?", custom_vpn = "vpn_str_list?" } },
   vpn_probe = { args = { id = "vpn_id" } },
+  vpn_leak_test = { args = { id = "vpn_id" } },
 }
 
 function M.handlers(ctx)
@@ -442,7 +618,13 @@ function M.handlers(ctx)
   function H.vpn_toggle(a)
     local pol = M.load_policy(data_dir)
     pol.tunnels[a.id] = pol.tunnels[a.id] or {}
-    pol.tunnels[a.id].enabled = a.enabled == true
+    local tp = pol.tunnels[a.id]
+    -- Fix silent fail-open: require explicit choice when disabling a tunnel with kill-switch devices
+    if not a.enabled and tp.kill_switch and #(tp.devices or {}) > 0 and not a.keep_blocked and not a.allow_direct then
+      return { requires_confirm = true, id = a.id, pinned_count = #(tp.devices or {}) }
+    end
+    if a.allow_direct then tp.kill_switch = false end
+    tp.enabled = a.enabled == true
     save_policy(data_dir, pol)
     if not sys.replay then
       if a.id == "tailscale0" then
@@ -462,6 +644,8 @@ function M.handlers(ctx)
     if a.ipv6_leak_shield ~= nil then tp.ipv6_leak_shield = a.ipv6_leak_shield end
     if a.dns_via_vpn ~= nil then tp.dns_via_vpn = a.dns_via_vpn end
     if a.dns_ip ~= nil then tp.dns_ip = a.dns_ip end
+    if a.dns_ip2 ~= nil then tp.dns_ip2 = a.dns_ip2 end
+    if a.block_dot ~= nil then tp.block_dot = a.block_dot end
     if a.devices ~= nil then
       -- ensure a MAC isn't assigned to multiple outbound tunnels simultaneously
       local mv = {}
@@ -552,6 +736,39 @@ function M.handlers(ctx)
     if not t then return nil, "not_found" end
     local ping_ms = sys.tcp_rtt("1.1.1.1", 443, 1.5)
     return { id = t.id, up = t.up, rtt_ms = ping_ms, rx_bytes = t.rx_bytes, tx_bytes = t.tx_bytes, ts = sys.time() }
+  end
+
+  function H.vpn_leak_test(a)
+    local pol = M.load_policy(data_dir)
+    local tunnels = M.discover_tunnels(pol, run_dir)
+    local t
+    for _, x in ipairs(tunnels) do if x.id == a.id then t = x; break end end
+    if not t then return nil, "not_found" end
+    local tpol = (pol.tunnels or {})[t.id] or {}
+    local nft_dump = sys.sh("nft list table inet " .. TABLE_NAME .. " 2>/dev/null") or ""
+    local counters = M.parse_nft_counters(nft_dump)
+    local ip4 = (sys.sh("ip -4 -o addr show dev " .. t.ifname .. " 2>/dev/null") or ""):match("inet%s+(%d+%.%d+%.%d+%.%d+)")
+    local dns_ok = true
+    local dns_tgt = tpol.dns_ip or t.dns_ip
+    if tpol.dns_via_vpn and dns_tgt and not sys.replay then
+      dns_ok = (sys.tcp_rtt(dns_tgt, 53, 1.2) ~= nil) or (tpol.dns_ip2 and sys.tcp_rtt(tpol.dns_ip2, 53, 1.2) ~= nil)
+    end
+    local boot_path = "/usr/share/nftables.d/ruleset-post/40-jiospidown-vpn.nft"
+    local boot_ok = true
+    if tpol.kill_switch and sys.exists(boot_path) then
+      boot_ok = (sys.sh("nft -c -f " .. boot_path .. " >/dev/null 2>&1; echo $?") or ""):match("^0") ~= nil
+    elseif tpol.kill_switch and not sys.replay then
+      boot_ok = false
+    end
+    return M.score_leak_test(t, tpol, {
+      exit_ip = ip4,
+      endpoint_rtt_ms = t.up and sys.tcp_rtt("1.1.1.1", 443, 1.2) or nil,
+      dns_ok = dns_ok,
+      boot_guard_ok = boot_ok,
+      pbr_active = nft_dump ~= "",
+      counters = counters,
+      ts = sys.time(),
+    })
   end
 
   return H

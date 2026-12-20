@@ -169,9 +169,56 @@ export function startWebServer({ port, wwwDir, store, runtime }) {
             fw4_offload: false,
             pbr_active: false,
             pbr_supported: false,
+            boot_guard: false,
+            conflicts: [],
+            counters: {},
             active_tunnels: tunnels.length,
             pinned_devices: 0,
           },
+        });
+      }
+      if (op === 'update_status') {
+        return sendJson(res, 200, {
+          v: 1,
+          companion: true,
+          current: 'companion',
+          latest: null,
+          available: false,
+          status: 'ok',
+          kind: 'companion',
+          notes: [],
+          command: 'git pull',
+          security: { sha256_strict: true, usign_pinned: false, dual_rollback_buffer: false, verify_before_exec: true },
+          install: { can: false, why: 'companion', job: null },
+        });
+      }
+      if (op === 'mesh_status') {
+        const st = runtime.getState();
+        const gw = st.router || {};
+        return sendJson(res, 200, {
+          v: 1,
+          companion: true,
+          nodes: [{
+            id: 'self',
+            name: gw.model || 'Main Router',
+            model: gw.soc || 'Gateway',
+            ip4: gw.lan_ip || runtime.gatewayIp || null,
+            self: true,
+            state: 'ok',
+            clients: (st.devices || []).length,
+            weak_clients: 0,
+            radios: [],
+            roam: { ft_r: false, rrm_k: false, bss_v: false, steering: 'off' },
+          }],
+          relayed_count: 0,
+          mesh_peers: [],
+          mesh_mpath: [],
+          lldp: [],
+          roaming_audit: { matrix: [], issues: [] },
+          channel_advice: [],
+          moves_today: [],
+          ping_pong: [],
+          candidates: [],
         });
       }
       if (op === 'ins') return sendJson(res, 200, buildInsightsDocument({ store, dnsSrv: runtime.dnsSrv, wanGeo: runtime.wanGeo }));
@@ -315,8 +362,9 @@ export function startWebServer({ port, wwwDir, store, runtime }) {
         return resWol.ok ? sendJson(res, 200, resWol) : sendJson(res, 400, { error: resWol.error || 'mac' });
       }
       if (['block', 'unblock', 'kick', 'capture', 'zapret_set', 'zapret_find', 'speedtest_start',
-           'parental_save', 'parental_del', 'portspeed_set', 'mtu_probe', 'leds_set', 'share_ctl', 'wan_dad_set',
-           'vpn_toggle', 'vpn_policy', 'vpn_import_wg', 'vpn_del', 'vpn_split_set', 'vpn_probe'].includes(op)) {
+           'parental_save', 'parental_del', 'portspeed_set', 'mtu_probe', 'leds_set', 'share_ctl', 'dlna_rescan', 'wan_dad_set',
+           'vpn_toggle', 'vpn_policy', 'vpn_import_wg', 'vpn_del', 'vpn_split_set', 'vpn_probe', 'vpn_leak_test',
+           'update_check', 'update_install', 'mesh_add', 'mesh_del', 'mesh_probe'].includes(op)) {
         return sendJson(res, 400, { error: 'requires_router_root' });
       }
       return sendJson(res, 400, { error: 'op' });

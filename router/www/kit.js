@@ -131,5 +131,26 @@ function redaction() {
   };
 }
 
-(typeof window !== 'undefined' ? window : globalThis).JIOSPIDOWN_KIT = { $, esc, arr, obj, plural, dkey, ago, SI, si, pcols, toast, copyText, ui, saveUI, setTheme, redact, redaction };
+/* ---------- CSV export with formula-injection neutralization ---------- */
+function csvCell(v) {
+  let s = String(v ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return `"${s.replace(/"/g, '""')}"`;
+}
+function downloadCSV(filename, columns, rows) {
+  const head = columns.map(c => csvCell(c)).join(',');
+  const body = arr(rows).map(r => r.map(csvCell).join(',')).join('\n');
+  const csv = '\uFEFF' + head + (body ? '\n' + body : '');
+  if (!doc || typeof Blob === 'undefined' || typeof URL === 'undefined') return csv;
+  const a = doc.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = String(filename || 'export.csv').replace(/[^A-Za-z0-9._-]/g, '_');
+  doc.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  return csv;
+}
+
+(typeof window !== 'undefined' ? window : globalThis).JIOSPIDOWN_KIT = { $, esc, arr, obj, plural, dkey, ago, SI, si, pcols, toast, copyText, ui, saveUI, setTheme, redact, redaction, csvCell, downloadCSV };
 })();

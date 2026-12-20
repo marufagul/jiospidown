@@ -257,7 +257,7 @@ function callPage(routes) {
     getContext: () => fakeCtx2d,
     getBoundingClientRect: () => ({ left: 0, width: 640, top: 0, height: 180 }),
   });
-  for (const id of ["v-metrics", "metricsBody", "mSub", "mKpis", "mDrillPanel", "mCpuLeg", "mCpuCv", "mSubChartTitle", "mChartRead", "mSubCv", "mSrvCard", "mMemCard", "mPeaksCard", "mThermalCard", "mNetCard", "mPortsCard", "mStorageCard", "mPause", "mExpJson", "mExpCsv", "mWinTabs", "mDrillTabs", "mSubChartTabs", "mCpuWrap", "v-vpn", "vpnBody", "vSub", "vKpis", "vBanner", "vAddBox", "vTunnels", "vSplitCard", "vAuditCard", "vRefresh", "vAddBtn"]) mkEl(id);
+  for (const id of ["v-metrics", "metricsBody", "mSub", "mKpis", "mDrillPanel", "mCpuLeg", "mCpuCv", "mSubChartTitle", "mChartRead", "mSubCv", "mSrvCard", "mMemCard", "mPeaksCard", "mThermalCard", "mNetCard", "mPortsCard", "mStorageCard", "mPause", "mExpJson", "mExpCsv", "mWinTabs", "mDrillTabs", "mSubChartTabs", "mCpuWrap", "v-vpn", "vpnBody", "vSub", "vKpis", "vBanner", "vLeakCard", "vAddBox", "vTunnels", "vSplitCard", "vAuditCard", "vRefresh", "vLeakAll", "vAddBtn", "v-mesh", "meshBody", "msSub", "msKpis", "msBanner", "msAddBox", "msNodesCard", "msPeersCard", "msRoamCard", "msChanCard", "msCandCard", "msRefresh", "msAddBtn", "updPill", "sUpdBody", "updDlg", "updDlgBody"]) mkEl(id);
   const domStub = {
     document: { getElementById: id => els[id] || null, addEventListener: noop, querySelectorAll: () => [], hidden: false },
     window: { devicePixelRatio: 1 },
@@ -298,6 +298,29 @@ function callPage(routes) {
   const appCode = read("router/www/app.js");
   ok("app.js: vendorHint detects Nothing, Honor, Intel, Espressif without fixed small OUI list",
     appCode.includes("function vendorHint") && appCode.includes("Nothing phone") && appCode.includes("data-act=\"wake\""));
+
+  const K = page(["kit.js"], domStub).JIOSPIDOWN_KIT;
+  check("kit: csvCell neutralizes Excel formula injection prefixes",
+    [K.csvCell("=SUM(A1)"), K.csvCell("+1"), K.csvCell("-cmd"), K.csvCell("@foo"), K.csvCell('ok "q"')],
+    [`"'=SUM(A1)"`, `"'+1"`, `"'-cmd"`, `"'@foo"`, `"ok \"\"q\"\""`]);
+
+  const GU = page(["kit.js", "call.js", "update.js"], { ...domStub, localStorage: { getItem: () => "{}", setItem: noop } }).JSP_UPDATE;
+  check("update: vcmp compares semver cleanly", [GU.vcmp("1.3.0", "1.2.9"), GU.vcmp("1.2.0", "1.2.0"), GU.vcmp("1.1.0", "1.2.0")], [1, 0, -1]);
+
+  const GMS = page(["kit.js", "call.js", "mesh.js"], domStub).JSP_MESH;
+  GMS._state.data = {
+    v: 1,
+    nodes: [
+      { id: "self", name: "Main", self: true, state: "ok", clients: 4, radios: [{ band: "5", channel: 36 }] },
+      { id: "ap1", name: "Study AP", state: "ok", clients: 3, backhaul: { kind: "wired_ap", speed_mbps: 2500 }, radios: [{ band: "5", channel: 149 }] },
+    ],
+    mesh_peers: [{ mac: "b4:fb:e4:55:66:77", plink: "ESTAB", signal_dbm: -58, tx_mbps: 866, rx_mbps: 780, expected_mbps: 612 }],
+    roaming_audit: { matrix: [{ id: "self", name: "Main", ft_r: true, md: "4f57", rrm_k: true, bss_v: true }], issues: [] },
+    channel_advice: [], candidates: [], moves_today: [], ping_pong: [], lldp: [],
+  };
+  GMS.renderAll();
+  ok("mesh: renderAll renders nodes, 802.11s peers & 802.11k/v/r matrix",
+    els.msNodesCard.innerHTML.includes("Study AP") && els.msPeersCard.innerHTML.includes("ESTAB") && els.msRoamCard.innerHTML.includes("4f57"));
 }
 
 console.log(failed ? `ui: ${failed} of ${n} failed` : `ui: ${n} passed`);

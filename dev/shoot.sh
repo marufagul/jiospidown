@@ -4,7 +4,7 @@
 #   dev/shoot.sh http://127.0.0.1:8765 dev/shots-phase4/after [prefix] [views...]
 set -u
 URL=${1:-http://127.0.0.1:8765}; OUT=${2:-dev/shots}; PRE=${3:-}; shift 3 2>/dev/null || shift $#
-VIEWS=${*:-"dash ins map metrics vpn wifi topo radios clients flows logs settings"}
+VIEWS=${*:-"dash ins map metrics vpn mesh wifi topo radios clients flows logs settings"}
 DX=
 S="lkshoot$$"; AB="agent-browser --session $S"
 # the page's address: Home is /, the others /<page> (router/www/app.js SLUG). about:blank first, so

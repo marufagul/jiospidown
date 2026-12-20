@@ -36,7 +36,10 @@ One modern UI (`port 9080`) spanning **zero-root stock routers** (via a lightwei
 | **Wi-Fi Signal & Neighbor Channels** | Host Wi-Fi adapter (`netsh` / `iw` / `airport`) | `wl` (Broadcom) or `iw` | Dual-band `hostapd` (MIMO, airtime, retries, channel switch) |
 | **Apps, Domains, AdBlock & Data Map** | Optional `--dns` (`:53`) + `geo-update` | `dnsmasq` / AdGuard log parser | Native `dnsmasq` / AdGuard + Stubby DoT + `geo.bin` |
 | **Router Metrics (`/metrics`)** | Live `1s` host CPU/load/memory/interfaces & JSON/CSV export | `/proc` CPU/mem/load + interfaces + JSON/CSV | Full stacked CPU, ZRAM/slab, thermals, `fw4` offload, UBI wear & PIDs |
-| **VPN & Policy Routing (`/vpn`)** | Companion read-only host VPN interface visibility (`wg`/`tun`/`tailscale`) | Kernel `ip rule` / `wg` / `tailscale` status | Per-device `nftables` PBR, Strict Kill Switch, IPv6 Leak Shield, `.conf` import & split-tunnel |
+| **VPN & Policy Routing (`/vpn`)** | Companion read-only host VPN interface visibility (`wg`/`tun`/`tailscale`) | Kernel `ip rule` / `wg` / `tailscale` status | Per-device `nftables` PBR, Strict Kill Switch + boot guard, DoT/DoQ 853 guard, **6-vector Leak Self-Test**, `.conf` import & split-tunnel |
+| **Mesh & Satellites (`/mesh`)** | Companion read-only gateway summary | Wired APs & ping monitor | `802.11s` peers + `mpath`, `LLDP`, `relayd` unrelaying, `802.11k/v/r` parity audit & channel overlap advisor |
+| **Topology Lenses & USB NAS / DLNA** | Interactive lenses, zoom & search highlight | Interactive lenses + mounted USB drives | Satellite AP backhaul badges, USB 2.0/3.0 + `SMART` health, SMB clients, MiniDLNA counts & rescan |
+| **Verified Auto-Update & CSV Exports** | Companion `git pull` notice + formula-safe CSV exports | SHA-256 verified release checker + CSV exports | Header pill, strict 64-hex SHA-256 + optional `usign`, dual-buffer rollback guard, `/live` VPN/proto filters |
 | **Blocks, `.pcap`, Speedtest & Zapret DPI** | Read-only (no router root) | `iptables` (if available) | Full `nftables` block, `tcpdump`, Ookla speedtest & `zapret` DPI bypass |
 
 ---
@@ -183,9 +186,28 @@ curl -fsSL https://raw.githubusercontent.com/marufagul/jiospidown/dist/install.s
       <sub>Live 1s synchronized stacked CPU &amp; Memory ceiling charts across <code>3m</code> / <code>1h</code> / <code>24h</code>, ZRAM, thermals, <code>fw4</code> offload, UBI wear &amp; PIDs.</sub>
     </td>
     <td width="50%">
-      <strong>VPN &amp; Policy-Based Routing (<code>/vpn</code>)</strong><br>
-      <a href="docs/screens/vpn.png"><img src="docs/screens/vpn.png" alt="VPN policy routing"></a><br>
-      <sub>WireGuard &amp; Tailscale multi-tunnel routing, Strict Kill Switch, IPv6 Leak Shield, <code>.conf</code> importer &amp; app split-tunneling.</sub>
+      <strong>VPN &amp; Leak Self-Test (<code>/vpn</code>)</strong><br>
+      <a href="docs/screens/vpn.png"><img src="docs/screens/vpn.png" alt="VPN leak self-test"></a><br>
+      <sub>6-vector Leak &amp; Kill-Switch Self-Test, DoT/DoQ 853 guard, boot DNS guard, <code>.conf</code> importer &amp; split-tunneling.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <strong>Mesh &amp; Satellites (<code>/mesh</code>)</strong><br>
+      <a href="docs/screens/mesh.png"><img src="docs/screens/mesh.png" alt="Mesh and satellites"></a><br>
+      <sub>Wired 2.5G APs, <code>802.11s</code> peers/mpath, LLDP, <code>802.11k/v/r</code> parity audit &amp; channel overlap advisor.</sub>
+    </td>
+    <td width="50%">
+      <strong>Interactive Topology (<code>/topology</code>)</strong><br>
+      <a href="docs/screens/topology.png"><img src="docs/screens/topology.png" alt="Interactive topology"></a><br>
+      <sub><code>Traffic</code> / <code>Signal</code> / <code>Channels</code> / <code>Backhaul</code> lenses, zoom, search highlight, APs &amp; USB NAS hub.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" colspan="2">
+      <strong>Settings, USB NAS/DLNA &amp; Updates</strong><br>
+      <a href="docs/images/settings.png"><img src="docs/images/settings.png" alt="Settings"></a><br>
+      <sub>USB 3.0 <code>SMART</code> &amp; MiniDLNA quick panel, SHA-256 verified updates, Ookla speedtest &amp; Zapret DPI bypass.</sub>
     </td>
   </tr>
 </table>

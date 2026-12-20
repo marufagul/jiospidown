@@ -1,7 +1,7 @@
 /* jiospidown UI: renders /api/x?op=state, refreshes every 2 s. The state document is read only by
    model.js (JIOSPIDOWN_MODEL.load); everything here works on the view model it returns. */
 (() => {
-const { $, esc, plural, dkey, ago, toast, copyText, saveUI: saveKit, setTheme: kitTheme } = window.JIOSPIDOWN_KIT;   // kit.js
+const { $, esc, plural, dkey, ago, toast, copyText, saveUI: saveKit, setTheme: kitTheme, downloadCSV } = window.JIOSPIDOWN_KIT;   // kit.js
 const { call, say } = window.JIOSPIDOWN_CALL;   // call.js
 const ICON = {
   pc:'<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>',
@@ -193,7 +193,7 @@ function classify(d) {
 const devIcon = (d, s = 20) => d._c.brand && BRAND[d._c.brand] ? brandSvg(d._c.brand, s) : svgI(d._c.ic, s);
 
 /* ---------- state ---------- */
-const VIEWS = ['dash', 'ins', 'map', 'metrics', 'vpn', 'wifi', 'channels', 'topo', 'radios', 'clients', 'flows', 'logs', 'settings', 'sync', 'remote'];
+const VIEWS = ['dash', 'ins', 'map', 'metrics', 'vpn', 'mesh', 'wifi', 'channels', 'topo', 'radios', 'clients', 'flows', 'logs', 'settings', 'sync', 'remote'];
 const S = { view: 'dash', range: 'd1', series: 'wan', hi: null, show: { d: true, u: true, c: true }, sel: null, md: false, fopen: false, tab: 'logs', q: '', bands: {}, rband: 'all', types: {}, status: { on: true, off: false }, caps: {} };   // bands: connection filter, key -> false when hidden
 const root = document.documentElement;
 let D = null, failCount = 0, busy = false;
@@ -826,52 +826,107 @@ function drawDetail() {
 }
 
 /* ---------- topology: fixed-size nodes on a tree, laid out to fit the width ---------- */
-/* text that fits a width in the page font, ending in "…" when it doesn't (SVG text can't ellipsis itself) */
-const fitTxt = (t, max, f) => { t = String(t); if (fitTxt.w(t, f) <= max) return t; while (t.length > 1 && fitTxt.w(t + '…', f) > max) t = t.slice(0, -1); return t.trimEnd() + '…'; };
+/* text that fits a width in the page font, ending in "…" when it doesn't (binary search + cache) */
+const fitCache = new Map();
+const fitTxt = (t, max, f) => {
+  t = String(t);
+  const ck = `${f}|${Math.floor(max)}|${t}`;
+  const hit = fitCache.get(ck);
+  if (hit !== undefined) return hit;
+  let res = t;
+  if (fitTxt.w(t, f) > max) {
+    let lo = 1, hi = t.length;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (fitTxt.w(t.slice(0, mid).trimEnd() + '…', f) <= max) lo = mid; else hi = mid - 1;
+    }
+    res = t.slice(0, lo).trimEnd() + '…';
+  }
+  if (fitCache.size > 600) fitCache.clear();
+  fitCache.set(ck, res);
+  return res;
+};
 fitTxt.w = (t, f) => { const c = fitTxt.c || (fitTxt.c = document.createElement('canvas').getContext('2d')); c.font = `${f} ${getComputedStyle(document.body).fontFamily}`; return c.measureText(t).width; };
+const TOPO = { lens: 'traffic', q: '', zoom: 1, prefetched: false };
+const sigLensCls = s => !s ? 'f5' : s >= -60 ? 'fs-ok' : s >= -70 ? 'fs-mid' : 'fs-bad';
 function drawTopo() {
-  const box = $('topoBox'), cw = Math.floor(box.clientWidth - 34); if (cw < 120 || !D) return;
+  const box = $('topoBox'), cw = Math.floor(box.clientWidth - 44); if (cw < 120 || !D) return;
+  if (!TOPO.prefetched) {
+    TOPO.prefetched = true;
+    if (window.JSP_MESH && !window.JSP_MESH._state.data && window.JSP_MESH.load) window.JSP_MESH.load(false).then(() => { if (S.view === 'topo') drawTopo(); }).catch(() => {});
+    if (!TOOLS.rt) loadTools().then(() => { if (S.view === 'topo') drawTopo(); }).catch(() => {});
+  }
   const NH = 44, G = 22, RG = 12, BUS = 26, R = 7, RW = 196;
-  let NW = 168, links = '', out = '';
-  const now = performance.now() / 1000; // negative delays keep the moving dots in phase across redraws
+  let NW = 168, links = '', out = '', edgeLabels = '';
+  const now = performance.now() / 1000;
+  const q = TOPO.q.trim().toLowerCase();
+  const isHit = txt => !q || String(txt || '').toLowerCase().includes(q);
   const byName = (a, b) => a._c.label.localeCompare(b._c.label) || a.mac.localeCompare(b.mac);
-  // one group per radio band, then devices on a cable, then devices whose link is not known
   const groups = [['5', 'f5'], ['2.4', 'f24'], ['6', 'f5'], ['wired', 'fw'], ['unknown', 'fw']].map(([b, cls]) => { const r = D.radios.find(x => x.band === b);
     return { b, label: b === 'wired' ? 'Wired' : b === 'unknown' ? 'Other devices' : b + ' GHz radio', cls, r, glyph: r || BANDS.includes(b) ? ICON.radio : b === 'wired' ? ICON.eth : ICON.unknown,
       list: D.devices.filter(d => connOf(d) === b).sort(byName) }; }).filter(g => g.r || g.list.length);
+  const meshData = window.JSP_MESH && window.JSP_MESH._state && window.JSP_MESH._state.data;
+  const satNodes = (meshData && Array.isArray(meshData.nodes) ? meshData.nodes : []).filter(n => !n.self);
+  const overlapNames = new Set((meshData && meshData.channel_advice || []).flatMap(a => a.nodes || []));
+  const nasData = TOOLS.rt && TOOLS.rt.nas;
+  const hasNas = !!(nasData && ((nasData.drives && nasData.drives.length) || (nasData.minidlna && nasData.minidlna.running)));
   const gsvg = inner => `<svg width="20" height="20" viewBox="0 0 24 24" class="li">${inner}</svg>`;
   const glyphFor = d => { const br = d._c.brand && BRAND[d._c.brand];
     return br ? (br.img ? `<image href="${br.img}" width="20" height="20"/>` : `<svg width="20" height="20" viewBox="0 0 24 24"><path d="${br.p}" style="fill:${br.c}"/></svg>`) : gsvg(ICON[d._c.ic] || ICON.unknown); };
-  // node: x,y = top-left corner; long names end in an ellipsis instead of being cut mid-letter by the clip
-  const node = (x, y, w, label, sub, glyph, mac, tail = '') => `<g class="node" ${mac ? `data-dev="${esc(mac)}" tabindex="0" role="button" aria-label="${esc(label + tail + ', ' + sub)}"` : ''} transform="translate(${x} ${y})"><title>${esc(label + tail)}</title>
+  const node = (x, y, w, label, sub, glyph, attrs = '', tail = '', extraCls = '') => {
+    const match = isHit(label + ' ' + sub);
+    const cls = `node${extraCls ? ' ' + extraCls : ''}${q ? (match ? ' hit' : ' dim') : ''}`;
+    return `<g class="${cls}" ${attrs} transform="translate(${x} ${y})"><title>${esc(label + tail + (sub ? ' · ' + sub : ''))}</title>
     <rect x=".5" y=".5" width="${w - 1}" height="${NH - 1}" rx="9"/><g transform="translate(11 12)">${glyph}</g>
     <svg x="40" width="${w - 48}" height="${NH}"><text y="19" class="nt">${esc(fitTxt(label, w - 48 - (tail ? fitTxt.w(tail, '500 12px') + 4 : 0), '500 12px') + tail)}</text><text y="33" class="ns">${esc(fitTxt(sub, w - 48, '400 11px'))}</text></svg></g>`;
-  // rounded polyline through points
+  };
   const rp = pts => { let d = `M${pts[0][0]} ${pts[0][1]}`;
-    for (let i = 1; i < pts.length - 1; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], [x2, y2] = pts[i + 1], a = Math.hypot(x1 - x0, y1 - y0), b = Math.hypot(x2 - x1, y2 - y1), q = Math.min(R, a / 2, b / 2);
-      if (q > 0) d += ` L${x1 - (x1 - x0) / a * q} ${y1 - (y1 - y0) / a * q} Q${x1} ${y1} ${x1 + (x2 - x1) / b * q} ${y1 + (y2 - y1) / b * q}`; }
+    for (let i = 1; i < pts.length - 1; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], [x2, y2] = pts[i + 1], a = Math.hypot(x1 - x0, y1 - y0), b = Math.hypot(x2 - x1, y2 - y1), q2 = Math.min(R, a / 2, b / 2);
+      if (q2 > 0) d += ` L${x1 - (x1 - x0) / a * q2} ${y1 - (y1 - y0) / a * q2} Q${x1} ${y1} ${x1 + (x2 - x1) / b * q2} ${y1 + (y2 - y1) / b * q2}`; }
     const l = pts[pts.length - 1]; return d + ` L${l[0]} ${l[1]}`; };
-  const link = (p, bps, cls) => { const sp = bps > 50e6 ? .45 : bps > 5e6 ? .9 : bps > 2e5 ? 1.8 : bps > 2e4 ? 3.5 : 0;
-    links += `<path class="link" d="${p}"/>${sp ? `<path class="flow ${cls}" d="${p}" style="animation-duration:${sp}s;animation-delay:-${(now % sp).toFixed(3)}s"/>` : ''}`; };
-  // a radio's devices: bus under the radio, one trunk per column, a short stub into each node
+  const link = (p, bps, cls, staticOnly = false) => {
+    const sp = staticOnly ? 0 : bps > 50e6 ? .45 : bps > 5e6 ? .9 : bps > 2e5 ? 1.8 : bps > 2e4 ? 3.5 : 0;
+    links += `<path class="link" d="${p}"/>${sp ? `<path class="flow ${cls}" d="${p}" style="animation-duration:${sp}s;animation-delay:-${(now % sp).toFixed(3)}s"/>` : (TOPO.lens === 'signal' || cls === 'fap' || cls === 'fnas' || cls === 'fwarn') ? `<path class="flow ${cls}" d="${p}" style="stroke-dasharray:none;opacity:.75;animation:none"/>` : ''}`;
+  };
   const block = (g, bx, top, cols, dropX) => {
     const unit = NW + G, n = g.list.length, busY = top + BUS / 2, tx = c => bx + G / 2 + c * unit, used = Math.min(cols, n);
     if (!n) return top + RG;
-    link(rp([[dropX, top], [dropX, busY], ...(dropX === tx(0) ? [] : [[tx(0), busY]])]), g.bps, g.cls);
+    link(rp([[dropX, top], [dropX, busY], ...(dropX === tx(0) ? [] : [[tx(0), busY]])]), g.bps, g.cls, TOPO.lens === 'backhaul');
     if (used > 1 || dropX > tx(0)) links += `<path class="link" d="M${tx(0)} ${busY} H${Math.max(dropX, tx(used - 1))}"/>`;
-    g.list.forEach((d, i) => { const row = Math.floor(i / cols), c = i % cols, y = top + BUS + row * (NH + RG), yc = y + NH / 2;
-      link(rp([[tx(c), row ? yc - NH - RG - R : busY], [tx(c), yc], [tx(c) + G / 2, yc]]), d._t, d.down_bps > 50e6 ? 'fhot' : g.cls);
+    g.list.forEach((d, i) => {
+      const row = Math.floor(i / cols), c = i % cols, y = top + BUS + row * (NH + RG), yc = y + NH / 2;
+      const eCls = TOPO.lens === 'signal' ? (d.link === 'wifi' ? sigLensCls(d.sig) : 'fw') : (d.down_bps > 50e6 ? 'fhot' : g.cls);
+      link(rp([[tx(c), row ? yc - NH - RG - R : busY], [tx(c), yc], [tx(c) + G / 2, yc]]), d._t, eCls, TOPO.lens === 'backhaul');
       const at = d.sig ? d.sig + ' dBm, ' : d.port ? d.port + ', ' : '';
-      out += node(tx(c) + G / 2, y, NW, d._c.label, d.down_bps == null ? at.replace(/, $/, '') || 'no speed reading' : `${at}↓ ${mbps(d.down_bps)} Mbps`, glyphFor(d), d.mac, d.me ? ' (you)' : ''); });
+      const sub = TOPO.lens === 'signal' ? (d.sig ? `${d.sig} dBm · ${sigSt(d.sig)[1]}` : d.link === 'wired' ? 'Wired · 0 loss' : '—')
+        : d.down_bps == null ? at.replace(/, $/, '') || 'no speed reading' : `${at}↓ ${mbps(d.down_bps)} Mbps`;
+      out += node(tx(c) + G / 2, y, NW, d._c.label, sub, glyphFor(d), `data-dev="${esc(d.mac)}" tabindex="0" role="button" aria-label="${esc(d._c.label + ', ' + sub)}"`, d.me ? ' (you)' : '', d.me ? 'me' : '');
+    });
     return top + BUS + Math.ceil(n / cols) * (NH + RG);
   };
   groups.forEach(g => g.bps = g.list.reduce((s, d) => s + d._t, 0));
   const isp = ispGlyph(20, true), ispN = ispName();
   const rsub = g => g.r ? `Ch. ${g.r.channel}, ${g.r.width_mhz} MHz, ${g.list.length} online` : `${g.list.length} online`;
+  const satSub = n => {
+    const bh = n.backhaul || {};
+    if (TOPO.lens === 'channels') return (n.radios || []).map(r => `${r.band}G ch${r.channel}`).join(' · ') || 'No radio info';
+    if (bh.kind === '80211s') return `802.11s${bh.expected_mbps ? ' · ' + bh.expected_mbps + 'M' : ''} · ${n.clients ?? 0} cl`;
+    if (bh.kind === 'wds') return `WDS${bh.signal_dbm != null ? ' ' + bh.signal_dbm + 'dBm' : ''} · ${n.clients ?? 0} cl`;
+    if (bh.kind === 'relayd') return `relayd · ${n.clients ?? 0} cl`;
+    if (bh.speed_mbps) return `${bh.speed_mbps >= 1000 ? (bh.speed_mbps / 1000) + 'G' : bh.speed_mbps + 'M'} wired · ${n.clients ?? 0} cl`;
+    return `${n.mode || 'AP'} · ${n.clients ?? 0} cl`;
+  };
+  const nasSummary = () => {
+    if (!nasData) return { title: 'USB NAS', sub: '' };
+    const d0 = (nasData.drives || [])[0];
+    const free = d0 && d0.free_bytes != null ? bytes(d0.free_bytes) + ' free' : '';
+    const sp = d0 && d0.usb_speed_mbps ? (d0.usb_speed_mbps >= 5000 ? 'USB 3.0' : 'USB 2.0') : '';
+    const dlna = nasData.minidlna && nasData.minidlna.running ? 'DLNA on' : '';
+    return { title: (d0 && d0.model) || 'USB Storage', sub: [sp, free, dlna].filter(Boolean).join(' · ') || 'External drive' };
+  };
   const GAP = 26, unit = NW + G, maxCols = Math.floor((cw - G / 2 - GAP * (groups.length - 1)) / unit);
   let hgt;
   if (groups.length && maxCols >= groups.length && cw >= 600) {
-    // wide: radios side by side, spare columns go to the group with the most rows
     groups.forEach(g => g.cols = 1);
     for (let left = maxCols - groups.length; left > 0; left--) {
       const g = groups.filter(g => g.cols < g.list.length).sort((a, b) => Math.ceil(b.list.length / b.cols) - Math.ceil(a.list.length / a.cols))[0];
@@ -879,30 +934,73 @@ function drawTopo() {
     }
     const total = groups.reduce((s, g) => s + g.cols * unit, 0) + GAP * (groups.length - 1), TW = 196, cx = Math.round(cw / 2);
     let bx = Math.max(0, Math.round((cw - total - G / 2) / 2));
-    out += node(cx - TW / 2, 1, TW, ispN, D.wan.ip4 || '', isp) + node(cx - TW / 2, NH + 29, TW, D.router.model || 'Router', `${D.router.lan_ip || ''}, ${D.devices.length} online`, gsvg(ICON.gw));
-    link(`M${cx} ${NH + 1} V${NH + 29}`, (D.wan.down_bps || 0) + (D.wan.up_bps || 0), 'f5');
+    const rY = NH + 29, rMid = rY + NH / 2;
+    out += node(cx - TW / 2, 1, TW, ispN, D.wan.ip4 || '', isp) + node(cx - TW / 2, rY, TW, D.router.model || 'Router', `${D.router.lan_ip || ''}, ${D.devices.length} online`, gsvg(ICON.gw));
+    link(`M${cx} ${NH + 1} V${rY}`, (D.wan.down_bps || 0) + (D.wan.up_bps || 0), 'f5', TOPO.lens === 'backhaul');
+    const sideGap = 34, sW = 176;
+    satNodes.slice(0, 2).forEach((sn, idx) => {
+      const leftSide = idx === 0;
+      const sx = leftSide ? cx - TW / 2 - sideGap - sW : cx + TW / 2 + sideGap;
+      if (sx < 4 || sx + sW > cw - 4) return;
+      const bh = sn.backhaul || {};
+      const slow = (bh.kind === 'wired_ap' && bh.speed_mbps && bh.speed_mbps < 1000) || (TOPO.lens === 'channels' && overlapNames.has(sn.name));
+      const p = leftSide ? `M${sx + sW} ${rMid} H${cx - TW / 2}` : `M${cx + TW / 2} ${rMid} H${sx}`;
+      link(p, slow ? 1e6 : 8e6, slow ? 'fwarn' : 'fap', false);
+      const exLbl = bh.kind === '80211s' ? (bh.expected_mbps ? bh.expected_mbps + 'M' : 'mesh') : bh.speed_mbps ? (bh.speed_mbps >= 1000 ? (bh.speed_mbps / 1000) + 'G' : bh.speed_mbps + 'M') : (bh.kind || '');
+      if (exLbl) edgeLabels += `<text x="${leftSide ? sx + sW + sideGap / 2 : cx + TW / 2 + sideGap / 2}" y="${rMid - 6}" text-anchor="middle" class="elbl${slow ? ' st-warn' : ''}">${esc(exLbl)}</text>`;
+      out += node(sx, rY, sW, sn.name, satSub(sn), gsvg(ICON.radio), 'data-go="mesh" tabindex="0" role="button"', '', slow ? 'ap st-warn' : 'ap');
+    });
+    if (hasNas) {
+      const nx = cx + TW / 2 + sideGap;
+      if (nx + sW <= cw - 4) {
+        const ns = nasSummary();
+        link(`M${cx + TW / 2} ${rY + 10} C${cx + TW / 2 + 24} ${rY + 10}, ${nx - 24} ${NH / 2 + 1}, ${nx} ${NH / 2 + 1}`, 5e5, 'fnas', true);
+        out += node(nx, 1, sW, ns.title, ns.sub, gsvg(ICON.eth), 'data-go-nas tabindex="0" role="button"', '', 'nas');
+      }
+    }
     const gy = 2 * NH + 29, ry = gy + 52; hgt = ry + NH;
-    groups.forEach(g => { const rcx = Math.round(bx + G + (g.cols * unit - G) / 2), my = (gy + ry) / 2;
-      link(`M${cx} ${gy} C${cx} ${my + 8}, ${rcx} ${my - 8}, ${rcx} ${ry}`, g.bps, g.cls);
-      out += node(rcx - RW / 2, ry, RW, g.label, rsub(g), gsvg(g.glyph));
-      hgt = Math.max(hgt, block(g, bx, ry + NH, g.cols, rcx)); bx += g.cols * unit + GAP; });
+    groups.forEach(g => {
+      const rcx = Math.round(bx + G + (g.cols * unit - G) / 2), my = (gy + ry) / 2;
+      const gWarn = TOPO.lens === 'channels' && g.r && overlapNames.has(D.router.model || 'Main Router');
+      link(`M${cx} ${gy} C${cx} ${my + 8}, ${rcx} ${my - 8}, ${rcx} ${ry}`, g.bps, gWarn ? 'fwarn' : g.cls, TOPO.lens === 'backhaul');
+      out += node(rcx - RW / 2, ry, RW, g.label, rsub(g), gsvg(g.glyph), '', '', gWarn ? 'warn' : '');
+      hgt = Math.max(hgt, block(g, bx, ry + NH, g.cols, rcx)); bx += g.cols * unit + GAP;
+    });
   } else {
-    // narrow: an indented tree, one level per step
     let cols = Math.max(1, Math.floor((cw - G) / unit));
     if (cols === 1) NW = Math.max(120, Math.min(300, cw - 2 * G));
     out += node(0, 1, NW, ispN, D.wan.ip4 || '', isp) + node(0, NH + RG + 9, NW, D.router.model || 'Router', `${D.router.lan_ip || ''}, ${D.devices.length} online`, gsvg(ICON.gw));
-    link(`M${G} ${NH + 1} V${NH + RG + 9}`, (D.wan.down_bps || 0) + (D.wan.up_bps || 0), 'f5');
+    link(`M${G} ${NH + 1} V${NH + RG + 9}`, (D.wan.down_bps || 0) + (D.wan.up_bps || 0), 'f5', TOPO.lens === 'backhaul');
     let y = 2 * NH + RG + 9, prev = y; hgt = y + RG;
-    groups.forEach((g, i) => { const top = (i ? hgt : y + RG), yc = top + NH / 2;
-      link(rp([[G / 2, i ? prev - R : y], [G / 2, yc], [G, yc]]), g.bps, g.cls); prev = yc;
+    satNodes.forEach(sn => {
+      const top = hgt, yc = top + NH / 2, bh = sn.backhaul || {};
+      const slow = bh.kind === 'wired_ap' && bh.speed_mbps && bh.speed_mbps < 1000;
+      link(rp([[G / 2, prev - R], [G / 2, yc], [G, yc]]), 5e6, slow ? 'fwarn' : 'fap', false); prev = yc;
+      out += node(G, top, Math.min(cw - G, Math.max(NW, RW)), sn.name, satSub(sn), gsvg(ICON.radio), 'data-go="mesh" tabindex="0" role="button"', '', slow ? 'ap warn' : 'ap');
+      hgt = top + NH + RG;
+    });
+    if (hasNas) {
+      const top = hgt, yc = top + NH / 2, ns = nasSummary();
+      link(rp([[G / 2, prev - R], [G / 2, yc], [G, yc]]), 5e5, 'fnas', true); prev = yc;
+      out += node(G, top, Math.min(cw - G, Math.max(NW, RW)), ns.title, ns.sub, gsvg(ICON.eth), 'data-go-nas tabindex="0" role="button"', '', 'nas');
+      hgt = top + NH + RG;
+    }
+    groups.forEach((g, i) => { const top = (i || satNodes.length || hasNas ? hgt : y + RG), yc = top + NH / 2;
+      link(rp([[G / 2, prev - R], [G / 2, yc], [G, yc]]), g.bps, g.cls, TOPO.lens === 'backhaul'); prev = yc;
       out += node(G, top, Math.min(cw - G, Math.max(NW, RW)), g.label, rsub(g), gsvg(g.glyph));
       hgt = Math.max(top + NH + RG, block(g, G, top + NH, cols, G + G / 2)); });
   }
   hgt = Math.ceil(hgt - RG + 2);
-  const svg = $('topo'); svg.setAttribute('viewBox', `0 0 ${cw + 2} ${hgt}`); svg.setAttribute('width', cw + 2); svg.setAttribute('height', hgt);
-  $('topoL').innerHTML = links;
+  const svg = $('topo');
+  svg.setAttribute('viewBox', `0 0 ${cw + 2} ${hgt}`);
+  svg.setAttribute('width', cw + 2);
+  svg.setAttribute('height', hgt);
+  svg.style.transform = TOPO.zoom === 1 ? '' : `scale(${TOPO.zoom})`;
+  const lHtml = links + edgeLabels;
+  const sig = `${cw}|${hgt}|${TOPO.lens}|${satNodes.length}|${hasNas ? 1 : 0}|${lHtml.length}`;
+  if ($('topoL').__sig !== sig) { $('topoL').innerHTML = lHtml; $('topoL').__sig = sig; }
   $('topoN').innerHTML = out;
-  const me = D.devices.find(d => d.me); if (me) $('topoN').querySelector(`g[data-dev="${me.mac}"]`)?.classList.add('me');
+  const zf = $('tZoomFit'); if (zf) zf.textContent = Math.round(TOPO.zoom * 100) + '%';
   $('legW').hidden = !groups.some(g => g.cls === 'fw');
 }
 
@@ -1019,13 +1117,33 @@ function drawRadioDevs() {
 }
 function drawRadios() { drawRadioBands(); drawRadioCov(); drawRadioDevs(); }
 let seenFlows = null;
+const FLOWS_UI = { q: '', proto: 'all', vpnOnly: false, paused: false, snap: null };
+function vpnMacSet() {
+  const s = new Set();
+  const vd = window.JSP_VPN && window.JSP_VPN._state && window.JSP_VPN._state.data;
+  if (vd && Array.isArray(vd.tunnels)) vd.tunnels.forEach(t => (t.devices || []).forEach(m => s.add(String(m).toLowerCase())));
+  return s;
+}
 function drawFlows() {
   if (!D.has('flows')) { $('log').innerHTML = `<tr><td colspan="6" class="dim">${esc(D.why('flows'))}</td></tr>`; return; }
-  const f = D.feed.slice().reverse(), ip2 = {}, now = new Set(), fb = D.has('flow_bytes'); D.devices.forEach(d => { if (d.ip) ip2[d.ip] = d; });
+  const src = FLOWS_UI.paused && FLOWS_UI.snap ? FLOWS_UI.snap : D.feed.slice().reverse();
+  if (!FLOWS_UI.paused) FLOWS_UI.snap = src;
+  const ip2 = {}, now = new Set(), fb = D.has('flow_bytes'); D.devices.forEach(d => { if (d.ip) ip2[d.ip] = d; });
+  const q = FLOWS_UI.q.trim().toLowerCase(), proto = FLOWS_UI.proto, vset = FLOWS_UI.vpnOnly ? vpnMacSet() : null;
+  const f = src.filter(r => {
+    const d = ip2[r[1]];
+    if (proto !== 'all' && String(r[3] || '').toLowerCase() !== proto) return false;
+    if (vset && (!d || !vset.has(String(d.mac || '').toLowerCase()))) return false;
+    if (q) {
+      const hay = `${d ? d._c.label : ''} ${r[1] || ''} ${r[2] || ''} ${r[3] || ''} ${r[4] || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
   $('flowData').dataset.tip = fb ? '' : D.why('flow_bytes'); if (fb) $('flowData').removeAttribute('tabindex'); else $('flowData').tabIndex = 0;
   $('log').innerHTML = f.map(r => { const d = ip2[r[1]], k = r.join('|'); now.add(k);
     return `<tr class="${seenFlows && !seenFlows.has(k) ? 'new' : ''}"><td class="dim nowrap">${clock(r[0])}</td><td class="nowrap">${d ? `<button class="linkbtn" data-dev="${esc(d.mac)}"><span class="inl">${devIcon(d, 14)}${esc(d._c.label)}</span></button>` : esc(r[1])}</td><td class="brk">${esc(r[2])}</td><td><span class="tag">${esc(r[3]).toUpperCase()}</span></td><td class="r muted">${esc(r[4])}</td><td class="r nowrap">${fb && num(r[5]) ? bytes(r[5]) : '<span class="dim">—</span>'}</td></tr>`; }).join('')
-    || '<tr><td colspan="6" class="dim">New connections show up here as devices open them.</td></tr>';
+    || '<tr><td colspan="6" class="dim">No matching connections.</td></tr>';
   $('log').closest('table').classList.toggle('nodata', !(fb && f.some(r => num(r[5]))));
   seenFlows = now;
 }
@@ -1076,9 +1194,11 @@ function drawEvents() {
   const key = LG.f + '|' + LG.q; if (key !== LG.key) { LG.key = key; $('eList').scrollTop = 0; }   // a new filter starts at the top; a refresh keeps your place
 }
 const evText = e => `${new Date(e.ts * 1000).toLocaleString()}  ${whoName(e)}  ${names(e.text)}`;
-function evDownload() { const ev = evShown(), c = v => `"${String(v).replace(/"/g, '""')}"`;
-  const csv = 'time,device,mac,kind,text\n' + ev.map(e => [new Date(e.ts * 1000).toISOString(), whoName(e), e.who, e.kind, names(e.text)].map(c).join(',')).join('\n');
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `jiospidown-events-${dkey(new Date())}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+function evDownload() {
+  const ev = evShown();
+  downloadCSV(`jiospidown-events-${dkey(new Date())}.csv`, ['time', 'device', 'mac', 'kind', 'text'], ev.map(e => [new Date(e.ts * 1000).toISOString(), whoName(e), e.who, e.kind, names(e.text)]));
+  toast(`Exported ${plural(ev.length, 'event')} to CSV`);
+}
 /* ---------- Logs: daily usage (the day files on the router) ---------- */
 const DAYC = {};
 let dayPick = null, dayBusy = false;
@@ -1198,7 +1318,49 @@ async function loadTools() {
     }
   } catch (e) {}
 }
+function drawNas() {
+  const el = $('sNasBody'), note = $('sNasNote');
+  if (!el) return;
+  const nas = TOOLS.rt && TOOLS.rt.nas;
+  if (!nas) {
+    put(el, '<div><span class="k">External storage</span><span class="v muted">' + (TOOLS.rt && TOOLS.rt.unsupported ? 'Requires router root' : 'No USB NAS telemetry yet') + '</span></div>');
+    return;
+  }
+  const drives = nas.drives || [];
+  if (note) note.textContent = drives.length ? `${plural(drives.length, 'drive')} mounted` : 'No USB drives mounted';
+  let h = '';
+  if (drives.length) {
+    h += drives.map(d => {
+      const pct = d.used_pct != null ? d.used_pct : (d.total_bytes ? Math.round((d.total_bytes - (d.free_bytes || 0)) * 100 / d.total_bytes) : null);
+      const bCls = pct >= 90 ? 'bad' : pct >= 75 ? 'st-warn' : '';
+      const sp = d.usb_speed_mbps ? (d.usb_speed_mbps >= 5000 ? `USB 3.0 (${(d.usb_speed_mbps / 1000).toFixed(0)} Gbps)` : `USB 2.0 (${d.usb_speed_mbps} Mbps)`) : '';
+      const sm = d.smart;
+      const smOk = sm && (sm.health === 'PASSED' || sm.passed === true);
+      const smFail = sm && (sm.health === 'FAIL' || sm.passed === false);
+      const smTxt = sm ? `${smFail ? 'SMART WARN' : smOk ? 'SMART OK' : 'SMART'}${sm.temp_c != null ? ` · ${sm.temp_c}°C` : ''}` : '';
+      return `<div class="nas-drv">
+        <div class="nas-top"><b>${esc(d.model || d.mount)} <span class="note sen">${esc(d.mount)}</span></b><span style="display:inline-flex;gap:6px;flex-wrap:wrap">${sp ? `<span class="nas-badge ${d.usb_speed_mbps >= 5000 ? 'ok' : 'st-warn'}">${esc(sp)}</span>` : ''}${smTxt ? `<span class="nas-badge ${smFail ? 'st-warn' : 'ok'}">${esc(smTxt)}</span>` : ''}</span></div>
+        ${pct != null ? `<div class="nas-bar"><b class="${bCls}" style="width:${Math.max(2, Math.min(100, pct))}%"></b></div>` : ''}
+        <div class="note">${esc(d.fstype || '')}${d.readonly ? ' · Read-only' : ''}${d.free_bytes != null ? ` · ${bytes(d.free_bytes)} free` : ''}${d.total_bytes != null ? ` of ${bytes(d.total_bytes)}` : ''}</div>
+      </div>`;
+    }).join('');
+  } else {
+    h += '<div><span class="k">USB drives</span><span class="v muted">None mounted under /mnt</span></div>';
+  }
+  if (nas.smb) {
+    const cls = nas.smb.clients || [];
+    h += sRow('SMB file server', `${sSt(nas.smb.running ? 'ok' : 'off', esc(nas.smb.pkg || 'SMB'))} <button class="btn2 ghost vsm" data-share="${esc(nas.smb.pkg)}" data-on="${!nas.smb.running}">${nas.smb.running ? 'Stop' : 'Start'}</button>`, cls.length ? `${plural(cls.length, 'client')}: ${cls.map(c => esc(typeof c === 'string' ? c : (c.ip || c.user || c.machine))).join(', ')}` : 'No active SMB clients', 'j_nas_smb');
+  }
+  if (nas.minidlna) {
+    const c = nas.minidlna.counts || {};
+    const cntTxt = (c.video || c.audio || c.image) ? `${c.video || 0} videos · ${c.audio || 0} audio · ${c.image || 0} photos` : 'Media library ready';
+    const url = `${location.protocol}//${location.hostname}:${nas.minidlna.port || 8200}/`;
+    h += sRow('MiniDLNA media', `<span class="nas-acts">${sSt(nas.minidlna.running ? 'ok' : 'off', esc(nas.minidlna.name || 'DLNA'))}${nas.minidlna.running ? `<button class="btn2 ghost vsm" id="dlnaRescan">Rescan</button><a class="btn2 ghost vsm" href="${esc(url)}" target="_blank" rel="noopener">Open ↗</a>` : ''}</span>`, cntTxt, 'j_nas_dlna');
+  }
+  put(el, h);
+}
 function drawTools() {
+  drawNas();
   const el = $('sToolsBody');
   if (!el) return;
   if (Date.now() - TOOLS.at > 15000) loadTools();
@@ -1265,7 +1427,7 @@ function drawAuthSummary() {
     : AUTH.has_user ? `Dashboard login (${AUTH.username})` : 'Dashboard access key';
 }
 function drawSettings() {
-  drawAdSettings(); drawTheme(); drawJio(); drawTools(); drawAuthSummary(); loadAuthInfo().then(drawAuthSummary); if (window.JSP_REMOTE) window.JSP_REMOTE.summary();
+  drawAdSettings(); drawTheme(); drawJio(); drawTools(); drawAuthSummary(); loadAuthInfo().then(drawAuthSummary); if (window.JSP_REMOTE) window.JSP_REMOTE.summary(); if (window.JSP_UPDATE) window.JSP_UPDATE.draw();
   const r = D.router, g = ssh(), down = g && g.ok === false, s = D.sync, bad = s && s.on && s.err, log = D.has('dns'), son = sitesOn();
   const sh = !g ? ['off', 'Not checked yet', ''] : down ? ['drop', g.iface && g.iface !== 'LAN' ? 'Switched off' : 'Not answering', '']
     : ['ok', `On for the LAN, port ${g.port || 22}${g.listening ? ', answering' : ''}`, `Checked ${ago(g.checked)}.`];
@@ -1312,7 +1474,7 @@ function fkey(el) {
 const keep = fn => { const k = fkey(document.activeElement); fn(); if (k && (!document.activeElement || document.activeElement === document.body)) document.querySelector(k)?.focus({ preventScroll: true }); };
 function render() {
   setOn('.rail button[data-view]', b => b.dataset.view === ({ wifi: 'radios', channels: 'radios', sync: 'settings', remote: 'settings' }[S.view] || S.view));
-  { const inMore = ['map', 'metrics', 'vpn', 'topo', 'flows', 'logs', 'settings', 'sync', 'remote'].includes(S.view), on = inMore && document.querySelector('.rail button.on[data-view] span');
+  { const inMore = ['map', 'metrics', 'vpn', 'mesh', 'topo', 'flows', 'logs', 'settings', 'sync', 'remote'].includes(S.view), on = inMore && document.querySelector('.rail button.on[data-view] span');
     $('navMore').classList.toggle('on', inMore); $('navMore').querySelector('span').textContent = on ? on.textContent : 'More'; }   // New design, phone: More names the page you're on
   document.querySelectorAll('.rail button[data-view]').forEach(b => { b.removeAttribute('aria-pressed'); if (b.classList.contains('on')) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + S.view));
@@ -1323,7 +1485,7 @@ function render() {
   document.querySelectorAll('.rail button[data-view]').forEach(b => { const f = NEED[b.dataset.view], off = !!f && !D.has(f); b.classList.toggle('off', off);
     b.dataset.tip = b.getAttribute('aria-label') + (off ? ' (not available here)' : ''); });
   drawBanner();
-  keep({ dash: drawDash, clients: () => { drawFilters(); drawList(); drawDetail(); }, topo: drawTopo, radios: drawRadios, flows: drawFlows, metrics: () => window.JSP_METRICS && window.JSP_METRICS.draw(), vpn: () => window.JSP_VPN && window.JSP_VPN.draw(), logs: () => { drawEvents(); drawDays(); }, settings: drawSettings, ins: () => window.LK_INS && window.LK_INS.draw(), map: () => window.LK_MAP && window.LK_MAP.draw(), wifi: () => window.LK_WIFI && window.LK_WIFI.draw(), channels: () => window.LK_CHAN && window.LK_CHAN.draw(), sync: () => window.LK_SYNC && window.LK_SYNC.draw(), remote: () => window.JSP_REMOTE && window.JSP_REMOTE.draw() }[S.view]);
+  keep({ dash: drawDash, clients: () => { drawFilters(); drawList(); drawDetail(); }, topo: drawTopo, radios: drawRadios, flows: drawFlows, metrics: () => window.JSP_METRICS && window.JSP_METRICS.draw(), vpn: () => window.JSP_VPN && window.JSP_VPN.draw(), mesh: () => window.JSP_MESH && window.JSP_MESH.draw(), logs: () => { drawEvents(); drawDays(); }, settings: drawSettings, ins: () => window.LK_INS && window.LK_INS.draw(), map: () => window.LK_MAP && window.LK_MAP.draw(), wifi: () => window.LK_WIFI && window.LK_WIFI.draw(), channels: () => window.LK_CHAN && window.LK_CHAN.draw(), sync: () => window.LK_SYNC && window.LK_SYNC.draw(), remote: () => window.JSP_REMOTE && window.JSP_REMOTE.draw() }[S.view]);
 }
 /* ---------- health banner: state.health[] (regressions since setup, plan 16.8). Dismissed items stay hidden until they clear and come back. ---------- */
 const HB = (() => { try { return JSON.parse(localStorage.getItem('jiospidown_health') || '{}'); } catch (e) { return {}; } })();
@@ -1346,7 +1508,7 @@ function drawBanner() {
    '+' when a device was open), so the in-page back buttons step back through history instead of piling
    up new entries. The web server answers a page address with index.html (uhttpd -E, packaging/values.conf;
    router/httpd.lua; dev/mock.py), and index.html sends /devices/ and deeper addresses back to /devices. ---------- */
-const SLUG = { dash: '', ins: 'insights', map: 'map', metrics: 'metrics', vpn: 'vpn', wifi: 'wifi', channels: 'channels', topo: 'topology', radios: 'radios', clients: 'devices', flows: 'live', logs: 'logs', settings: 'settings', sync: 'sync', remote: 'remote' };
+const SLUG = { dash: '', ins: 'insights', map: 'map', metrics: 'metrics', vpn: 'vpn', mesh: 'mesh', wifi: 'wifi', channels: 'channels', topo: 'topology', radios: 'radios', clients: 'devices', flows: 'live', logs: 'logs', settings: 'settings', sync: 'sync', remote: 'remote' };
 const BYSLUG = { ...Object.fromEntries(Object.entries(SLUG).map(([v, s]) => [s, v])), home: 'dash', 'index.html': 'dash' };   // /home and /index.html are Home too
 // the page is the address's last part; what comes before it is where the dashboard lives (/ on a router)
 const BASE = location.pathname.replace(/[^/]*$/, '');
@@ -1460,6 +1622,26 @@ document.addEventListener('click', e => {
   if (t.closest('#mtuProbe')) return call('x', 'mtu_probe', {}).then(r => { toast(`Measured MTU ${r.mtu || 1500} (MSS ${r.mss || 1460})`); loadTools(); }, f => failed(f, 'MTU probe failed.'));
   const led = t.closest('[data-led]'); if (led) return call('x', 'leds_set', { mode: led.dataset.led }).then(() => { toast(`Router LEDs set to ${led.dataset.led}`); loadTools(); }, f => failed(f, 'LED update failed.'));
   const shr = t.closest('[data-share]'); if (shr) return call('x', 'share_ctl', { service: shr.dataset.share, enabled: shr.dataset.on === 'true' }).then(() => { toast(`Updated ${shr.dataset.share}`); loadTools(); }, f => failed(f, 'Could not toggle sharing service.'));
+  if (t.closest('#dlnaRescan')) return call('x', 'dlna_rescan', {}).then(() => { toast('MiniDLNA library rescan started'); loadTools(); }, f => failed(f, 'DLNA rescan failed.'));
+  if (t.closest('[data-go-nas]')) { go('settings'); setTimeout(() => $('sNas')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); return; }
+  if (t.closest('#devCsv')) {
+    const rows = visible().map(x => [x._c.label, x.mac, x.ip || '', x.vendor || '', x.link || '', x.band || '', x.sig ?? '', x.down_bps != null ? mbps(x.down_bps) : '', x.up_bps != null ? mbps(x.up_bps) : '', x.blocked ? 'yes' : 'no', x.offline ? 'offline' : 'online']);
+    downloadCSV(`jiospidown-devices-${dkey(new Date())}.csv`, ['name', 'mac', 'ip', 'vendor', 'link', 'band', 'signal_dbm', 'down_mbps', 'up_mbps', 'blocked', 'status'], rows);
+    return toast(`Exported ${plural(rows.length, 'device')} to CSV`);
+  }
+  if (t.closest('#dayCsv')) {
+    const j = dayPick && DAYC[dayPick];
+    if (!j || !j.dev) return toast('No usage data loaded for this day', 'bad');
+    const rows = Object.entries(j.dev).map(([mac, x]) => { const dm = D.byMac[mac]; return [dayPick, dm ? dm._c.label : mac, mac, x.b || 0, x.q || 0]; });
+    downloadCSV(`jiospidown-usage-${dayPick}.csv`, ['date', 'device', 'mac', 'bytes', 'dns_lookups'], rows);
+    return toast(`Exported ${plural(rows.length, 'row')} to CSV`);
+  }
+  const tl = t.closest('#topoLens [data-tlens]'); if (tl) { TOPO.lens = tl.dataset.tlens; document.querySelectorAll('#topoLens .chip').forEach(b => b.classList.toggle('on', b === tl)); return drawTopo(); }
+  if (t.closest('#tZoomOut')) { TOPO.zoom = Math.max(0.6, +(TOPO.zoom - 0.15).toFixed(2)); return drawTopo(); }
+  if (t.closest('#tZoomIn')) { TOPO.zoom = Math.min(1.8, +(TOPO.zoom + 0.15).toFixed(2)); return drawTopo(); }
+  if (t.closest('#tZoomFit')) { TOPO.zoom = 1; return drawTopo(); }
+  if (t.closest('#flowVpn')) { FLOWS_UI.vpnOnly = !FLOWS_UI.vpnOnly; $('flowVpn').classList.toggle('on', FLOWS_UI.vpnOnly); $('flowVpn').setAttribute('aria-pressed', FLOWS_UI.vpnOnly); if (FLOWS_UI.vpnOnly && window.JSP_VPN && !window.JSP_VPN._state.data) window.JSP_VPN.draw(); return drawFlows(); }
+  if (t.closest('#flowPause')) { FLOWS_UI.paused = !FLOWS_UI.paused; $('flowPause').textContent = FLOWS_UI.paused ? 'Resume' : 'Pause'; $('flowPause').setAttribute('aria-pressed', FLOWS_UI.paused); return drawFlows(); }
   if (t.closest('#dadToggle')) return call('x', 'wan_dad_set', { ifname: (D.wan && D.wan.phys_ifname) || (D.wan && D.wan.ifname) || 'wan', disable_dad: true }).then(() => { toast('Set accept_dad=0 on WAN'); loadTools(); }, f => failed(f, 'Could not update WAN DAD.'));
   const pcd = t.closest('[data-pcdel]'); if (pcd) return call('x', 'parental_del', { mac: pcd.dataset.pcdel }).then(() => { toast('Removed schedule'); loadTools(); }, f => failed(f, 'Remove failed.'));
   if (t.closest('#pcAdd')) return (async () => {
@@ -1503,6 +1685,9 @@ document.addEventListener('change', e => {
   drawFilters(); drawList();
 });
 $('q').addEventListener('input', e => { S.q = e.target.value.trim(); drawList(); });
+$('topoQ')?.addEventListener('input', e => { TOPO.q = e.target.value; if (D && S.view === 'topo') drawTopo(); });
+$('flowQ')?.addEventListener('input', e => { FLOWS_UI.q = e.target.value; if (D && S.view === 'flows') drawFlows(); });
+$('flowProto')?.addEventListener('change', e => { FLOWS_UI.proto = e.target.value; if (D && S.view === 'flows') drawFlows(); });
 $('eQ').addEventListener('input', e => { LG.q = e.target.value; drawEvents(); });
 $('eQ').addEventListener('keydown', e => { if (e.key === 'Escape' && LG.q) { e.target.value = LG.q = ''; drawEvents(); } });
 ['dTbl', 'eList'].forEach(id => $(id).addEventListener('scroll', () => $('main').dispatchEvent(new Event('scroll')), { passive: true }));   // the lists scroll inside their cards: close the tooltip and menu as the page scroll does

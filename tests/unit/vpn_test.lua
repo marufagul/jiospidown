@@ -55,3 +55,36 @@ T.test("vpn: parse_wg_all_dump totals rx/tx and builds nftables kill-switch + IP
   T.match(nft, "dnat ip to 10%.2%.0%.1:53")
   T.match(nft, "ct mark set meta mark")
 end)
+
+T.test("vpn: block_dot 853 guard, boot guard, nft counters, conflicts & leak scorer", function()
+  local tunnels = {
+    { id = "wg_proton", name = "Proton", ifname = "wg_proton", up = true, has_v6 = false, dns_ip = "10.2.0.1" },
+  }
+  local policy = {
+    tunnels = {
+      wg_proton = {
+        enabled = true, kill_switch = true, ipv6_leak_shield = true,
+        dns_via_vpn = true, block_dot = true,
+        devices = { "aa:bb:cc:dd:ee:01" },
+      },
+    },
+  }
+  local nft = VPN.build_nft(tunnels, policy, { lan = "br-lan", wan = "wan" })
+  T.match(nft, "jiospidown DoT/DoQ guard")
+  T.match(nft, "853")
+
+  local guard = VPN.build_boot_guard(tunnels, policy, { lan = "br-lan" })
+  T.match(guard, "table inet jiospidown_guard")
+  T.match(guard, "chain input")
+  T.match(guard, "chain forward")
+
+  local ctrs = VPN.parse_nft_counters('counter packets 42 bytes 5040 comment "jiospidown DoT/DoQ guard"\n')
+  T.eq(ctrs["jiospidown DoT/DoQ guard"].packets, 42)
+
+  local conf = VPN.audit_conflicts(policy, "firewall.pf1=redirect\nfirewall.pf1.name='Plex'\nfirewall.pf1.dest_ip='192.168.1.20'\nfirewall.pf1.src_dport='32400'\n", "mwan3.globals.mmx_mask='0x3F00'\n")
+  T.eq(#conf >= 1, true)
+
+  local rep = VPN.score_leak_test(tunnels[1], policy.tunnels.wg_proton, { exit_ip = "10.2.0.2", dns_ok = true, boot_guard_ok = true, pbr_active = true, counters = ctrs })
+  T.eq(rep.grade, "A+")
+  T.eq(rep.score, 100)
+end)

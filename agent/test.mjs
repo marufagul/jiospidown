@@ -338,6 +338,24 @@ await test('schema + server: produces valid v2 state/channels & serves UI + API 
       assert.equal(rVpnMut.status, 400);
       assert.equal((await rVpnMut.json()).error, 'requires_router_root');
 
+      const rUpd = await fetch(`http://127.0.0.1:${port}/api/x?op=update_status`);
+      assert.equal(rUpd.status, 200);
+      assert.equal((await rUpd.json()).companion, true);
+
+      const rMesh = await fetch(`http://127.0.0.1:${port}/api/x?op=mesh_status`);
+      assert.equal(rMesh.status, 200);
+      const jMesh = await rMesh.json();
+      assert.equal(jMesh.companion, true);
+      assert.ok(Array.isArray(jMesh.nodes) && jMesh.nodes.length >= 1);
+
+      const rLeak = await fetch(`http://127.0.0.1:${port}/api/x?op=vpn_leak_test`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Jiospidown': '1' },
+        body: JSON.stringify({ id: 'wg0' }),
+      });
+      assert.equal(rLeak.status, 400);
+      assert.equal((await rLeak.json()).error, 'requires_router_root');
+
       const rWol = await fetch(`http://127.0.0.1:${port}/api/x?op=wake`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Jiospidown': '1' },

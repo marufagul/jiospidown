@@ -11,10 +11,17 @@ T.test("update_schedule: semver parse, compare, and due timing", function()
   T.eq(US.vcmp("1.3.0", "1.2.9"), 1)
   T.eq(US.vcmp("1.2.0", "1.2.0"), 0)
   T.eq(US.vcmp("1.1.9", "1.2.0"), -1)
-  T.eq(US.due(1000, 100, {}), false)
-  T.eq(US.due(1800000000, 1800000000 - 22000, { checked_at = 1800000000 - 22000, status = "ok" }), true)
-  T.eq(US.due(1800000000, 1800000000 - 1000, { checked_at = 1800000000 - 1000, status = "error" }), false)
-  T.eq(US.due(1800000000, 1800000000 - 4000, { checked_at = 1800000000 - 4000, status = "error" }), true)
+  local st = {}
+  T.eq(US.due(st, 1000, true, 1), false)
+  T.eq(US.due(st, 1800000000, true, 1), false)
+  T.ok(st.first_at >= 1800000600 and st.first_at <= 1800001200)
+  T.eq(US.due(st, st.first_at + 1, true, 1), true)
+  st.tried = 1800000000; st.status = "ok"
+  T.eq(US.due(st, 1800022000, true, 1), true)
+  st.status = "error"
+  T.eq(US.due(st, 1800001000, true, 1), false)
+  T.eq(US.due(st, 1800004000, true, 1), true)
+  T.eq(US.due(st, 1800030000, false, 1), false)
 end)
 
 T.test("update: strict SHA-256 line-anchored match rejects prefix/substring spoofing", function()

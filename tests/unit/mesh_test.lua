@@ -18,7 +18,7 @@ Station b4:fb:e4:55:66:77 (on mesh0)
   T.eq(peers[1].mac, "b4:fb:e4:55:66:77")
   T.eq(peers[1].plink, "ESTAB")
   T.eq(peers[1].signal_dbm, -58)
-  T.eq(peers[1].expected_mbps, 612)
+  T.eq(peers[1].expected_mbps, 612.4)
 
   local mpath = "DEST ADDR         NEXT HOP          IFACE\nb4:fb:e4:55:66:77 b4:fb:e4:55:66:77 mesh0   0       142\n"
   local routes = MS.parse_mesh_mpath(mpath)

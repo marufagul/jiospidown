@@ -162,9 +162,9 @@ function M.nas_status()
       drives[#drives + 1] = {
         dev = dev, mount = mp, fstype = fstype,
         readonly = (opts or ""):match("^ro[,]") ~= nil or opts == "ro",
-        total_bytes = st and st.total_bytes or nil,
-        free_bytes = st and st.free_bytes or nil,
-        used_pct = (st and st.total_bytes and st.total_bytes > 0) and math.floor((st.total_bytes - (st.free_bytes or 0)) * 100 / st.total_bytes + 0.5) or nil,
+        total_bytes = st and (st.total or st.total_bytes) or nil,
+        free_bytes = st and (st.free or st.free_bytes) or nil,
+        used_pct = (st and (st.total or st.total_bytes) and (st.total or st.total_bytes) > 0) and math.floor(((st.total or st.total_bytes) - ((st.free or st.free_bytes) or 0)) * 100 / (st.total or st.total_bytes) + 0.5) or nil,
         model = (model and model ~= "") and model or nil,
         usb_speed_mbps = usb_sp,
         smart = smart,
@@ -175,9 +175,9 @@ function M.nas_status()
   local dlna_name = (sys.uci_show("minidlna") or ""):match("friendly_name='([^']+)'") or "JioSpidown Media"
   local dlna_port = tonumber((sys.uci_show("minidlna") or ""):match("%.port='(%d+)'") or "") or 8200
   local dlna_stats = {}
-  if shares.minidlna and shares.minidlna.running then
-    local html = sys.sh("wget -q -T 2 -O - http://127.0.0.1:" .. dlna_port .. "/ 2>/dev/null || uclient-fetch -q -T 2 -O - http://127.0.0.1:" .. dlna_port .. "/ 2>/dev/null")
-    dlna_stats = M.parse_minidlna_html(html)
+  if shares.minidlna and shares.minidlna.running and sys.http then
+    local code, body = sys.http("http://127.0.0.1:" .. dlna_port .. "/", { timeout = 2 })
+    if code == 200 and body then dlna_stats = M.parse_minidlna_html(body) end
   end
   local smb_clients = {}
   if shares.smb and shares.smb.running and sys.exists("/usr/bin/smbstatus") then

@@ -373,6 +373,14 @@ local OPS = {
   ddns_del = { method = "POST", action = "ddns_del" },
   ddns_sync = { method = "POST", action = "ddns_sync" },
   uplinks_status = { run = function() return res("200 OK", require("jiospidown.uplinks").status({ cfg = cfg, data = DATA, run = RUN })) end },
+  caps = { run = function()
+    local m, err = require("jiospidown.cap_graph").discover({ cfg = cfg, data = DATA, run = RUN })
+    return m and res("200 OK", m) or res("500 Internal Server Error", { error = err or "caps_failed" })
+  end },
+  caps_refresh = { method = "POST", run = function()
+    local m, err = require("jiospidown.cap_graph").discover({ cfg = cfg, data = DATA, run = RUN }, { force = true })
+    return m and res("200 OK", m) or res("500 Internal Server Error", { error = err or "caps_failed" })
+  end },
   uplink_label = { method = "POST", action = "uplink_label" },
   ont_scan_set = { method = "POST", action = "ont_scan_set" },
   ont_probe = { method = "POST", action = "ont_probe" },

@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jiospidown.invalid/schema/capabilities.v1.schema.json",
+  "title": "jiospidown capabilities.v1 manifest",
+  "type": "object",
+  "required": ["v", "hash", "generated_ts", "boot_id", "ttl_s", "device", "budget", "caps", "ui"],
+  "properties": {
+    "v": { "const": 1 },
+    "hash": { "type": "string", "minLength": 4 },
+    "generated_ts": { "type": "number" },
+    "boot_id": { "type": "string" },
+    "ttl_s": { "type": "integer", "minimum": 1 },
+    "device": {
+      "type": "object",
+      "required": ["model", "ram_bytes", "cpus", "switch_arch", "wear_class"],
+      "properties": {
+        "model": { "type": "string" },
+        "board_name": { "type": ["string", "null"] },
+        "arch": { "type": ["string", "null"] },
+        "kernel": { "type": ["string", "null"] },
+        "ram_bytes": { "type": "integer", "minimum": 0 },
+        "mem_avail_bytes": { "type": "integer", "minimum": 0 },
+        "cpus": { "type": "integer", "minimum": 1 },
+        "switch_arch": { "type": "string" },
+        "wear_class": { "enum": ["high", "medium", "low", "volatile"] }
+      }
+    },
+    "budget": {
+      "type": "object",
+      "required": ["tier", "pressure", "tick_active_s", "tick_idle_s", "storage_mode"],
+      "properties": {
+        "tier": { "enum": ["T0_survival", "T1_light", "T2_standard", "T3_full", "T4_workstation"] },
+        "pressure": { "enum": ["normal", "elevated", "critical", "emergency"] },
+        "tick_active_s": { "type": "number", "minimum": 1 },
+        "tick_idle_s": { "type": "number", "minimum": 1 },
+        "storage_mode": { "type": "string" }
+      }
+    },
+    "caps": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["status", "confidence"],
+        "properties": {
+          "status": { "enum": ["native", "degraded", "fallback", "missing", "budget_disabled", "unsupported"] },
+          "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+          "src": { "type": ["string", "null"] },
+          "why": { "type": ["string", "null"] },
+          "subcaps": { "type": "object" },
+          "signals": { "type": "array" }
+        }
+      }
+    },
+    "ui": {
+      "type": "object",
+      "required": ["nav", "dash_tiles", "metrics_sections", "settings_cards", "device_actions"],
+      "properties": {
+        "nav": { "type": "array" },
+        "dash_tiles": { "type": "array" },
+        "metrics_sections": { "type": "array" },
+        "settings_cards": { "type": "array" },
+        "device_actions": { "type": "array" }
+      }
+    }
+  }
+}

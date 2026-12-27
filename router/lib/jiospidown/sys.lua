@@ -138,6 +138,17 @@ function M.appendf(p, d)
 end
 function M.touch(p) local f = M.open(p, "w"); if f then f:close(); return true end; return false end
 function M.exists(p) local f = M.open(p, "r"); if f then f:close(); return true end; return false end
+function M.has_bin(name)
+  if type(name) ~= "string" or not name:match("^[%w%.%-_]+$") then return false end
+  for _, d in ipairs({ "/usr/sbin", "/usr/bin", "/sbin", "/bin" }) do
+    if M.exists(d .. "/" .. name) then return true end
+  end
+  return false
+end
+function M.boot_id()
+  local s = M.readf("/proc/sys/kernel/random/boot_id")
+  return s and s:gsub("%s+$", "") or "nobootid"
+end
 function M.remove(p) p = rd(p); if not own(p) then R.note("remove-refused", p); return nil end; return os.remove(p) end
 function M.rename(a, b) a, b = rd(a), rd(b); if not (own(a) and own(b)) then R.note("rename-refused", a); return nil end; return os.rename(a, b) end
 

@@ -22,7 +22,6 @@ function M.core_bin(sys, cfg)
     "/usr/libexec/jiospidown/jio-voice-core",
     "/usr/bin/jio-voice-core",
     "/opt/jiospidown/jio-voice-core",
-    "/mnt/sda5/jiospidown/jio-voice-core",
   }
   if cfg and cfg.base then cand[#cand + 1] = cfg.base .. "/jio-voice-core" end
   if cfg and cfg.data_dir then cand[#cand + 1] = cfg.data_dir .. "/jio-voice-core" end

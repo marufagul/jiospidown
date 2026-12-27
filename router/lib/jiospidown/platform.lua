@@ -167,7 +167,12 @@ function M.open(o)
       end
     end
   end
-  return setmetatable({ sys = sys, manager = mgr, firmware = mgr == "none" and "vendor" or "openwrt", a = A[mgr] }, P_)
+  local db_path = mgr == "apk" and "/lib/apk/db/installed" or (mgr == "opkg" and "/usr/lib/opkg/status" or nil)
+  local db_st = db_path and sys.stat and sys.stat(db_path) or nil
+  local safety = mgr == "apk" and "Never run 'apk upgrade' on OpenWrt 25.12; install single packages or use sysupgrade/owut." or nil
+  local writable = mgr ~= "none"
+  return setmetatable({ sys = sys, manager = mgr, firmware = mgr == "none" and "vendor" or "openwrt", a = A[mgr],
+                        db_path = db_path, db_mtime = db_st and db_st.mtime or 0, writable = writable, safety_note = safety }, P_)
 end
 
 -- the command lines, also for a manager named in a dry run's result (remote access plans)

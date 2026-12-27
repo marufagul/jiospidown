@@ -18,6 +18,7 @@
 --                                    inactive (ms), link_tx, link_rx (Mbit/s), conn (s) } }
 --   parse_info(ifname, text) / parse_stations(radio, text, out[, order])   the parsers alone (tests)
 local sys = require "jiospidown.sys"
+local putil = require "jiospidown.probes.putil"
 local sh = sys.sh
 
 local M = { DOMAIN = "wifi", SRC = "iw", RETRIES = true }
@@ -25,8 +26,10 @@ local M = { DOMAIN = "wifi", SRC = "iw", RETRIES = true }
 function M.parse_info(ifn, o)
   local ch, mhz, w = o:match("channel (%d+) %((%d+) MHz%), width: (%d+)")
   if not ch then return nil end
+  local b = putil.band(tonumber(mhz))
+  local bnum = b == "2.4" and 2.4 or tonumber(b) or (tonumber(mhz) > 4000 and 5 or 2.4)
   return { ifname = ifn, ssid = o:match("ssid ([^\n]+)") or "", channel = tonumber(ch),
-           band = tonumber(mhz) > 4000 and 5 or 2.4, width = tonumber(w),
+           band = bnum, width = tonumber(w),
            txpower = tonumber(o:match("txpower ([%d%.]+)")) }
 end
 
@@ -71,7 +74,7 @@ end
 
 ------------------------------------------------------------------ probe interface
 local function bps(mbit) return mbit and math.floor(mbit * 1e6 + 0.5) or nil end
-local function bandstr(b) return b == 5 and "5" or b == 2.4 and "2.4" or b and tostring(b) or nil end
+local function bandstr(b) return b == 6 and "6" or b == 5 and "5" or b == 2.4 and "2.4" or b and tostring(b) or nil end
 M.bps, M.bandstr = bps, bandstr
 
 local P = {}

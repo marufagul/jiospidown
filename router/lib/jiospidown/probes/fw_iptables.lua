@@ -29,8 +29,15 @@ P.__index = P
 
 local BIN = { "/usr/sbin/iptables", "/sbin/iptables", "/usr/sbin/iptables-legacy", "/usr/sbin/xtables-legacy-multi" }
 function M.detect()
-  for _, p in ipairs(BIN) do if sys.exists(p) then return 10, "iptables" end end
-  return 0, "iptables_missing"
+  local found = false
+  for _, p in ipairs(BIN) do if sys.exists(p) then found = true; break end end
+  if not found then return 0, "iptables_missing" end
+  -- Suppress false positive when iptables is actually the nf_tables wrapper on fw4 routers
+  local ver = sys.run_for and (sys.run_for("iptables --version 2>/dev/null", 1) or "") or ""
+  if ver:find("nf_tables", 1, true) then
+    return 0, "iptables_nft_wrapper"
+  end
+  return 10, "iptables"
 end
 
 function M.new(ctx) return setmetatable({ chain = ctx.cfg.fw_chain or "JIOSPIDOWN_BLOCK" }, P) end

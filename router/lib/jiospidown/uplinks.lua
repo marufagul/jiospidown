@@ -106,7 +106,13 @@ function M.status(ctx)
   local data_dir = ctx.data or cfg.data_dir or "."
   local st = M.load(data_dir)
   local usb = detect_usb_modems()
-  local pwr_warns = M.parse_usb_power_warn(sys.sh("dmesg 2>/dev/null | tail -n 120") or "")
+  local raw_dmesg = sys.run_for and (sys.run_for("dmesg 2>/dev/null", 2) or "") or (sys.sh("dmesg 2>/dev/null") or "")
+  local lines = {}
+  for l in raw_dmesg:gmatch("[^\r\n]+") do lines[#lines + 1] = l end
+  local start_i = math.max(1, #lines - 119)
+  local tail_lines = {}
+  for i = start_i, #lines do tail_lines[#tail_lines + 1] = lines[i] end
+  local pwr_warns = M.parse_usb_power_warn(table.concat(tail_lines, "\n"))
   return {
     v = 1,
     labels = st.labels,

@@ -46,13 +46,14 @@ function M.fnv1a(s)
   end
   for i = 1, #s do
     h = bxor(h, s:byte(i))
-    -- Multiply mod 2^32 using 16-bit split to stay exact in Lua 5.1 IEEE-754 doubles
-    local lo = h % 65536
-    local hi = math.floor(h / 65536)
+    if h < 0 then h = h + 4294967296 end
+    -- Multiply mod 2^32 using 16-bit split to stay exact on Lua 5.1 & OpenWrt LNUM
+    local lo = math.floor(h) % 65536
+    local hi = math.floor(h / 65536) % 65536
     local prod = (lo * 16777619) + ((hi * 16777619) % 65536) * 65536
     h = prod % 4294967296
   end
-  return string.format("%08x", h)
+  return string.format("%04x%04x", math.floor(h / 65536) % 65536, math.floor(h) % 65536)
 end
 
 -- Evaluate weighted multi-signal evidence deterministically into [0.0, 1.0]

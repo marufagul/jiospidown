@@ -34,6 +34,11 @@ do
   require("jiospidown.store").setup(cfg)
   if cfg.data_dir:sub(1, #base + 1) ~= base .. "/" then sys.add_own("DATA", cfg.data_dir) end
   if cfg.snapshot_dir and cfg.snapshot_dir:sub(1, #base + 1) ~= base .. "/" then sys.add_own("SNAP", cfg.snapshot_dir) end
+  local lm = cfg.low_mem
+  if lm == nil then lm = cfg.low_memory end
+  local low_mem = lm == true or lm == "1" or lm == "true" or lm == "yes" or lm == "on"
+  collectgarbage("setpause", low_mem and 110 or 125)
+  if not low_mem then collectgarbage("setstepmul", 400) end
 end
 -- vendor modules, their hooks, the helper-script environment, the doctor (runtime.lua)
 local RUNTIME = require("jiospidown.runtime").open(cfg.base, { cfg = cfg })
@@ -311,6 +316,27 @@ local function wifi_env(t, tickn)
   end
 end
 
+local function count_entries(tbl)
+  local n = 0
+  if type(tbl) == "table" then for _ in pairs(tbl) do n = n + 1 end end
+  return n
+end
+local function enrich_memdump()
+  local p = RUN .. "/memdump.json"
+  if not sys.exists(p) then return end
+  local md = loadjson(p, nil)
+  if type(md) ~= "table" then return end
+  local geo_n = I.q and I.q.geo and (I.q.geo.nc or count_entries(I.q.geo.cache)) or 0
+  local pfx_n = I.q and (I.q.npb or count_entries(I.q.pb)) or 0
+  local rec_n = 0
+  for _, apps in pairs(dns.recent or {}) do rec_n = rec_n + count_entries(apps) end
+  for _, apps in pairs(dns.recentfg or {}) do rec_n = rec_n + count_entries(apps) end
+  md.geo_cache = geo_n
+  md.map_prefixes = pfx_n
+  md.dns_recent = rec_n
+  writef(p, json.stringify(md))
+end
+
 local function step()
   local t = now()
   local dt = t - L.prev.t
@@ -424,6 +450,7 @@ local function step()
     last_pc = t; pcall(RTOOLS.tick_schedules, t, DATA, RUN, mac2ip)
   end
   if tickn % 300 == 0 then DNS.decay() end
+  if not sys.replay and not ONESHOT and tickn % 30 == 1 then pcall(enrich_memdump) end
   if tickn % 3 == 1 then AB.tick(t) end
   wifi_env(t, tickn)
   -- every 2 min (30 s while watched); every 15 s while the internet looks down, to time the outage

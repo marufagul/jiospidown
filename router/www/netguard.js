@@ -63,6 +63,13 @@ function renderShield() {
       <span class="k">Reset-safe keep-list (/etc/sysupgrade.conf)<div class="note">${s.keeplist_missing ? `${s.keeplist_missing} recommended path(s) missing (Tailscale, certs, config)` : 'All core binaries & certs preserved across upgrades'}</div></span>
       <span class="v" style="gap:6px"><button class="btn2 ghost vsm" id="ngKeepBtn">${s.keeplist_missing ? 'Sync paths' : 'Verified'}</button></span>
     </div>
+    ${Array.isArray(s.advisories) && s.advisories.length ? `<div>
+      <span class="k">Security advisories<div class="note">${s.advisories.map(a => `${esc(a.id)}: ${esc(a.package)} (${esc(a.installed)} &lt; ${esc(a.fixed_in)})`).join(' · ')}</div></span>
+      <span class="v"><span class="ng-badge st-warn">${s.advisories.length} open</span></span>
+    </div>` : `<div>
+      <span class="k">Security advisories<div class="note">Checked AmneziaWG &amp; OpenWrt ustream-ssl advisories.</div></span>
+      <span class="v"><span class="ng-badge ok">Clear</span></span>
+    </div>`}
   `);
 }
 
@@ -164,6 +171,10 @@ function renderUplinks() {
       <span class="k">Recent WAN drops<div class="note">${drops.length ? drops.slice(0, 3).map(x => `${esc(x.iface)}: ${esc(x.reason)} (${ago(x.ts)})`).join(' · ') : 'No drops recorded'}</div></span>
       <span class="v mnum">${drops.length}</span>
     </div>
+    ${u.pppoe_diag ? `<div>
+      <span class="k">PPPoE diagnostics &amp; VLAN finder<div class="note">${(u.pppoe_diag.errors || []).length ? esc(u.pppoe_diag.errors[0].cause + ' — ' + u.pppoe_diag.errors[0].fix) : `Active VLANs: ${(u.pppoe_diag.active_vlans || []).join(', ') || 'none'} · Presets: ${(u.pppoe_diag.presets || []).slice(0, 4).map(p => p.vlan).join(', ')}`}</div></span>
+      <span class="v"><span class="ng-badge ${(u.pppoe_diag.errors || []).length ? 'st-warn' : 'ok'}">${(u.pppoe_diag.errors || []).length ? `${u.pppoe_diag.errors.length} issue` : 'Clean'}</span></span>
+    </div>` : ''}
   `);
 }
 

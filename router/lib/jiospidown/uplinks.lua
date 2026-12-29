@@ -7,8 +7,143 @@ local json = sys.json
 local M = {
   FILE = "/uplinks.json",
   ONT_CANDIDATES = { "192.168.1.1", "192.168.0.1", "192.168.29.1", "192.168.100.1", "192.168.2.1" },
+  ISP_VLAN_PRESETS = {
+    { id = "fiber_100", label = "PPPoE fiber ISP (VLAN 100)", vlan = 100, mtu = 1492, note = "Common FTTH / GPON PPPoE tagging preset." },
+    { id = "fiber_1015", label = "PPPoE fiber ISP (VLAN 1015)", vlan = 1015, mtu = 1492, note = "Common dual-stack IPv6-PD fiber VLAN preset." },
+    { id = "fiber_101", label = "PPPoE / VDSL ISP (VLAN 101)", vlan = 101, mtu = 1492, note = "Common fiber or bridged VDSL ISP preset." },
+    { id = "fiber_35", label = "PPPoE fiber ISP (VLAN 35)", vlan = 35, mtu = 1492, note = "Common FTTH PPPoE tagging preset." },
+    { id = "fiber_10", label = "PPPoE fiber ISP (VLAN 10)", vlan = 10, mtu = 1492, note = "Common municipal or regional fiber preset." },
+    { id = "fiber_20", label = "PPPoE fiber ISP (VLAN 20)", vlan = 20, mtu = 1480, note = "Common tagged fiber preset with 1480 MTU." },
+    { id = "vdsl_7", label = "PPPoE VDSL ISP (VLAN 7)", vlan = 7, mtu = 1492, note = "Common VDSL2 / FTTH tagging preset." },
+  },
   MAX_DROPS = 40,
 }
+
+local PPPOE_ERRORS = {
+  {
+    code = "pado_timeout",
+    needle = "timeout waiting for pado packets",
+    severity = "high",
+    cause = "No reply from the ISP access concentrator (PADO timeout).",
+    fix = "Check the fiber/ONT patch cable, confirm the ONT is in bridge mode, and verify the WAN VLAN ID against common ISP presets (100, 1015, 101, 35, 10, 20, 7).",
+  },
+  {
+    code = "pap_auth_failed",
+    needle = "pap authentication failed",
+    severity = "high",
+    cause = "ISP rejected the PPPoE username or password during PAP authentication.",
+    fix = "Check the PPPoE username and password spelling/case, and confirm whether the ISP binds the line to the previous router MAC address.",
+  },
+  {
+    code = "chap_auth_failed",
+    needle = "chap authentication failed",
+    severity = "high",
+    cause = "ISP rejected the PPPoE username or password during CHAP authentication.",
+    fix = "Re-enter the PPPoE credentials, wait 2 minutes for any stale upstream session to expire, or clone the old router MAC if required.",
+  },
+  {
+    code = "lcp_timeout",
+    needle = "lcp: timeout sending config-requests",
+    severity = "high",
+    cause = "Link is up, but PPP LCP negotiation timed out without a response.",
+    fix = "Verify the WAN VLAN ID and PPPoE MTU (1492 or 1480), reboot the ONT for 30 seconds, and confirm no stale PPPoE session is stuck upstream.",
+  },
+  {
+    code = "modem_hangup",
+    needle = "modem hangup",
+    severity = "medium",
+    cause = "The ISP peer closed the PPPoE session unexpectedly.",
+    fix = "Check optical/line signal levels on the ONT, check for ISP maintenance, and try lowering PPPoE MTU to 1480 if disconnects repeat under load.",
+  },
+  {
+    code = "peer_not_responding",
+    needle = "peer not responding",
+    severity = "medium",
+    cause = "LCP keepalive echoes went unanswered and the PPPoE link dropped.",
+    fix = "Inspect the WAN Ethernet cable and ONT power supply, check for packet loss, and test PPPoE MTU 1480 if large frames stall.",
+  },
+}
+
+-- Decode common pppd errors from logread text into plain-English causes and fixes (pure).
+function M.decode_pppoe_log(log_text)
+  if type(log_text) ~= "string" or log_text == "" then return {} end
+  local out, seen = {}, {}
+  for line in log_text:gmatch("[^\r\n]+") do
+    local lo = line:lower()
+    for _, spec in ipairs(PPPOE_ERRORS) do
+      if not seen[spec.code] and lo:find(spec.needle, 1, true) then
+        seen[spec.code] = true
+        out[#out + 1] = {
+          code = spec.code,
+          severity = spec.severity,
+          cause = spec.cause,
+          fix = spec.fix,
+          sample = line:gsub("^%s+", ""):sub(1, 160),
+        }
+      end
+    end
+  end
+  return out
+end
+
+-- Extract active/logged VLAN IDs and return deduplicated ISP VLAN presets & MTU options (pure).
+function M.parse_vlan_candidates(uci_net, log_text)
+  local active, active_seen = {}, {}
+  local logged, logged_seen = {}, {}
+  local cands, cand_seen = {}, {}
+  local function add_id(list, seen, raw)
+    local n = tonumber(raw)
+    if n and n >= 1 and n <= 4094 and n == math.floor(n) then
+      if not seen[n] then seen[n] = true; list[#list + 1] = n end
+      if not cand_seen[n] then cand_seen[n] = true; cands[#cands + 1] = n end
+    end
+  end
+  local mtu
+  if type(uci_net) == "string" and uci_net ~= "" then
+    for line in uci_net:gmatch("[^\r\n]+") do
+      local dev = line:match("^network%.[^.]+%.device='([^']+)'")
+        or line:match("^network%.[^.]+%.ifname='([^']+)'")
+        or line:match("^network%.[^.]+%.name='([^']+)'")
+      if dev then
+        local v = dev:match("%.([0-9]+)$")
+        if v then add_id(active, active_seen, v) end
+      end
+      local vid = line:match("^network%.[^.]+%.vid='?(%d+)'?$")
+      if vid then add_id(active, active_seen, vid) end
+      local m = line:match("^network%.[^.]+%.mtu='?(%d+)'?$")
+      if m and not mtu then
+        local mv = tonumber(m)
+        if mv and mv >= 576 and mv <= 1500 then mtu = mv end
+      end
+    end
+  end
+  if type(log_text) == "string" and log_text ~= "" then
+    for line in log_text:gmatch("[^\r\n]+") do
+      for iface, v in line:gmatch("([%a][%w_%-]*)%.(%d+)") do
+        local il = iface:lower()
+        if il:match("^eth") or il:match("^wan") or il:match("^lan") or il:match("^br%-")
+          or il:match("^en[opsx]") or il:match("^sfp") or il:match("^dsl") or il:match("^ptm")
+          or il:match("^nas") or il:match("^pon") or il:match("^gpon") or il:match("^xgpon") then
+          add_id(logged, logged_seen, v)
+        end
+      end
+      local lo = line:lower()
+      for v in lo:gmatch("vlan%s*[:=]?%s*(%d+)") do add_id(logged, logged_seen, v) end
+      for v in lo:gmatch("vid%s*[:=]?%s*(%d+)") do add_id(logged, logged_seen, v) end
+    end
+  end
+  for _, p in ipairs(M.ISP_VLAN_PRESETS) do
+    if not cand_seen[p.vlan] then cand_seen[p.vlan] = true; cands[#cands + 1] = p.vlan end
+  end
+  return {
+    active_vlans = active,
+    log_vlans = logged,
+    candidates = cands,
+    mtu = mtu or 1492,
+    mtu_candidates = { 1492, 1480 },
+    presets = M.ISP_VLAN_PRESETS,
+  }
+end
 
 local function safe_if(v)
   v = type(v) == "string" and v:gsub("^%s+", ""):gsub("%s+$", "") or ""
@@ -107,6 +242,11 @@ function M.status(ctx)
   local st = M.load(data_dir)
   local usb = detect_usb_modems()
   local pwr_warns = M.parse_usb_power_warn(sys.sh("dmesg 2>/dev/null | tail -n 120") or "")
+  local log_txt = ctx.log_text
+  if log_txt == nil then log_txt = sys.replay and "" or (sys.sh("logread -e pppd 2>/dev/null | tail -n 80") or "") end
+  local uci_net = ctx.uci_net
+  if uci_net == nil then uci_net = sys.uci_show("network") or "" end
+  local vinfo = M.parse_vlan_candidates(uci_net, log_txt)
   return {
     v = 1,
     labels = st.labels,
@@ -116,6 +256,15 @@ function M.status(ctx)
     usb_pins = st.usb_pins,
     usb_power_warnings = pwr_warns,
     drops = st.drops,
+    pppoe_diag = {
+      errors = M.decode_pppoe_log(log_txt),
+      presets = M.ISP_VLAN_PRESETS,
+      active_vlans = vinfo.active_vlans,
+      log_vlans = vinfo.log_vlans,
+      candidates = vinfo.candidates,
+      mtu = vinfo.mtu,
+      mtu_candidates = vinfo.mtu_candidates,
+    },
   }
 end
 

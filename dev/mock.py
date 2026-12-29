@@ -387,7 +387,9 @@ WRITES = ('rename', 'block', 'unblock', 'kick', 'wake', 'capture', 'adblock', 'a
           'mesh_add', 'mesh_del', 'mesh_probe',
           'shield_set', 'sweep_v6_routes', 'pppoe_padt', 'keeplist_sync', 'reset_epoch_bump',
           'ddns_save', 'ddns_del', 'ddns_sync',
-          'uplink_label', 'ont_scan_set', 'ont_probe', 'usb_pin_mac')
+          'uplink_label', 'ont_scan_set', 'ont_probe', 'usb_pin_mac',
+          'sqm_apply', 'sqm_disable', 'sqm_undo', 'sqm_probe',
+          'mcp_enable', 'mcp_rotate', 'mcp_disable')
 SHIELD_MOCK = {
     'v': 1, 'kernel': '6.6.63', 'v6_frag_vuln': True, 'v6_frag_guard': True,
     'wan_ping_v4': True, 'wan_ping_v6': False,
@@ -396,7 +398,26 @@ SHIELD_MOCK = {
     'stale_v6_routes': ['2409:40d2:114a::/48'],
     'mark_audit': {'mwan3_present': False, 'tailscale_rules': True, 'conflict': False, 'recommended_mask': '0x0F00'},
     'keeplist_missing': 2, 'reset_epoch': 1, 'nft_active': True,
+    'advisories': [
+        {'id': 'GHSA-w2jm-pvcf-5gwp', 'severity': 'medium', 'package': 'ustream-ssl', 'installed': '25.12.6', 'fixed_in': '25.12.7', 'summary': 'TLS certificate validation bug', 'fix': 'Upgrade firmware to OpenWrt 25.12.7+'},
+    ],
 }
+SQM_MOCK = {
+    'v': 1, 'installed': True, 'manager': 'apk', 'firmware': 'openwrt', 'install_hint': None,
+    'autorate_installed': False, 'enabled': True, 'any_enabled': True,
+    'config': {'ifname': 'wan', 'down_kbit': 276000, 'up_kbit': 266800, 'qdisc': 'cake', 'script': 'layer_cake.qos', 'overhead': 44, 'mpu': 84},
+    'default_ifname': 'wan', 'preset': 'pppoe_vlan', 'down_mbps': 300, 'up_mbps': 290, 'voice_priority': True, 'autorate_note': '',
+    'presets': [
+        {'id': 'ipoe_dhcp', 'label': 'Ethernet / IPoE / 464XLAT', 'overhead': 22, 'mpu': 64},
+        {'id': 'pppoe_vlan', 'label': 'Fiber PPPoE + VLAN', 'overhead': 44, 'mpu': 84},
+        {'id': 'vdsl_pppoe', 'label': 'VDSL PPPoE + PTM', 'overhead': 34, 'mpu': 64},
+        {'id': 'cellular_5g', 'label': '5G / FWA (variable rate)', 'overhead': 44, 'mpu': 84, 'autorate_hint': True},
+    ],
+    'offload': {'conflict': True, 'would_conflict': True, 'sw_offload': False, 'hw_offload': True, 'wed_active': True, 'active_offloads': ['hw_offload', 'wed'], 'summary': 'HW flow offload / WED is enabled alongside SQM; offloaded flows bypass CAKE.', 'remediation': 'Disable flow_offloading_hw or switch to software QoS bypass.'},
+    'has_backup': True, 'backup_ts': int(time.time()) - 1800,
+    'last_test': {'grade': 'A', 'idle_ms': 4.8, 'loaded_down_ms': 11.2, 'loaded_up_ms': 9.6, 'down_delta_ms': 6.4, 'up_delta_ms': 4.8, 'worst_delta_ms': 6.4, 'ts': int(time.time()) - 600, 'summary': 'Low latency under load'},
+}
+MCP_MOCK = {'enabled': False, 'has_token': False, 'groups': ['status'], 'tools_count': 3, 'req_count': 0, 'last_used': None}
 DDNS_MOCK = {
     'v': 1,
     'providers': [
@@ -420,6 +441,7 @@ UPLINKS_MOCK = {
     'v': 1, 'labels': {'wan': 'Primary Fiber'}, 'ont_scan_enabled': False, 'last_ont': None,
     'usb_modems': [], 'usb_pins': {}, 'usb_power_warnings': [],
     'drops': [{'iface': 'wan', 'reason': 'link_down', 'ts': int(time.time()) - 14400}],
+    'pppoe_diag': {'errors': [], 'active_vlans': [1015], 'log_vlans': [], 'candidates': [1015], 'mtu': 1492, 'mtu_candidates': [1492, 1480], 'presets': [{'id': 'p100', 'label': 'Generic Fiber A', 'vlan': 100, 'mtu': 1492}, {'id': 'p1015', 'label': '464XLAT Fiber', 'vlan': 1015, 'mtu': 1492}]},
 }
 RTOOLS = {'parental': [], 'ports': [{'name': 'lan1', 'up': True, 'speed_mbps': 1000, 'driver': 'mt7530-dsa'}], 'ethtool': True,
           'leds': [{'name': 'blue:status', 'brightness': 255}], 'coexistence': {'wan_dad': '0', 'mwan3': {'present': False}, 'dhcp_master': {'masters': 1, 'ok': True}},
@@ -914,6 +936,24 @@ def write(op, a):
     if op == 'usb_pin_mac':
         UPLINKS_MOCK['usb_pins'][a['ifname']] = {'mac': a['mac'], 'ipv6_relay': bool(a.get('ipv6_relay'))}
         return 200, UPLINKS_MOCK
+    if op == 'sqm_apply':
+        SQM_MOCK['enabled'] = True; SQM_MOCK['has_backup'] = True; SQM_MOCK['preset'] = a['preset']
+        SQM_MOCK['down_mbps'] = a['down_mbps']; SQM_MOCK['up_mbps'] = a['up_mbps']; SQM_MOCK['voice_priority'] = bool(a.get('voice_priority'))
+        return 200, SQM_MOCK
+    if op == 'sqm_disable':
+        SQM_MOCK['enabled'] = False; return 200, SQM_MOCK
+    if op == 'sqm_undo':
+        SQM_MOCK['has_backup'] = False; return 200, SQM_MOCK
+    if op == 'sqm_probe':
+        ts_now = int(time.time())
+        g = {'grade': 'A+', 'down_delta_ms': 3.4, 'up_delta_ms': 2.7, 'worst_delta_ms': 3.4, 'summary': 'Virtually zero bufferbloat'}
+        SQM_MOCK['last_test'] = {'grade': 'A+', 'idle_ms': 4.1, 'loaded_down_ms': 7.5, 'loaded_up_ms': 6.8, 'down_delta_ms': 3.4, 'up_delta_ms': 2.7, 'worst_delta_ms': 3.4, 'ts': ts_now, 'summary': g['summary']}
+        return 200, {'ok': True, 'host': a.get('host') or '1.1.1.1', 'idle_ms': 4.1, 'loaded_down_ms': 7.5, 'loaded_up_ms': 6.8, 'grade': g, 'ts': ts_now}
+    if op in ('mcp_enable', 'mcp_rotate'):
+        MCP_MOCK['enabled'] = True; MCP_MOCK['has_token'] = True; MCP_MOCK['groups'] = a.get('groups') or ['status']
+        return 200, MCP_MOCK | {'ok': True, 'token': 'jsd_mcp_mock_token_only_once', 'once': True}
+    if op == 'mcp_disable':
+        MCP_MOCK['enabled'] = False; MCP_MOCK['has_token'] = False; return 200, MCP_MOCK | {'ok': True}
     if op in ('vpn_import_awg', 'vpn_import_ovpn'):
         kind = 'amneziawg' if op == 'vpn_import_awg' else 'openvpn'
         VPN_MOCK['tunnels'] = [x for x in VPN_MOCK['tunnels'] if x['id'] != a['id']]
@@ -1078,6 +1118,8 @@ class H(SimpleHTTPRequestHandler):
         if op == 'shield_status': return self.j(200, SHIELD_MOCK)
         if op == 'ddns_status': return self.j(200, DDNS_MOCK)
         if op == 'uplinks_status': return self.j(200, UPLINKS_MOCK)
+        if op == 'sqm_status': return self.j(200, SQM_MOCK)
+        if op == 'mcp_status': return self.j(200, MCP_MOCK)
         if op == 'wifi': return self.j(200, wifi(op, {}))
         if op == 'channels': return self.j(200, mock_channels.channels(OPT))   # dev/mock_channels.py
         if op == 'history':   # the router reading old days back from a libSQL destination (sync/admin.lua)

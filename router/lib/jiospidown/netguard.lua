@@ -96,6 +96,53 @@ function M.build_shield_nft(opts, wan_if, kver)
   }, "\n") .. "\n"
 end
 
+-- Audit known OpenWrt / kernel module security advisories (pure).
+local function ver_lt(a, b)
+  if a[1] ~= b[1] then return a[1] < b[1] end
+  if a[2] ~= b[2] then return a[2] < b[2] end
+  return a[3] < b[3]
+end
+
+local function parse_semver3(s, prefer_date_patch)
+  if type(s) ~= "string" or s == "" then return nil end
+  local a, b, c
+  if prefer_date_patch then
+    a, b, c = s:match("(%d+)%.(%d+)%.(%d%d%d%d%d%d%d%d)")
+  end
+  if not c then a, b, c = s:match("(%d+)%.(%d+)%.(%d+)") end
+  if not (a and b and c) then return nil end
+  return { tonumber(a), tonumber(b), tonumber(c) }, a .. "." .. b .. "." .. c
+end
+
+function M.audit_advisories(openwrt_ver, awg_pkg_ver)
+  local out = {}
+  local awg_v, awg_str = parse_semver3(awg_pkg_ver, true)
+  if awg_v and ver_lt(awg_v, { 3, 1, 20261113 }) then
+    out[#out + 1] = {
+      id = "GHSA-xw5v-mhq7-h2w7",
+      severity = "high",
+      package = "amneziawg-linux-kernel-module",
+      installed = awg_str,
+      fixed_in = "3.1.20261113",
+      summary = "Out-of-bounds write in amneziawg-linux-kernel-module / kmod-amneziawg before 3.1.20261113.",
+      fix = "Upgrade amneziawg-linux-kernel-module / kmod-amneziawg to 3.1.20261113 or newer.",
+    }
+  end
+  local ow_v, ow_str = parse_semver3(openwrt_ver, false)
+  if ow_v and ow_v[1] == 25 and ow_v[2] == 12 and ow_v[3] < 7 then
+    out[#out + 1] = {
+      id = "GHSA-w2jm-pvcf-5gwp",
+      severity = "medium",
+      package = "ustream-ssl",
+      installed = ow_str,
+      fixed_in = "25.12.7",
+      summary = "ustream-ssl certificate validation defect on OpenWrt 25.12.x before 25.12.7.",
+      fix = "Upgrade OpenWrt (and ustream-ssl) to 25.12.7 or newer.",
+    }
+  end
+  return out
+end
+
 -- Identify stale IPv6 unreachable routes left by netifd after ISP PD prefix rotation
 function M.find_stale_v6_routes(text)
   if type(text) ~= "string" or text == "" then return {} end
@@ -218,6 +265,17 @@ function M.status(ctx)
   local _, keep_missing = M.sync_keeplist_text(keep_txt, M.KEEP_ITEMS)
   local dg = DG.status and DG.status() or { ok = DG.state.ok, rtt_ms = DG.state.rtt_ms, fallback = DG.state.fallback, fails = DG.state.fails }
   dg.enabled = st.dnsguard == true
+  local rel = sys.readf("/etc/openwrt_release") or ""
+  local openwrt_ver = ctx.openwrt_ver or rel:match("DISTRIB_RELEASE='([^']*)'") or rel:match('DISTRIB_RELEASE="([^"]*)"')
+  local awg_pkg_ver = ctx.awg_pkg_ver
+  if awg_pkg_ver == nil and not sys.replay then
+    local pkg_out = sys.sh("opkg list-installed kmod-amneziawg amneziawg-linux-kernel-module; apk list -I kmod-amneziawg amneziawg-linux-kernel-module") or ""
+    awg_pkg_ver = pkg_out:match("%s%-%s*([%d%.%+%-r]+)")
+      or pkg_out:match("amneziawg%-linux%-kernel%-module%-([%d%.%-r]+)")
+      or pkg_out:match("kmod%-amneziawg%-([%d%.%-r]+)")
+  end
+  if awg_pkg_ver == "" then awg_pkg_ver = nil end
+  local advisories = M.audit_advisories(openwrt_ver, awg_pkg_ver)
   return {
     v = 1,
     kernel = kver,
@@ -233,6 +291,7 @@ function M.status(ctx)
     keeplist_missing = keep_missing,
     reset_epoch = st.reset_epoch or 1,
     nft_active = sys.exists(M.NFT_PATH),
+    advisories = advisories,
   }
 end
 

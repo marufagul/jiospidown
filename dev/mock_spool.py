@@ -220,6 +220,13 @@ ACTIONS = {
     'ont_scan_set': {'enabled': vbool},
     'ont_probe': {},
     'usb_pin_mac': {'ifname': name, 'mac': mac, 'ipv6_relay?': vbool},
+    'sqm_apply': {'ifname': name, 'down_mbps': lambda v: float(v) if 0.1 <= float(v) <= 10000 else None, 'up_mbps': lambda v: float(v) if 0.1 <= float(v) <= 10000 else None, 'preset': name, 'voice_priority?': vbool, 'autorate_note?': vpn_label},
+    'sqm_disable': {},
+    'sqm_undo': {},
+    'sqm_probe': {'host?': name},
+    'mcp_enable': {'groups?': vpn_str_list},
+    'mcp_rotate': {'groups?': vpn_str_list},
+    'mcp_disable': {},
 }
 
 def validate(action, args):

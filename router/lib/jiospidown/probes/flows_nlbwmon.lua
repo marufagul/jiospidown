@@ -18,37 +18,72 @@ local sys = require "jiospidown.sys"
 local PF = require "jiospidown.probes.flows_procfs"
 local json = sys.json
 
-local M = { DOMAIN = "flows", SRC = "procfs+nlbwmon", CMD = "nlbw -c json -g ip,mac" }
+local M = {
+  DOMAIN = "flows",
+  SRC = "procfs+nlbwmon",
+  CMD = "nlbw -c json -g ip,mac",
+  TIMEOUT_S = 10,
+  RESTART_AFTER = 2,
+  RESTART_COOLDOWN = 300,
+  state = { fails = 0, last_restart = nil },
+}
 local P = {}
 P.__index = P
 
+function M.reset_guard()
+  M.state.fails = 0
+  M.state.last_restart = nil
+end
+
 -- nlbw JSON -> { [mac] = { rx_bytes, tx_bytes, ip } }; nil for anything else
 function M.parse(text)
-  local ok, v = pcall(json.parse, text or "")
+  if type(text) ~= "string" or text == "" then return nil end
+  local ok, v = pcall(json.parse, text)
   if not ok or type(v) ~= "table" or type(v.columns) ~= "table" or type(v.data) ~= "table" then return nil end
   local col = {}
-  for i, n in ipairs(v.columns) do col[n] = i end
+  for i, n in ipairs(v.columns) do if type(n) == "string" then col[n] = i end end
   if not (col.mac and col.rx_bytes and col.tx_bytes) then return nil end
   local out = {}
   for _, r in ipairs(v.data) do
-    local mac = type(r[col.mac]) == "string" and r[col.mac]:lower() or nil
-    if mac and mac:match("^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$") and mac ~= "00:00:00:00:00:00" then
-      local e = out[mac]
-      if not e then e = { rx_bytes = 0, tx_bytes = 0 }; out[mac] = e end
-      e.rx_bytes = e.rx_bytes + (tonumber(r[col.rx_bytes]) or 0)
-      e.tx_bytes = e.tx_bytes + (tonumber(r[col.tx_bytes]) or 0)
-      local ip = col.ip and r[col.ip]
-      if type(ip) == "string" and not e.ip and not ip:find(":") then e.ip = ip end
+    if type(r) == "table" then
+      local mac = type(r[col.mac]) == "string" and r[col.mac]:lower() or nil
+      if mac and mac:match("^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$") and mac ~= "00:00:00:00:00:00" then
+        local e = out[mac]
+        if not e then e = { rx_bytes = 0, tx_bytes = 0 }; out[mac] = e end
+        e.rx_bytes = e.rx_bytes + (tonumber(r[col.rx_bytes]) or 0)
+        e.tx_bytes = e.tx_bytes + (tonumber(r[col.tx_bytes]) or 0)
+        local ip = col.ip and r[col.ip]
+        if type(ip) == "string" and not e.ip and not ip:find(":") then e.ip = ip end
+      end
     end
   end
   return out
 end
 
-local function read() return M.parse(sys.sh(M.CMD)) end
+local function read(now_ts)
+  local out, why = sys.run_for(M.CMD, M.TIMEOUT_S)
+  if why == "timeout" then
+    local st = M.state
+    st.fails = st.fails + 1
+    local t = now_ts or sys.time()
+    if st.last_restart and t < st.last_restart then st.last_restart = t end
+    if not sys.replay and st.fails >= M.RESTART_AFTER then
+      if not st.last_restart or t - st.last_restart >= M.RESTART_COOLDOWN then
+        st.last_restart = t
+        sys.exec("/etc/init.d/nlbwmon restart >/dev/null 2>&1 &")
+      end
+    end
+    return nil, "nlbwmon_timeout"
+  end
+  M.state.fails = 0
+  return M.parse(out)
+end
+M.read = read
 
 function M.detect()
   if not (sys.exists("/usr/sbin/nlbw") or sys.exists("/usr/bin/nlbw")) then return 0, "nlbwmon_missing" end
-  if not read() then return 0, "nlbwmon_not_running" end
+  local r, err = read()
+  if not r then return 0, err or "nlbwmon_not_running" end
   if PF.detect() > 0 then return 15, "nlbwmon" end
   return 6, "nlbwmon_no_conntrack"
 end
@@ -59,8 +94,8 @@ function P:scan(fn) return self.pf:scan(fn) end
 function P:limits() return self.pf:limits() end
 function P:offload() return self.pf:offload() end
 function P:host_bytes()
-  local r = read()
-  if not r then return nil, "nlbwmon_no_answer" end
+  local r, err = read()
+  if not r then return nil, err or "nlbwmon_no_answer" end
   return r
 end
 

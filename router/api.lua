@@ -377,6 +377,15 @@ local OPS = {
   ont_scan_set = { method = "POST", action = "ont_scan_set" },
   ont_probe = { method = "POST", action = "ont_probe" },
   usb_pin_mac = { method = "POST", action = "usb_pin_mac" },
+  sqm_status = { run = function() return res("200 OK", require("jiospidown.sqm").status({ cfg = cfg, data = DATA, run = RUN })) end },
+  sqm_apply = { method = "POST", action = "sqm_apply" },
+  sqm_disable = { method = "POST", action = "sqm_disable" },
+  sqm_undo = { method = "POST", action = "sqm_undo" },
+  sqm_probe = { method = "POST", action = "sqm_probe" },
+  mcp_status = { run = function() return res("200 OK", require("jiospidown.mcp").status({ sys = sys, cfg = cfg, base = BASE, data = DATA, run = RUN })) end },
+  mcp_enable = { method = "POST", action = "mcp_enable" },
+  mcp_rotate = { method = "POST", action = "mcp_rotate" },
+  mcp_disable = { method = "POST", action = "mcp_disable" },
 }
 
 ------------------------------------------------------------------ routes
@@ -426,6 +435,21 @@ function ROUTES.remote(req)
   if req.name == "probe" then return res(RA.probe(require("jiospidown.remote.common").env(ctx), req.q("n"))) end
   if not req.name then return res("404 Not Found", { error = "not found" }) end
   return signed_in(req, function() return RA.handle(req, ctx) end)
+end
+
+function ROUTES.mcp(req)
+  if req.method ~= "POST" then return res("405 Method Not Allowed", { error = "POST required" }) end
+  local MCP = require "jiospidown.mcp"
+  local path = MCP.auth_path(cfg, BASE, sys)
+  local ok, gset_or_why = MCP.verify_bearer(req.auth, path, sys)
+  if not ok then
+    if gset_or_why == "disabled" then return res("404 Not Found", { error = "mcp_disabled" }) end
+    sys.sleep(1)
+    return res("401 Unauthorized", { error = "token" })
+  end
+  local reply = MCP.handle_rpc(req.body, { sys = sys, cfg = cfg, base = BASE, data = DATA, run = RUN, auth_path = path }, gset_or_why)
+  if reply == nil then return { status = "202 Accepted", raw = "", ctype = "application/json" } end
+  return res("200 OK", reply)
 end
 
 if MODE == "module" then return function(req) return EDGE.serve(req, ROUTES) end end

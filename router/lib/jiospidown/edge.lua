@@ -42,7 +42,7 @@ function M.cookie(name, value, age, secure)
 end
 
 -- uhttpd runs www/api/x, www/api/setup and www/api/remote; the last two get PATH_INFO=/<name>
-local ROUTES = { ["/api/x"] = "x", ["/api/setup"] = "setup", ["/api/remote"] = "remote" }
+local ROUTES = { ["/api/x"] = "x", ["/api/setup"] = "setup", ["/api/remote"] = "remote", ["/api/mcp"] = "mcp" }
 
 function M.request(getenv, read)
   local env = function(k) return getenv(k) end

@@ -39,8 +39,8 @@ local M = {}
 
 M.WAIT_S = 15
 
-local A, SY, SU, R, WE, JD, AU, VO, ZP, ST, RT, VP, UP, MS, NG, DD, UL = "jiospidown.actions", "jiospidown.sync.admin", "jiospidown.setupd", "jiospidown.remote.handlers", "jiospidown.wifienv", "jiospidown.jio.dot", "jiospidown.auth", "jiospidown.voice", "jiospidown.zapret", "jiospidown.analytics.speedtest", "jiospidown.routertools", "jiospidown.vpn", "jiospidown.update", "jiospidown.mesh", "jiospidown.netguard", "jiospidown.ddns", "jiospidown.uplinks"
-M.FEATURES = { A, SY, SU, R, WE, JD, AU, VO, ZP, ST, RT, VP, UP, MS, NG, DD, UL }
+local A, SY, SU, R, WE, JD, AU, VO, ZP, ST, RT, VP, UP, MS, NG, DD, UL, SQ, MC = "jiospidown.actions", "jiospidown.sync.admin", "jiospidown.setupd", "jiospidown.remote.handlers", "jiospidown.wifienv", "jiospidown.jio.dot", "jiospidown.auth", "jiospidown.voice", "jiospidown.zapret", "jiospidown.analytics.speedtest", "jiospidown.routertools", "jiospidown.vpn", "jiospidown.update", "jiospidown.mesh", "jiospidown.netguard", "jiospidown.ddns", "jiospidown.uplinks", "jiospidown.sqm", "jiospidown.mcp"
+M.FEATURES = { A, SY, SU, R, WE, JD, AU, VO, ZP, ST, RT, VP, UP, MS, NG, DD, UL, SQ, MC }
 M.LIST = {
   -- the dashboard (actions.lua): block, unblock, kick, wake, capture, ad block, rename, Wi-Fi rooms, switches
   block = A, unblock = A, kick = A, wake = A, rename = A, capture = A, adblock = A, adblock_update = A, adblock_allow = A,
@@ -59,6 +59,9 @@ M.LIST = {
   shield_set = NG, sweep_v6_routes = NG, pppoe_padt = NG, keeplist_sync = NG, reset_epoch_bump = NG,
   ddns_save = DD, ddns_del = DD, ddns_sync = DD,
   uplink_label = UL, ont_scan_set = UL, ont_probe = UL, usb_pin_mac = UL,
+  -- SQM / CAKE Bufferbloat Lab (sqm.lua) & Read-only MCP Server (mcp.lua)
+  sqm_apply = SQ, sqm_disable = SQ, sqm_undo = SQ, sqm_probe = SQ,
+  mcp_enable = MC, mcp_rotate = MC, mcp_disable = MC,
   -- Settings → Cloud sync (sync/admin.lua)
   sync_apply = SY, sync_remove = SY, sync_test = SY, sync_history = SY,
   -- the setup wizard (setupd.lua)

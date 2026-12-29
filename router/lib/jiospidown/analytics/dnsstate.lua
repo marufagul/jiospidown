@@ -115,13 +115,35 @@ local function dnsseed()
   end
 end
 
-local function dnsdecay() -- ~37 min half-life so "recent" means roughly the last hour
-  for ip, t in pairs(dns.byip) do
+local function prune_recent(tbl, t)
+  for ip, apps in pairs(tbl) do
+    if type(apps) == "table" then
+      local any = false
+      for app, ts in pairs(apps) do
+        if type(ts) == "number" then
+          if ts > t then apps[app] = t; ts = t end
+          if t - ts > 600 then apps[app] = nil else any = true end
+        else
+          apps[app] = nil
+        end
+      end
+      if not any then tbl[ip] = nil end
+    else
+      tbl[ip] = nil
+    end
+  end
+end
+
+local function dnsdecay(t) -- ~37 min half-life so "recent" means roughly the last hour; recent/recentfg prune > 600 s
+  t = t or now()
+  for ip, tmap in pairs(dns.byip) do
     local any = false
-    for k, v in pairs(t) do v = v * 0.83; if v < 0.5 then t[k] = nil else t[k] = v; any = true end end
+    for k, v in pairs(tmap) do v = v * 0.83; if v < 0.5 then tmap[k] = nil else tmap[k] = v; any = true end end
     if not any then dns.byip[ip] = nil end
   end
   for k, v in pairs(dns.apps) do v = v * 0.83; if v < 0.5 then dns.apps[k] = nil else dns.apps[k] = v end end
+  prune_recent(dns.recent, t)
+  prune_recent(dns.recentfg, t)
 end
 M.read, M.seed, M.decay = dnsread, dnsseed, dnsdecay
 

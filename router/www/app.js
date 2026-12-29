@@ -1441,7 +1441,7 @@ function drawAuthSummary() {
     : AUTH.has_user ? `Dashboard login (${AUTH.username})` : 'Dashboard access key';
 }
 function drawSettings() {
-  drawAdSettings(); drawTheme(); drawJio(); drawTools(); drawAuthSummary(); loadAuthInfo().then(drawAuthSummary); if (window.JSP_REMOTE) window.JSP_REMOTE.summary(); if (window.JSP_UPDATE) window.JSP_UPDATE.draw(); if (window.JSP_NETGUARD) window.JSP_NETGUARD.draw();
+  drawAdSettings(); drawTheme(); drawJio(); drawTools(); drawAuthSummary(); loadAuthInfo().then(drawAuthSummary); if (window.JSP_REMOTE) window.JSP_REMOTE.summary(); if (window.JSP_UPDATE) window.JSP_UPDATE.draw(); if (window.JSP_NETGUARD) window.JSP_NETGUARD.draw(); if (window.JSP_SQM) window.JSP_SQM.draw();
   const r = D.router, g = ssh(), down = g && g.ok === false, s = D.sync, bad = s && s.on && s.err, log = D.has('dns'), son = sitesOn();
   const sh = !g ? ['off', 'Not checked yet', ''] : down ? ['drop', g.iface && g.iface !== 'LAN' ? 'Switched off' : 'Not answering', '']
     : ['ok', `On for the LAN, port ${g.port || 22}${g.listening ? ', answering' : ''}`, `Checked ${ago(g.checked)}.`];

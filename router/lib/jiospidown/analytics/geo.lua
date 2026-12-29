@@ -34,6 +34,68 @@ function M.init(L_) L, cfg = L_, L_.cfg; INS, insq = I.INS, I.q; if cfg.home_cc 
 -- through a small page cache (PAGES pages of PAGE bytes), and where() caches answers per address.
 -- About 40 small reads per uncached lookup instead of 5 MB held in the collector (plan 9.4).
 M.PAGE, M.PAGES, M.CACHE = 4096, 64, 4096
+M.PB_CAP, M.PB_LOW = 3000, 500
+
+local function is_low_mem()
+  if not cfg then return false end
+  local v = cfg.low_mem
+  if v == nil then v = cfg.low_memory end
+  return v == true or v == "1" or v == "true" or v == "yes" or v == "on"
+end
+
+function M.pb_cap() return is_low_mem() and M.PB_LOW or M.PB_CAP end
+
+-- pack two 8-bit geo.bin table indices (cc, org) into one integer to avoid per-IP tables
+function M.cache_pack(cc, og) return (cc or 0) * 256 + (og or 0) end
+function M.cache_unpack(v) return math.floor(v / 256), v % 256 end
+
+-- rebuild insq.pb fresh so Lua shrinks the hash table; drop prefixes idle > 1800 s
+-- (backwards clock jump clamps the entry timestamp instead of dropping active prefixes)
+function M.pbsweep(t)
+  local q = I.q or insq
+  if not q or type(q.pb) ~= "table" then return 0 end
+  local fresh, n = {}, 0
+  for k, pb in pairs(q.pb) do
+    local last = pb[3] or 0
+    if last > t then pb[3] = t; last = t end
+    if t - last <= 1800 then
+      fresh[k] = pb
+      n = n + 1
+    end
+  end
+  q.pb, q.npb = fresh, n
+  return n
+end
+
+-- evict prefixes idle > 300 s, then drop the lowest-traffic half when still at/above cap
+function M.pbtrim(t, cap)
+  local q = I.q or insq
+  if not q or type(q.pb) ~= "table" then return 0 end
+  cap = cap or M.pb_cap()
+  local fresh, n = {}, 0
+  for k, pb in pairs(q.pb) do
+    local last = pb[3] or 0
+    if last > t then pb[3] = t; last = t end
+    if t - last <= 300 then
+      fresh[k] = pb
+      n = n + 1
+    end
+  end
+  if n >= cap then
+    local list = {}
+    for k, pb in pairs(fresh) do list[#list + 1] = { k, pb[2] or 0 } end
+    table.sort(list, function(a, b) return a[2] > b[2] end)
+    local keep = math.min(math.floor(n / 2), math.max(0, cap))
+    local trimmed = {}
+    for i = 1, keep do
+      local k = list[i][1]
+      trimmed[k] = fresh[k]
+    end
+    fresh, n = trimmed, keep
+  end
+  q.pb, q.npb = fresh, n
+  return n
+end
 
 -- where geo.bin is: the data dir (`jiospidown geo update` puts it there), else next to the program
 -- (installs from before phase 8). nil when neither exists.
@@ -115,7 +177,11 @@ function M.gfind(k, hi, lo)
 end
 function M.where(ip)
   local g = insq.geo; if not g then return nil end
-  local c = g.cache[ip]; if c then return c[1], c[2] end
+  local packed = g.cache[ip]
+  if packed ~= nil then
+    local cci, ogi = M.cache_unpack(packed)
+    return g.cc[cci] or "--", g.org[ogi] or ""
+  end
   local cc, og
   local a, b, c3, d = ip:match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
   if a then
@@ -128,10 +194,9 @@ function M.where(ip)
     local hi, lo = h1 * 65536 + h2, h3 * 65536 + h4
     cc, og = M.gfind(3, hi, lo), M.gfind(4, hi, lo)
   else return nil end
-  cc, og = g.cc[cc] or "--", g.org[og] or ""
   if g.nc >= M.CACHE then g.cache, g.nc = {}, 0 end
-  g.cache[ip] = { cc, og }; g.nc = g.nc + 1
-  return cc, og
+  g.cache[ip] = M.cache_pack(cc, og); g.nc = g.nc + 1
+  return g.cc[cc] or "--", g.org[og] or ""
 end
 
 -- the home country: config (home_cc), else the registry country of the WAN's public address
@@ -198,6 +263,11 @@ end
 function M.step(t)
   local b = insq.gb; insq.gb = nil
   if not insq.geo or not b or not ct.dl then return end
+  if not insq.pbsw or t < insq.pbsw or t - insq.pbsw >= 300 then
+    insq.pbsw = t
+    M.pbsweep(t)
+  end
+  local cap = M.pb_cap()
   local d = I.day(t)
   local G = d.geo; if not G or G.v ~= 2 then G = { v = 2, c = {}, o = {}, ca = {}, dg = {}, sr = {} }; d.geo = G end
   local N = { c = {}, o = {}, ca = {}, dg = {}, sr = {}, t = math.floor(t) }
@@ -216,7 +286,11 @@ function M.step(t)
           local cc, og = M.where(x[1])
           if cc then
             local pf = M.pfx(x[1]); local pb = insq.pb[pf]
-            if pb then pb[2] = pb[2] + share; pb[3] = t else insq.pb[pf] = { x[1], share, t }; insq.npb = insq.npb + 1 end
+            if pb then pb[2] = pb[2] + share; pb[3] = t
+            else
+              if (insq.npb or 0) >= cap then M.pbtrim(t, cap) end
+              insq.pb[pf] = { x[1], share, t }; insq.npb = (insq.npb or 0) + 1
+            end
             local src; cc, src = GP.place(pf, cc, og)
             tp[pf] = (tp[pf] or 0) + share; if not tx[pf] or x[3] then tx[pf] = x end
             add(G.sr, src, share); add(N.sr, src, share)

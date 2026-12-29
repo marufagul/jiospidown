@@ -291,6 +291,10 @@
     if (op === 'ddns_status' || op === 'ddns_save' || op === 'ddns_del' || op === 'ddns_sync') return jsonRes(DB.ddns || { v: 1, providers: [{ id: 'duckdns', label: 'DuckDNS' }, { id: 'cloudflare', label: 'Cloudflare DNS' }], nat4: { status: 'cgnat' }, entries: [] });
     if (op === 'uplinks_status' || op === 'uplink_label' || op === 'ont_scan_set' || op === 'usb_pin_mac') return jsonRes(DB.uplinks || { v: 1, labels: { wan: 'Primary Fiber' }, ont_scan_enabled: false, last_ont: null, usb_modems: [], usb_pins: {}, usb_power_warnings: [], drops: [] });
     if (op === 'ont_probe') return jsonRes({ reachable: false });
+    if (op === 'sqm_status' || op === 'sqm_apply' || op === 'sqm_disable' || op === 'sqm_undo' || op === 'sqm_probe') {
+      return jsonRes({ v: 1, installed: true, manager: 'apk', enabled: true, preset: 'pppoe_vlan', default_ifname: 'wan', down_mbps: 300, up_mbps: 290, voice_priority: true, presets: [{ id: 'pppoe_vlan', label: 'Fiber PPPoE + VLAN', overhead: 44, mpu: 84 }, { id: 'ipoe_dhcp', label: 'Ethernet / IPoE / 464XLAT', overhead: 22, mpu: 64 }], offload: { conflict: false }, has_backup: false, last_test: { grade: 'A', idle_ms: 4.8, loaded_down_ms: 11.2, loaded_up_ms: 9.6, down_delta_ms: 6.4, up_delta_ms: 4.8, worst_delta_ms: 6.4, summary: 'Low latency under load' } });
+    }
+    if (op === 'mcp_status') return jsonRes({ enabled: false, has_token: false, groups: ['status'], tools_count: 3, req_count: 0 });
     if (op === 'vpn_import_awg' || op === 'vpn_import_ovpn') {
       const vp = DB.vpn || { v: 1, tunnels: [], split: { groups: [], enabled_groups: [] }, audit: {} };
       vp.tunnels.push({ id: body.id, name: body.label || body.id, kind: op === 'vpn_import_awg' ? 'amneziawg' : 'openvpn', role: 'client', ifname: body.id, up: false, enabled: true, endpoint: '198.51.100.20:51820', mtu: 1380, route_all: false, last_handshake: 0, rx_bytes: 0, tx_bytes: 0, kill_switch: false, ipv6_leak_shield: true, dns_via_vpn: false, devices: [] });

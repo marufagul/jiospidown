@@ -58,6 +58,7 @@ router/www                                www /usr/share/jiospidown/www         
 packaging/openwrt/jiospidown/files/api-cgi   755 /usr/share/jiospidown/www/api/x       755 www/api/x       generic-tarball
 packaging/openwrt/jiospidown/files/api-cgi   755 /usr/share/jiospidown/www/api/setup   755 www/api/setup   generic-tarball
 packaging/openwrt/jiospidown/files/api-cgi   755 /usr/share/jiospidown/www/api/remote  755 www/api/remote  generic-tarball
+packaging/openwrt/jiospidown/files/api-cgi   755 /usr/share/jiospidown/www/api/mcp     755 www/api/mcp     generic-tarball
 
 # system integration (package), settings and version (tarball; the package writes its own
 # VERSION with the release number, see the Makefile)

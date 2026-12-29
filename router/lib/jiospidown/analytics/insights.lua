@@ -62,15 +62,55 @@ function insx.init(L_)
   insq.gapok = { v = 120, a = 300, g = 60, c = 30, i = 60, b = 60 }   -- quiet seconds bridged, per class
   insx.INS, insx.q = INS, insq
 end
+-- compact finished past-day tables (k < today) into JSON strings in RAM; no-op if already frozen
+function insx.refreeze(today)
+  if not INS or type(INS.days) ~= "table" then return 0 end
+  today = today or sys.date("%Y-%m-%d")
+  local n = 0
+  for k, d in pairs(INS.days) do
+    if k < today and type(d) == "table" then
+      if d.geo then d.geo.w = nil end
+      local ok, s = pcall(json.stringify, d)
+      if ok and type(s) == "string" then
+        INS.days[k] = s
+        n = n + 1
+      end
+    end
+  end
+  return n
+end
+-- encode INS to valid JSON while splicing already-frozen past-day strings directly as objects
+function insx.encode()
+  local has_frozen = false
+  for _, d in pairs(INS.days or {}) do if type(d) == "string" then has_frozen = true; break end end
+  if not has_frozen then return json.stringify(INS) end
+  local top = {}
+  for k, v in pairs(INS) do if k ~= "days" then top[k] = v end end
+  local base = json.stringify(top)
+  local parts = {}
+  for k, d in pairs(INS.days) do
+    local dj = type(d) == "string" and d or json.stringify(d)
+    parts[#parts + 1] = json.stringify(k) .. ":" .. dj
+  end
+  local days_json = "{" .. table.concat(parts, ",") .. "}"
+  if base == "{}" then return '{"days":' .. days_json .. '}' end
+  if base:sub(-1) == "}" then return base:sub(1, -2) .. ',"days":' .. days_json .. '}' end
+  return json.stringify(INS)
+end
 function insx.z24() local a = {}; for i = 1, 24 do a[i] = 0 end; return a end
 function insx.day(ts)
   local k = sys.date("%Y-%m-%d", ts)
   local d = INS.days[k]
+  if type(d) == "string" then
+    local ok, parsed = pcall(json.parse, d)
+    if ok and type(parsed) == "table" then d = parsed; INS.days[k] = d else d = nil end
+  end
   if not d then
     local z = insx.z24
     d = { p = z(), pn = z(), pl = z(), i = z(), ia = z(), dev = {}, rx = 0, tx = 0 }; INS.days[k] = d
     local keep = {}; for j = 0, require("jiospidown.store").insights_days() do keep[sys.date("%Y-%m-%d", ts - j * 86400)] = true end
-    for kk, dd in pairs(INS.days) do if not keep[kk] then INS.days[kk] = nil elseif dd.geo then dd.geo.w = nil end end
+    for kk, dd in pairs(INS.days) do if not keep[kk] then INS.days[kk] = nil elseif type(dd) == "table" and dd.geo then dd.geo.w = nil end end
+    insx.refreeze(k)
     while #INS.out > 300 do table.remove(INS.out, 1) end
   end
   return d, tonumber(sys.date("%H", ts)) + 1
@@ -175,14 +215,21 @@ function insx.cloud(t)
   table.sort(ks)
   local list = {}
   for _, k in ipairs(ks) do
-    local d, c = INS.days[k], {}
-    for f, v in pairs(d) do c[f] = v end
-    if d.geo then local g = {}; for f, v in pairs(d.geo) do if f ~= "w" then g[f] = v end end; c.geo = g end
-    local y, m, dd = k:match("^(%d+)-(%d+)-(%d+)$")
-    local s0 = os.time({ year = tonumber(y), month = tonumber(m), day = tonumber(dd), hour = 0 })
-    local out = {}; for _, o in ipairs(INS.out) do if o[1] >= s0 and o[1] < s0 + 86400 then out[#out + 1] = o end end
-    c.out = out
-    list[#list + 1] = { day = k, j = json.stringify(c), ts = string.format("%d", sys.time()) }
+    local d = INS.days[k]
+    if type(d) == "string" then
+      local ok, parsed = pcall(json.parse, d)
+      d = (ok and type(parsed) == "table") and parsed or nil
+    end
+    if d then
+      local c = {}
+      for f, v in pairs(d) do c[f] = v end
+      if d.geo then local g = {}; for f, v in pairs(d.geo) do if f ~= "w" then g[f] = v end end; c.geo = g end
+      local y, m, dd = k:match("^(%d+)-(%d+)-(%d+)$")
+      local s0 = os.time({ year = tonumber(y), month = tonumber(m), day = tonumber(dd), hour = 0 })
+      local out = {}; for _, o in ipairs(INS.out) do if o[1] >= s0 and o[1] < s0 + 86400 then out[#out + 1] = o end end
+      c.out = out
+      list[#list + 1] = { day = k, j = json.stringify(c), ts = string.format("%d", sys.time()) }
+    end
   end
   Q.days(list)
   INS.cs = ks[#ks]
@@ -190,8 +237,13 @@ end
 function insx.save(t, live_, force)
   if ONESHOT then return end
   if Q.SYNC and t - (insq.cst or 0) >= 600 then insq.cst = t; pcall(insx.cloud, t) end
-  if force or t - insq.saved_r >= (live_ and 60 or 600) then writef(insq.fr, json.stringify(INS)); insq.saved_r = t end
-  if force or t - insq.saved_d >= require("jiospidown.store").every(1800) then writef(insq.fd, json.stringify(INS)); insq.saved_d = t end
+  local wr = force or t - insq.saved_r >= (live_ and 60 or 600)
+  local wd = force or t - insq.saved_d >= require("jiospidown.store").every(1800)
+  if wr or wd then
+    local blob = insx.encode()
+    if wr then writef(insq.fr, blob); insq.saved_r = t end
+    if wd then writef(insq.fd, blob); insq.saved_d = t end
+  end
 end
 function insx.tick(t, nd)
   -- the PPP interface disappears when the line drops (only trusted once it has been seen)

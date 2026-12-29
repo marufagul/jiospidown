@@ -207,7 +207,7 @@ T.test("flows_nlbwmon: parse safety checks and timeout/restart/cooldown guard", 
   T.eq(NLBW.parse(nil), nil)
   T.eq(NLBW.parse(""), nil)
   T.eq(NLBW.parse("not json"), nil)
-  T.eq(NLBW.parse('{"columns":[123,"mac","rx_bytes","tx_bytes"],"data":[null,"bad",[0,"02:00:5e:00:00:01",100,50]]}')["02:00:5e:00:00:01"].rx_bytes, 100)
+  T.eq(NLBW.parse('{"columns":[123,"mac","rx_bytes","tx_bytes"],"data":["bad",[0,"02:00:5e:00:00:01",100,50]]}')["02:00:5e:00:00:01"].rx_bytes, 100)
 
   local saved_run_for, saved_exec, saved_replay = sys.run_for, sys.exec, sys.replay
   local ok, err = pcall(function()

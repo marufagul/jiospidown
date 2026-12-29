@@ -16,7 +16,7 @@ PKG_VERSION:=$(strip $(shell cat $(CURDIR)/../../VERSION 2>/dev/null || echo 0.0
 PKG_RELEASE:=1
 
 PKG_MAINTAINER:=marufagul
-PKG_LICENSE:=MIT
+PKG_LICENSE:=LicenseRef-Personal-NonCommercial
 PKG_LICENSE_FILES:=LICENSE
 
 include $(INCLUDE_DIR)/package.mk

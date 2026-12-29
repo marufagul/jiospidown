@@ -22,7 +22,11 @@ function M.router_id(cfg)
   if not M.valid(id) then
     local r = sys.readf("/proc/sys/kernel/random/uuid") or ""
     id = r:gsub("[^%x]", ""):sub(1, 8)
-    if #id < 8 then id = string.format("%08x", math.floor(sys.now() * 1000) % 4294967296) end
+    if #id < 8 then
+      local v = math.floor(sys.now() * 1000) % 4294967296
+      local hi = math.floor(v / 65536)
+      id = string.format("%04x%04x", hi, v - hi * 65536)
+    end
     sys.writef(f, id .. "\n")
   end
   cfg.router_id = id

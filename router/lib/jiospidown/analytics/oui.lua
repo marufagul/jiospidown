@@ -35,9 +35,46 @@ function M.ready(dir)
   return true
 end
 
+local HEX_CH = "0123456789ABCDEF"
+
+-- Pure-arithmetic hex parse/format for >31-bit keys (OpenWrt LNUM Lua 5.1 rejects >2^31-1 in %X and 32-bit strtoul truncates #9 deltas).
+local function parse_hex(s)
+  local n = #s
+  if n == 0 then return nil end
+  if n <= 7 then return tonumber(s, 16) end
+  local v = 0
+  for i = 1, n do
+    local b = s:byte(i)
+    local d
+    if b >= 48 and b <= 57 then d = b - 48
+    elseif b >= 65 and b <= 70 then d = b - 55
+    elseif b >= 97 and b <= 102 then d = b - 87
+    else return nil end
+    v = v * 16 + d
+  end
+  return v
+end
+
+local function fmt_hex(n, len)
+  if len == 6 then return string.format("%06X", n) end
+  if len == 7 then return string.format("%07X", n) end
+  if len == 9 then
+    local hi = math.floor(n / 65536)
+    return string.format("%05X%04X", hi, n - hi * 65536)
+  end
+  local v = math.floor(n)
+  local out = {}
+  for i = len, 1, -1 do
+    local d = (v % 16) + 1
+    out[i] = HEX_CH:sub(d, d)
+    v = math.floor(v / 16)
+  end
+  return table.concat(out)
+end
+
 -- unpack delta-encoded lines iterator or string/file handle into dir/oui{6,7,9}.tsv
 function M.unpack_lines(next_line, dir)
-  local out, len, cur, lines, fmt = nil, 0, 0, 0, nil
+  local out, len, cur, lines = nil, 0, 0, 0
   local done = {}
   local function close_cur()
     if out then out:close(); done[#done + 1] = len; out = nil end
@@ -49,16 +86,15 @@ function M.unpack_lines(next_line, dir)
       if m then
         close_cur()
         len = tonumber(m); cur = 0
-        fmt = "%0" .. len .. "X\t%s\n"
         out = sys.open(sec_path(dir, len) .. ".new", "w")
       end
     elseif out then
       local t = line:find("\t", 1, true)
       if t and t > 1 then
-        local d = tonumber(line:sub(1, t - 1), 16)
+        local d = parse_hex(line:sub(1, t - 1))
         if d then
           cur = cur + d
-          out:write(string.format(fmt, cur, line:sub(t + 1)))
+          out:write(fmt_hex(cur, len), "\t", line:sub(t + 1), "\n")
           lines = lines + 1
         end
       end

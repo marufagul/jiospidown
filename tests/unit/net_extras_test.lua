@@ -14,17 +14,19 @@ T.test("oui: private MAC detection, unpack_lines and disk seek lookup", function
     "#cortex-oui 1",
     "#6", "0\tXerox", "1122\tApple", "11\tNothing",
     "#7", "1034560\tSubBrand",
-    "#9", "001122334\tTinyMaker",
+    "#9", "001122334\tTinyMaker", "408792001\tBigDeltaCorp", "4b9660c77\tTopRangeLtd",
   }
   local i = 0
   local n = OUI.unpack_lines(function() i = i + 1; return lines[i] end, tmp)
-  T.eq(n, 5)
+  T.eq(n, 7)
   T.eq(OUI.ready(tmp), true)
   T.same(OUI.lookup(tmp, "00:00:00:aa:bb:cc"), { vendor = "Xerox", source = "oui" })
   T.same(OUI.lookup(tmp, "00:11:22:aa:bb:cc"), { vendor = "Apple", source = "oui" })
   T.same(OUI.lookup(tmp, "00:11:33:aa:bb:cc"), { vendor = "Nothing", source = "oui" })
   T.same(OUI.lookup(tmp, "10:34:56:00:11:22"), { vendor = "SubBrand", source = "oui" })
   T.same(OUI.lookup(tmp, "00:11:22:33:40:00"), { vendor = "TinyMaker", source = "oui" })
+  T.same(OUI.lookup(tmp, "40:98:b4:33:50:aa"), { vendor = "BigDeltaCorp", source = "oui" })
+  T.same(OUI.lookup(tmp, "8c:2f:14:fa:c0:99"), { vendor = "TopRangeLtd", source = "oui" })
   T.same(OUI.lookup(tmp, "02:aa:bb:cc:dd:ee"), { vendor = nil, source = "private" })
   os.execute("rm -rf " .. tmp)
 end)

@@ -1,0 +1,8 @@
+network.lan=interface
+network.lan.device='br-lan'
+network.lan.proto='static'
+network.wwan=interface
+network.wwan.proto='modemmanager'
+network.tether=interface
+network.tether.device='usb0'
+network.tether.proto='dhcp'

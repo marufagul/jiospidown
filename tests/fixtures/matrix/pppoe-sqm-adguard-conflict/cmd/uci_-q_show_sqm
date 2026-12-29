@@ -1,0 +1,4 @@
+sqm.eth1=queue
+sqm.eth1.enabled='1'
+sqm.eth1.interface='pppoe-wan'
+sqm.eth1.qdisc='cake'

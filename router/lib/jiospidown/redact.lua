@@ -48,9 +48,28 @@ local function secret_name(n)
   n = tostring(n):lower()
   return n == "key" or n:match("^key%d$") ~= nil or n:find("pass", 1, true) ~= nil or n:find("secret", 1, true) ~= nil
       or n:find("token", 1, true) ~= nil or n:find("psk", 1, true) ~= nil or n:find("private", 1, true) ~= nil
-      or n:find("serial", 1, true) ~= nil or n == "auth_key" or n == "wpa_passphrase"
+      or n:find("preshared", 1, true) ~= nil or n:find("serial", 1, true) ~= nil
+      or n:find("imei", 1, true) ~= nil or n:find("imsi", 1, true) ~= nil or n:find("iccid", 1, true) ~= nil
+      or n:find("msisdn", 1, true) ~= nil or n:find("api_key", 1, true) ~= nil or n:find("api%-key", 1, true) ~= nil
+      or n:find("apikey", 1, true) ~= nil or n == "pin" or n == "pincode" or n == "pin_code" or n == "puk"
+      or n == "pwd" or n == "auth_key" or n == "wpa_passphrase" or n == "bearer" or n == "authorization"
+      or n == "credential" or n == "credentials"
+      or (n:find("ddns", 1, true) ~= nil and (n:find("key", 1, true) ~= nil or n:find("pass", 1, true) ~= nil or n:find("tok", 1, true) ~= nil))
 end
 M.secret_name = secret_name
+
+local function numeric_secret_name(n)
+  n = tostring(n):lower()
+  return n == "pin" or n == "pincode" or n == "pin_code" or n == "puk"
+      or n:find("imei", 1, true) ~= nil or n:find("imsi", 1, true) ~= nil
+      or n:find("iccid", 1, true) ~= nil or n:find("msisdn", 1, true) ~= nil
+      or n:find("serial", 1, true) ~= nil
+end
+
+local function kv_secret_name(n)
+  n = tostring(n):lower()
+  return n ~= "key" and not n:match("^key%d$") and secret_name(n)
+end
 
 local R = {}
 R.__index = R
@@ -198,11 +217,35 @@ end
 function R:text(s)
   if type(s) ~= "string" or s == "" then return s end
   local function sec() self.nsec = self.nsec + 1; return "<redacted>" end
-  -- secrets by field name: UCI `a.b.key='...'`, JSON `"key": "..."`, `Serial : ...` (cpuinfo)
-  s = s:gsub("(%.([%w_]+)=)('[^'\n]*')", function(p, n, v) if secret_name(n) and v ~= "''" then sec(); return p .. "'<redacted>'" end end)
-  s = s:gsub('("([%w_%-]+)"%s*:%s*)"([^"\n]*)"', function(p, n, v) if secret_name(n) and v ~= "" then sec(); return p .. '"<redacted>"' end end)
-  s = s:gsub("(\n[Ss]erial%s*:%s*)([^\n]+)", function(p) sec(); return p .. "<redacted>" end)
-  s = s:gsub("(%-%-token[=%s]+)(%S+)", function(p) sec(); return p .. "<redacted>" end)
+  -- OpenVPN inline blocks: <key>, <tls-crypt>, <tls-crypt-v2>, <tls-auth>
+  for _, tag in ipairs({ "key", "tls%-crypt%-v2", "tls%-crypt", "tls%-auth" }) do
+    s = s:gsub("(<" .. tag .. ">)(.-)(</" .. tag .. ">)", function(open, body, close)
+      if body:match("%S") and not body:match("^%s*<redacted>%s*$") then
+        return open .. "\n" .. sec() .. "\n" .. close
+      end
+    end)
+  end
+  -- secrets by field name: UCI `a.b.key='...'`, UCI config `option password '...'`,
+  -- JSON `"key": "..."`, numeric modem IDs, `Serial : ...`, `equipment id: ...`, Bearer/CLI tokens
+  s = s:gsub("(%.([%w_]+)=)('[^'\n]*')", function(p, n, v) if secret_name(n) and v ~= "''" and v ~= "'<redacted>'" then return p .. "'" .. sec() .. "'" end end)
+  s = s:gsub("(%f[%a]option%s+([%w_]+)%s+)('[^'\n]*')", function(p, n, v) if secret_name(n) and v ~= "''" and v ~= "'<redacted>'" then return p .. "'" .. sec() .. "'" end end)
+  s = s:gsub('(%f[%a]option%s+([%w_]+)%s+)("[^"\n]*")', function(p, n, v) if secret_name(n) and v ~= '""' and v ~= '"<redacted>"' then return p .. '"' .. sec() .. '"' end end)
+  s = s:gsub("(%f[%a]option%s+([%w_]+)%s+)([^%s'\"#\r\n]+)", function(p, n, v) if secret_name(n) and v ~= "<redacted>" then return p .. sec() end end)
+  s = s:gsub('("([%w_%-]+)"%s*:%s*)"([^"\n]*)"', function(p, n, v) if secret_name(n) and v ~= "" and v ~= "<redacted>" then return p .. '"' .. sec() .. '"' end end)
+  s = s:gsub('("([%w_%-]+)"%s*:%s*)(%d+)', function(p, n) if numeric_secret_name(n) then return p .. '"' .. sec() .. '"' end end)
+  s = s:gsub("(%f[%a][Ss]erial%s*:%s*)([^\r\n]+)", function(p, v) if v ~= "<redacted>" then return p .. sec() end end)
+  s = s:gsub("(%f[%a][Ee]quipment%s+[Ii][Dd]%s*:%s*)([^\r\n]+)", function(p, v) if v ~= "<redacted>" then return p .. sec() end end)
+  s = s:gsub("(%-%-token[=%s]+)(%S+)", function(p, v) if v ~= "<redacted>" then return p .. sec() end end)
+  s = s:gsub("(%f[%a][Aa]uthorization%s*:%s*[Bb]earer%s+)(%S+)", function(p, v) if v ~= "<redacted>" then return p .. sec() end end)
+  -- WireGuard / AmneziaWG / modem / API / DDNS key=val (including URL query params) and key: val pairs
+  s = s:gsub("(%f[%w_%-]([%w_%-]+)%s*=%s*)([^%s'\"&;,\r\n]+)", function(p, n, v)
+    if kv_secret_name(n) and v ~= "<redacted>" then return p .. sec() end
+  end)
+  s = s:gsub("(%f[%w_%-]([%w_%-]+)%s*:%s*)([^%s'\"&;,?\r\n]+)", function(p, n, v)
+    if kv_secret_name(n) and v ~= "<redacted>" and not (n:lower() == "authorization" and v:lower() == "bearer") then
+      return p .. sec()
+    end
+  end)
   -- learned names, longest first, as literals
   if not self.sorted then
     local l = {}

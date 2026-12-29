@@ -1,0 +1,5 @@
+wireless.radio0=wifi-device
+wireless.default_radio0.ssid='ExampleNet-WiFi7'
+wireless.default_radio0.ieee80211r='1'
+wireless.default_radio2.ssid='ExampleNet-6G'
+wireless.default_radio2.encryption='sae'

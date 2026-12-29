@@ -1,0 +1,1 @@
+ipv4     2 tcp      6 431999 ESTABLISHED src=192.168.8.10 dst=198.51.100.60 sport=48000 dport=443 packets=14 bytes=2100 src=198.51.100.60 dst=100.64.0.9 sport=443 dport=48000 packets=16 bytes=8200 [ASSURED] mark=0 use=2

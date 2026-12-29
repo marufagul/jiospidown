@@ -1,0 +1,3 @@
+'hostapd.phy2-ap0'
+	"rrm_nr_get_own":{}
+	"bss_transition_request":{}

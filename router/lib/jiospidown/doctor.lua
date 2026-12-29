@@ -16,6 +16,7 @@
 --   check(id, group, status, why, src, arg) -> one check { id, group, status, src, why, summary, fix, affects }
 --   STATUS = { ok, degraded, unavailable }
 --   coverage(check, cov) -> the flows.offload check updated with a byte-coverage measurement
+--   fingerprint(ctx, opts) -> anonymous hw_fingerprint.v1 table (--fingerprint export helper)
 --   text(report) -> plain-text rendering (for the CLI)
 --
 -- Report (version 1):
@@ -268,6 +269,20 @@ function M.run(ctx)
   local report = { v = M.V, ts = sys.time(), running = false, duration_ms = math.floor((sys.now() - t0) * 1000 + 0.5),
                    router = router, topology = topology, tier = tier, probes = names, detections = dets, checks = checks, vendor = vendor }
   return report, probes
+end
+
+-- optional --fingerprint export helper: anonymous hw_fingerprint.v1 summary from cap_graph
+function M.fingerprint(ctx, opts)
+  opts = opts or {}
+  local CG = require "jiospidown.cap_graph"
+  local REP = require "jiospidown.report"
+  local manifest = opts.manifest
+  if not manifest then
+    local err
+    manifest, err = CG.discover(ctx or {}, opts)
+    if not manifest then return nil, err end
+  end
+  return REP.fingerprint(manifest, opts.version or "dev")
 end
 
 -- plain text for a terminal

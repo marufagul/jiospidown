@@ -1,0 +1,12 @@
+Wiphy phy0
+	Band 1:
+		HE Capabilities
+		Frequencies:
+			* 2412 MHz [1]
+Wiphy phy1
+	Band 2:
+		HE Capabilities
+		160 MHz
+		Frequencies:
+			* 5180 MHz [36]
+		SAE

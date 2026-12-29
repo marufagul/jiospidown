@@ -1,0 +1,6 @@
+NAME="OpenWrt"
+VERSION="24.10.4"
+ID="openwrt"
+VERSION_ID="24.10.4"
+PRETTY_NAME="OpenWrt 24.10.4"
+OPENWRT_BOARD="mediatek/filogic"

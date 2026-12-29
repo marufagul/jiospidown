@@ -1,0 +1,3 @@
+wireless.radio0=wifi-device
+wireless.default_radio0.ssid='ExampleNet-AX6000'
+wireless.default_radio0.ieee80211r='1'

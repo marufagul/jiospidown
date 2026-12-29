@@ -7,6 +7,8 @@ plus synthetic history, DNS stats, events and flows.
     --device jio|generic      jio (default): JioRouter AX6000 profile
                               generic: a stock OpenWrt router (ports and rates for wired hosts,
                               a guest SSID, a different ISP, no vendor extras, tcpdump missing)
+    --sim-router x86|mips64|wifi7|ax6000
+                              simulate a hardware profile for capabilities.v1 (also SIM_ROUTER env)
     --no-wifi        Wi-Fi probe unavailable: no radios, hosts seen only in ARP (link unknown)
     --wired-only     no radios at all (an x86 box): every device is wired
     --no-dns         DNS query logging off: no apps, no lookups, no "using now"
@@ -66,9 +68,15 @@ def configure(argv):
         elif a.startswith('--radar-min='): OPT['radar_min'] = int(a.split('=', 1)[1])
         elif a == '--device': OPT['device'] = next(it, 'jio')
         elif a.startswith('--device='): OPT['device'] = a.split('=', 1)[1]
+        elif a == '--sim-router': OPT['sim_router'] = next(it, 'ax6000')
+        elif a.startswith('--sim-router='): OPT['sim_router'] = a.split('=', 1)[1]
         elif a.startswith('--') and a[2:] in SWITCHES: OPT[a[2:]] = True
         elif a.isdigit(): port = int(a)
         else: raise SystemExit(f'mock.py: unknown argument {a}\n' + __doc__)
+    if not OPT.get('sim_router') and os.environ.get('SIM_ROUTER'):
+        OPT['sim_router'] = os.environ['SIM_ROUTER']
+    if OPT.get('sim_router') and OPT['sim_router'] not in ('x86', 'mips64', 'wifi7', 'ax6000'):
+        raise SystemExit('mock.py: --sim-router is x86|mips64|wifi7|ax6000')
     if OPT['device'] not in ('jio', 'generic'): raise SystemExit('mock.py: --device is jio or generic')
     if OPT.get('setup', 'jio') not in mock_setup.SCEN: raise SystemExit('mock.py: --setup is ' + '|'.join(mock_setup.SCEN))
     FEATURES['per_device_domains'] = bool(OPT.get('sites'))
@@ -263,6 +271,19 @@ def caps_switches(s):
     if OPT.get('no-block'): c['block'] = {'ok': False, 'why': 'firewall_unsupported'}
     if OPT.get('no-capture'): c['capture'] = {'ok': False, 'why': 'tcpdump_missing'}
     if OPT.get('no-geo'): c['geo'] = {'ok': False, 'why': 'geo_db_missing'}
+    sim = OPT.get('sim_router')
+    if sim == 'x86':
+        c['wifi'] = {'ok': False, 'why': 'no_radios'}; c['wifi_retries'] = {'ok': False, 'why': 'no_radios'}
+        s['radios'] = []; s['wifi_health'] = {'retry_hist': {}}
+        s['router'].update({'model': 'x86_64 Mini-PC (N100)', 'soc': 'Intel N100', 'firmware': 'OpenWrt 25.12.0', 'kernel': '6.12.18'})
+        for d in s['devices']:
+            d['link'] = {'type': 'wired', 'port': 'enp%ds0' % (int(d['ip4'].split('.')[-1]) % 4 + 1), 'speed_mbps': 2500}; d['rate_src'] = 'port'
+    elif sim == 'mips64':
+        s['router'].update({'model': 'TP-Link Archer C7 v5', 'soc': 'Qualcomm QCA9563 (MIPS)', 'firmware': 'OpenWrt 23.05.5', 'kernel': '5.15.167',
+                            'mem_total_bytes': 64 * 1048576, 'mem_avail_bytes': 11 * 1048576})
+        c['adblock'] = {'ok': False, 'why': 'low_ram_tier'}
+    elif sim == 'wifi7':
+        s['router'].update({'model': 'Banana Pi BPI-R4 (Wi-Fi 7)', 'soc': 'MediaTek MT7988A', 'firmware': 'OpenWrt 25.12.0', 'kernel': '6.12.31'})
     if OPT.get('empty'): s['devices'] = []
 def state():
     t = time.time()
@@ -421,6 +442,225 @@ UPLINKS_MOCK = {
     'usb_modems': [], 'usb_pins': {}, 'usb_power_warnings': [],
     'drops': [{'iface': 'wan', 'reason': 'link_down', 'ts': int(time.time()) - 14400}],
 }
+CAPS_SEQ = [0]
+APK_NOTE = "Never run 'apk upgrade' on OpenWrt 25.12; install single packages or use sysupgrade/owut."
+def _cap(status, conf, src=None, why=None, why_text=None, cost_ms=4, subcaps=None, signals=None, install_hint=None):
+    o = {'status': status, 'confidence': conf, 'src': src, 'why': why, 'cost_ms': cost_ms,
+         'subcaps': subcaps or {}, 'signals': signals or []}
+    if why_text: o['why_text'] = why_text
+    if install_hint: o['install_hint'] = install_hint
+    return o
+def _build_ui(caps, bud):
+    def mode_for(cid, hide_on_budget=False, cta=None):
+        c = caps.get(cid) or {}
+        st = c.get('status', 'missing')
+        if st == 'native': return 'show', None
+        if st == 'degraded': return 'degraded', c.get('badge') or 'Limited'
+        if st == 'fallback': return 'degraded', c.get('src') or 'Fallback'
+        if st == 'budget_disabled': return ('hide', None) if hide_on_budget else ('budget_disabled', 'Paused (RAM)')
+        if st == 'missing': return ('cta', None) if cta else ('hide', None)
+        return 'hide', None
+    def nav_item(nid, label, slot, cid=None, cta=None):
+        mode, badge = mode_for(cid, cta=cta) if cid else ('show', None)
+        return {'id': nid, 'label': label, 'slot': slot, 'mode': mode, 'badge': badge, 'cap': cid, 'cta': cta if mode == 'cta' else None}
+    sens = (caps.get('sensors') or {}).get('subcaps') or {}
+    stor = (caps.get('storage') or {}).get('subcaps') or {}
+    t_sc = (caps.get('tools') or {}).get('subcaps') or {}
+    f_sc = (caps.get('fw') or {}).get('subcaps') or {}
+    w_sc = (caps.get('wifi') or {}).get('subcaps') or {}
+    return {
+        'nav': [
+            nav_item('dash', 'Home', 'primary'),
+            nav_item('ins', 'Insights', 'primary'),
+            nav_item('radios', 'Radios', 'primary', 'wifi'),
+            nav_item('channels', 'Channels', 'more', 'wifi_caps'),
+            nav_item('clients', 'Devices', 'primary'),
+            nav_item('metrics', 'Metrics', 'more', 'sensors'),
+            nav_item('topo', 'Topology', 'more', 'net'),
+            nav_item('flows', 'Live', 'more', 'flows'),
+            nav_item('vpn', 'VPN', 'more', 'vpn'),
+            nav_item('mesh', 'Mesh', 'more', 'mesh'),
+            nav_item('voice', 'Voice', 'more', 'voice'),
+            nav_item('map', 'Map', 'more', 'geo', cta='download_geo'),
+            nav_item('logs', 'Logs', 'more'),
+            nav_item('settings', 'Settings', 'footer'),
+        ],
+        'dash_tiles': [
+            {'id': 'cardR', 'mode': 'show'},
+            {'id': 'cardW', 'mode': mode_for('wifi')[0], 'badge': mode_for('wifi')[1], 'cap': 'wifi'},
+            {'id': 'cardA', 'mode': mode_for('adblock', hide_on_budget=False)[0], 'badge': mode_for('adblock', hide_on_budget=False)[1], 'cap': 'adblock'},
+            {'id': 'cardQos', 'mode': mode_for('qos')[0], 'badge': mode_for('qos')[1], 'cap': 'qos'},
+            {'id': 'vpnStrip', 'mode': mode_for('vpn')[0], 'badge': mode_for('vpn')[1], 'cap': 'vpn'},
+        ],
+        'metrics_sections': [
+            {'id': 'cpu_mem', 'mode': 'show'},
+            {'id': 'thermal', 'mode': 'show' if (sens.get('thermal_zones') or sens.get('hwmon_temps')) else 'hide', 'cap': 'sensors.thermal_zones'},
+            {'id': 'fans', 'mode': 'show' if sens.get('fans') else 'hide', 'cap': 'sensors.fans'},
+            {'id': 'zram', 'mode': 'show' if stor.get('zram') else 'hide', 'cap': 'storage.zram'},
+            {'id': 'psi', 'mode': 'show' if sens.get('psi') else 'hide', 'cap': 'sensors.psi'},
+            {'id': 'top_procs', 'mode': 'show' if bud.get('top_procs') else 'budget_disabled', 'badge': None if bud.get('top_procs') else 'Paused (RAM)', 'cap': 'budget.top_procs'},
+        ],
+        'settings_cards': [
+            {'id': 'sRouter', 'mode': 'show'},
+            {'id': 'sRes', 'mode': 'show'},
+            {'id': 'sSwitch', 'mode': mode_for('switch')[0], 'badge': mode_for('switch')[1], 'cap': 'switch'},
+            {'id': 'sShield', 'mode': mode_for('fw')[0], 'badge': mode_for('fw')[1], 'cap': 'fw'},
+            {'id': 'sDdns', 'mode': 'show', 'cap': 'net'},
+            {'id': 'sUplinks', 'mode': 'show', 'cap': 'net'},
+            {'id': 'sNas', 'mode': mode_for('nas')[0], 'badge': mode_for('nas')[1], 'cap': 'nas'},
+            {'id': 'sModem', 'mode': mode_for('modem')[0], 'badge': mode_for('modem')[1], 'cap': 'modem'},
+            {'id': 'sAd', 'mode': mode_for('adblock')[0], 'badge': mode_for('adblock')[1], 'cap': 'adblock'},
+            {'id': 'sTools', 'mode': 'show', 'cap': 'tools'},
+            {'id': 'sCaps', 'mode': 'show'},
+        ],
+        'device_actions': [
+            {'id': 'rename', 'mode': 'show'},
+            {'id': 'block', 'mode': 'show' if f_sc.get('block_mac') else 'hide', 'cap': 'fw.block_mac'},
+            {'id': 'kick', 'mode': 'show' if w_sc.get('kick') else 'hide', 'cap': 'wifi.kick'},
+            {'id': 'wake', 'mode': 'show' if (caps.get('switch') or {}).get('status') != 'unsupported' else 'hide', 'cap': 'switch'},
+            {'id': 'capture', 'mode': 'show' if t_sc.get('capture_tcpdump') else 'cta', 'cap': 'tools.capture_tcpdump', 'cta': None if t_sc.get('capture_tcpdump') else 'install:tcpdump-mini'},
+        ],
+    }
+def build_caps(force=False):
+    if force: CAPS_SEQ[0] += 1
+    sim = OPT.get('sim_router') or ('x86' if OPT.get('wired-only') else 'ax6000')
+    now = int(time.time())
+    if sim == 'x86':
+        dev = {'model': 'x86_64 Mini-PC (N100)', 'board_name': 'generic', 'arch': 'x86_64', 'kernel': '6.12.18',
+               'distro': {'id': 'openwrt', 'name': 'OpenWrt', 'version': '25.12.0', 'fork': None, 'eol_warn': False},
+               'pkg_mgr': {'manager': 'apk', 'writable': True, 'safety_note': APK_NOTE},
+               'ram_bytes': 4096 * 1048576, 'mem_avail_bytes': 3320 * 1048576, 'cpus': 4, 'switch_arch': 'multi_nic', 'wear_class': 'low'}
+        bud = {'tier': 'T4_workstation', 'pressure': 'normal', 'tick_active_s': 1, 'tick_idle_s': 5, 'storage_mode': 'flash', 'top_procs': True}
+        caps = {
+            'runtime': _cap('native', 1.0, 'procfs+path', cost_ms=3, signals=[{'key': 'lua_ok', 'source': 'vm', 'weight': 0.5, 'present': True}, {'key': 'kernel_ver', 'source': 'procfs', 'weight': 0.5, 'present': True}]),
+            'distro': _cap('native', 1.0, 'openwrt_release', cost_ms=2, signals=[{'key': 'openwrt_release', 'source': '/etc/openwrt_release', 'weight': 1.0, 'present': True}]),
+            'pkg_mgr': _cap('native', 1.0, 'apk', cost_ms=2, subcaps={'manager': 'apk', 'writable': True, 'safety_note': APK_NOTE}, signals=[{'key': 'pkg_bin', 'source': 'path', 'weight': 1.0, 'present': True}]),
+            'system': _cap('native', 1.0, 'procfs', cost_ms=1, signals=[{'key': 'proc_meminfo', 'source': 'procfs', 'weight': 0.6, 'present': True}, {'key': 'board_model', 'source': 'dmi', 'weight': 0.4, 'present': True}]),
+            'storage': _cap('native', 1.0, 'procfs', cost_ms=2, subcaps={'root_fstype': 'ext4', 'wear_class': 'low', 'zram': True}),
+            'switch': _cap('native', 0.9, 'multi_nic', cost_ms=5, subcaps={'arch': 'multi_nic', 'vlan_filtering': False, 'ethtool': True}),
+            'fw': _cap('native', 1.0, 'fw4', cost_ms=6, subcaps={'backend': 'fw4', 'wed': False, 'block_mac': True}),
+            'net': _cap('native', 1.0, 'sysfs+uci', cost_ms=4, subcaps={'wan_kinds': ['dhcp', 'dhcpv6'], 'if_count': 4}),
+            'wifi': _cap('unsupported', 0.0, None, 'no_radios', 'No wireless PHYs detected.', cost_ms=2),
+            'wifi_caps': _cap('unsupported', 0.0, None, 'no_radios', 'Requires wireless hardware.', cost_ms=0),
+            'qos': _cap('native', 0.95, 'cake', cost_ms=7, install_hint=None),
+            'vpn': _cap('native', 0.95, 'wireguard', cost_ms=8, subcaps={'wireguard': True}),
+            'dns': _cap('native', 1.0, 'dnsmasq', cost_ms=3),
+            'adblock': _cap('native', 0.9, 'dnsmasq', cost_ms=4),
+            'flows': _cap('native', 1.0, 'nlbwmon+conntrack', cost_ms=5),
+            'mesh': _cap('unsupported', 0.0, None, 'no_wifi_or_lldp', 'No Wi-Fi radios or LLDP neighbors.', cost_ms=1),
+            'modem': _cap('unsupported', 0.0, None, 'no_usb_modem', 'No USB modem detected.', cost_ms=1),
+            'nas': _cap('unsupported', 0.0, None, 'no_nas_storage', 'No /mnt USB storage mounted.', cost_ms=1),
+            'sensors': _cap('native', 1.0, 'sysfs', cost_ms=4, subcaps={'thermal_zones': True, 'hwmon_temps': True, 'fans': True, 'psi': True}),
+            'voice': _cap('unsupported', 0.0, None, 'voice_core_missing', 'Optional jio-voice-core binary not installed.', cost_ms=1),
+            'geo': _cap('missing', 0.0, None, 'geo_missing', 'Optional geo.bin database not downloaded yet.', cost_ms=1),
+            'tools': _cap('native', 0.85, 'probe', cost_ms=6, subcaps={'capture_tcpdump': False, 'portspeed_ethtool': True, 'zapret': False, 'speedtest': True},
+                          install_hint={'pkg': 'tcpdump-mini', 'cmd': 'apk add tcpdump-mini', 'manager': 'apk', 'consent': 'install:tcpdump-mini', 'safety_note': APK_NOTE}),
+        }
+    elif sim == 'mips64':
+        dev = {'model': 'TP-Link Archer C7 v5', 'board_name': 'tplink,archer-c7-v5', 'arch': 'mips_24kc', 'kernel': '5.15.167',
+               'distro': {'id': 'openwrt', 'name': 'OpenWrt', 'version': '23.05.5', 'fork': None, 'eol_warn': True},
+               'pkg_mgr': {'manager': 'opkg', 'writable': True},
+               'ram_bytes': 64 * 1048576, 'mem_avail_bytes': 11 * 1048576, 'cpus': 1, 'switch_arch': 'swconfig', 'wear_class': 'high'}
+        bud = {'tier': 'T0_survival', 'pressure': 'critical', 'tick_active_s': 5, 'tick_idle_s': 30, 'storage_mode': 'ram_only', 'top_procs': False}
+        caps = {
+            'runtime': _cap('native', 1.0, 'procfs+path', cost_ms=14),
+            'distro': _cap('native', 0.9, 'openwrt_release', cost_ms=9),
+            'pkg_mgr': _cap('native', 0.95, 'opkg', cost_ms=11, subcaps={'manager': 'opkg', 'writable': True}),
+            'system': _cap('native', 1.0, 'procfs', cost_ms=5),
+            'storage': _cap('native', 0.85, 'procfs', cost_ms=8, subcaps={'root_fstype': 'jffs2', 'wear_class': 'high', 'zram': False}),
+            'switch': _cap('degraded', 0.7, 'swconfig', 'legacy_swconfig', 'Legacy swconfig switch (no DSA VLAN filtering).', cost_ms=28, subcaps={'arch': 'swconfig', 'vlan_filtering': False}),
+            'fw': _cap('native', 0.9, 'fw4', cost_ms=22, subcaps={'backend': 'fw4', 'block_mac': True}),
+            'net': _cap('native', 0.95, 'sysfs+uci', cost_ms=16),
+            'wifi': _cap('native', 0.82, 'iwinfo', cost_ms=34, subcaps={'kick': True}),
+            'wifi_caps': _cap('degraded', 0.55, 'wpad-basic', 'wpad_basic', 'Basic wpad lacks 802.11r/s mesh features.', cost_ms=19,
+                              install_hint={'pkg': 'wpad-mbedtls', 'cmd': 'opkg install wpad-mbedtls', 'manager': 'opkg', 'replaces': 'wpad-basic-mbedtls', 'safety_note': 'Replaces wpad-basic; check free flash before installing.'}),
+            'qos': _cap('missing', 0.0, None, 'sqm_missing', 'SQM scripts not installed.', cost_ms=4,
+                        install_hint={'pkg': 'sqm-scripts', 'cmd': 'opkg install sqm-scripts', 'manager': 'opkg'}),
+            'vpn': _cap('unsupported', 0.0, None, 'low_ram_tier', 'Disabled automatically in 64 MB Survival Mode.', cost_ms=2),
+            'dns': _cap('degraded', 0.65, 'dnsmasq', 'log_sampled', 'DNS logging throttled to save RAM.', cost_ms=7),
+            'adblock': _cap('budget_disabled', 0.0, None, 'low_ram_tier', 'Paused automatically in T0 Survival Mode to preserve MemAvailable.', cost_ms=1),
+            'flows': _cap('degraded', 0.45, 'conntrack', 'acct_off', 'nf_conntrack_acct disabled; byte totals unavailable.', cost_ms=12),
+            'mesh': _cap('unsupported', 0.0, None, 'no_mesh_11s', 'No 802.11s or LLDP detected.', cost_ms=3),
+            'modem': _cap('unsupported', 0.0, None, 'no_usb_modem', 'No USB modem detected.', cost_ms=2),
+            'nas': _cap('unsupported', 0.0, None, 'no_nas_storage', 'No USB storage attached.', cost_ms=2),
+            'sensors': _cap('degraded', 0.35, 'sysfs', 'no_thermal_zones', 'No thermal zone sensors exposed by MIPS SoC.', cost_ms=6, subcaps={'thermal_zones': False, 'hwmon_temps': False, 'fans': False, 'psi': False}),
+            'voice': _cap('unsupported', 0.0, None, 'voice_core_missing', 'Optional voice binary not installed.', cost_ms=1),
+            'geo': _cap('missing', 0.0, None, 'geo_missing', 'Skipped in ram_only mode.', cost_ms=1),
+            'tools': _cap('native', 0.6, 'probe', cost_ms=15, subcaps={'capture_tcpdump': False, 'portspeed_ethtool': False},
+                          install_hint={'pkg': 'tcpdump-mini', 'cmd': 'opkg install tcpdump-mini', 'manager': 'opkg'}),
+        }
+    elif sim == 'wifi7':
+        dev = {'model': 'Banana Pi BPI-R4 (Wi-Fi 7)', 'board_name': 'bananapi,bpi-r4', 'arch': 'aarch64', 'kernel': '6.12.31',
+               'distro': {'id': 'openwrt', 'name': 'OpenWrt', 'version': '25.12.0', 'fork': None, 'eol_warn': False},
+               'pkg_mgr': {'manager': 'apk', 'writable': True, 'safety_note': APK_NOTE},
+               'ram_bytes': 4096 * 1048576, 'mem_avail_bytes': 3480 * 1048576, 'cpus': 4, 'switch_arch': 'dsa', 'wear_class': 'low'}
+        bud = {'tier': 'T4_workstation', 'pressure': 'normal', 'tick_active_s': 1, 'tick_idle_s': 5, 'storage_mode': 'flash', 'top_procs': True}
+        caps = {
+            'runtime': _cap('native', 1.0, 'procfs+path', cost_ms=3),
+            'distro': _cap('native', 1.0, 'openwrt_release', cost_ms=2),
+            'pkg_mgr': _cap('native', 1.0, 'apk', cost_ms=2, subcaps={'manager': 'apk', 'writable': True, 'safety_note': APK_NOTE}),
+            'system': _cap('native', 1.0, 'procfs', cost_ms=1),
+            'storage': _cap('native', 1.0, 'procfs', cost_ms=2, subcaps={'root_fstype': 'f2fs', 'wear_class': 'low', 'zram': True}),
+            'switch': _cap('native', 1.0, 'dsa', cost_ms=5, subcaps={'arch': 'dsa', 'vlan_filtering': True, 'ethtool': True}),
+            'fw': _cap('native', 1.0, 'fw4', cost_ms=4, subcaps={'backend': 'fw4', 'wed': True, 'block_mac': True}),
+            'net': _cap('native', 1.0, 'sysfs+uci', cost_ms=3),
+            'wifi': _cap('native', 1.0, 'hostapd+iw', cost_ms=9, subcaps={'kick': True, 'wifi7': True, 'mlo': True, 'band_6g': True}),
+            'wifi_caps': _cap('native', 1.0, 'iw', cost_ms=8, subcaps={'mesh_11s': True, 'ft_r': True, 'width_320': True}),
+            'qos': _cap('native', 1.0, 'cake', cost_ms=5),
+            'vpn': _cap('native', 1.0, 'wireguard+tailscale', cost_ms=6),
+            'dns': _cap('native', 1.0, 'adguard+stubby', cost_ms=4),
+            'adblock': _cap('native', 1.0, 'dnsmasq', cost_ms=4),
+            'flows': _cap('native', 1.0, 'nlbwmon+conntrack', cost_ms=4),
+            'mesh': _cap('native', 1.0, '802.11s', cost_ms=7, subcaps={'mesh_11s': True, 'lldp': True}),
+            'modem': _cap('unsupported', 0.0, None, 'no_usb_modem', 'No USB modem attached.', cost_ms=1),
+            'nas': _cap('native', 1.0, 'procfs', cost_ms=3, subcaps={'usb_drives': True, 'smb': True, 'minidlna': True}),
+            'sensors': _cap('native', 1.0, 'sysfs', cost_ms=3, subcaps={'thermal_zones': True, 'hwmon_temps': True, 'fans': True, 'psi': True}),
+            'voice': _cap('native', 0.9, 'jio-voice-core', cost_ms=5),
+            'geo': _cap('native', 1.0, 'geo.bin', cost_ms=2),
+            'tools': _cap('native', 1.0, 'probe', cost_ms=4, subcaps={'capture_tcpdump': True, 'portspeed_ethtool': True, 'zapret': True, 'speedtest': True}),
+        }
+    else:
+        dev = {'model': 'JioRouter AX6000 (JIDU6101)', 'board_name': 'jio,jidu6101', 'arch': 'aarch64', 'kernel': '6.12.31',
+               'distro': {'id': 'openwrt', 'name': 'OpenWrt', 'version': '25.12.6', 'fork': None, 'eol_warn': False},
+               'pkg_mgr': {'manager': 'apk', 'writable': True, 'safety_note': APK_NOTE},
+               'ram_bytes': 512 * 1048576, 'mem_avail_bytes': 360 * 1048576, 'cpus': 4, 'switch_arch': 'dsa', 'wear_class': 'medium'}
+        bud = {'tier': 'T3_full', 'pressure': 'normal', 'tick_active_s': 2, 'tick_idle_s': 10, 'storage_mode': 'usb', 'top_procs': True}
+        caps = {
+            'runtime': _cap('native', 1.0, 'procfs+path', cost_ms=4),
+            'distro': _cap('native', 1.0, 'openwrt_release', cost_ms=2),
+            'pkg_mgr': _cap('native', 1.0, 'apk', cost_ms=2, subcaps={'manager': 'apk', 'writable': True, 'safety_note': APK_NOTE}),
+            'system': _cap('native', 1.0, 'procfs', cost_ms=2),
+            'storage': _cap('native', 1.0, 'procfs', cost_ms=3, subcaps={'root_fstype': 'ubifs', 'wear_class': 'medium', 'zram': True}),
+            'switch': _cap('native', 1.0, 'dsa', cost_ms=6, subcaps={'arch': 'dsa', 'vlan_filtering': True, 'ethtool': True}),
+            'fw': _cap('native', 1.0, 'fw4', cost_ms=5, subcaps={'backend': 'fw4', 'wed': True, 'block_mac': True}),
+            'net': _cap('native', 1.0, 'sysfs+uci', cost_ms=4, subcaps={'wan_kinds': ['dhcp', '464xlat'], 'if_count': 7}),
+            'wifi': _cap('native', 1.0, 'hostapd+iw', cost_ms=11, subcaps={'kick': True}),
+            'wifi_caps': _cap('native', 0.92, 'iw', cost_ms=12, subcaps={'mesh_11s': True, 'ft_r': True}),
+            'qos': _cap('native', 0.85, 'cake', cost_ms=8),
+            'vpn': _cap('native', 1.0, 'wireguard', cost_ms=7),
+            'dns': _cap('native', 1.0, 'dnsmasq+stubby', cost_ms=5),
+            'adblock': _cap('native', 0.95, 'dnsmasq', cost_ms=5),
+            'flows': _cap('degraded', 0.72, 'nlbwmon+conntrack', 'hw_offload_partial', 'WED active; nlbwmon fills byte totals.', cost_ms=9),
+            'mesh': _cap('native', 0.9, '802.11s', cost_ms=8, subcaps={'mesh_11s': True, 'lldp': True}),
+            'modem': _cap('unsupported', 0.0, None, 'no_usb_modem', 'No USB modem attached.', cost_ms=2),
+            'nas': _cap('native', 0.96, 'procfs', cost_ms=5, subcaps={'usb_drives': True, 'smb': True, 'minidlna': True}),
+            'sensors': _cap('native', 0.95, 'sysfs', cost_ms=4, subcaps={'thermal_zones': True, 'hwmon_temps': True, 'fans': False, 'psi': True}),
+            'voice': _cap('native', 0.9, 'jio-voice-core', cost_ms=6),
+            'geo': _cap('native', 1.0, 'geo.bin', cost_ms=2),
+            'tools': _cap('native', 0.8, 'probe', cost_ms=7, subcaps={'capture_tcpdump': False, 'portspeed_ethtool': True, 'zapret': True, 'speedtest': True},
+                          install_hint={'pkg': 'tcpdump-mini', 'cmd': 'apk add tcpdump-mini', 'manager': 'apk', 'consent': 'install:tcpdump-mini', 'safety_note': APK_NOTE}),
+        }
+    return {
+        'v': 1,
+        'hash': f'fnv:{(0x10a20b30 + CAPS_SEQ[0] + len(sim) * 97) & 0xffffffff:08x}',
+        'generated_ts': now,
+        'boot_id': 'mock-boot-id',
+        'ttl_s': 300,
+        'device': dev,
+        'budget': bud,
+        'caps': caps,
+        'ui': _build_ui(caps, bud),
+    }
 RTOOLS = {'parental': [], 'ports': [{'name': 'lan1', 'up': True, 'speed_mbps': 1000, 'driver': 'mt7530-dsa'}], 'ethtool': True,
           'leds': [{'name': 'blue:status', 'brightness': 255}], 'coexistence': {'wan_dad': '0', 'mwan3': {'present': False}, 'dhcp_master': {'masters': 1, 'ok': True}},
           'shares': {'smb': {'pkg': 'ksmbd', 'running': True}, 'minidlna': {'running': True}}, 'mtu': {'mtu': 1492, 'mss': 1452},
@@ -1078,6 +1318,7 @@ class H(SimpleHTTPRequestHandler):
         if op == 'shield_status': return self.j(200, SHIELD_MOCK)
         if op == 'ddns_status': return self.j(200, DDNS_MOCK)
         if op == 'uplinks_status': return self.j(200, UPLINKS_MOCK)
+        if op == 'caps': return self.j(200, build_caps(force=False))
         if op == 'wifi': return self.j(200, wifi(op, {}))
         if op == 'channels': return self.j(200, mock_channels.channels(OPT))   # dev/mock_channels.py
         if op == 'history':   # the router reading old days back from a libSQL destination (sync/admin.lua)
@@ -1134,6 +1375,7 @@ class H(SimpleHTTPRequestHandler):
             self.send_response(200); self.send_header('Content-Type', 'application/vnd.tcpdump.pcap'); self.send_header('Content-Disposition', f'attachment; filename="{m.replace(":","")}.pcap"'); self.end_headers(); self.wfile.write(b); return
         if method != 'POST': return self.j(405, {'error': 'POST required'})
         n = int(self.headers.get('Content-Length', 0) or 0); body = json.loads(self.rfile.read(n) or b'{}')
+        if op == 'caps_refresh': return self.j(200, build_caps(force=True))
         if op in WRITES:   # like api.lua's act(): checked, then run (or queued with --queue)
             clean, why = mock_spool.validate(op, {'set': body} if op == 'features' else body)
             if clean is None: return self.j(400, {'error': why})

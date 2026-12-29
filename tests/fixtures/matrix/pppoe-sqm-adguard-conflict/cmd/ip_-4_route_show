@@ -1,0 +1,2 @@
+default dev pppoe-wan scope link
+192.168.1.0/24 dev br-lan scope link src 192.168.1.1

@@ -383,5 +383,185 @@ function callPage(routes) {
     Array.isArray(GV.dashSummary()) && GV.dashSummary().length === 1 && GV.dashSummary()[0].id === "wg_proton");
 }
 
+/* ---------- caps.js: dynamic capabilities.v1 UI wiring ---------- */
+{
+  const mkNode = (tag, id = "") => {
+    const attrs = new Map();
+    const classes = new Set();
+    const children = [];
+    const node = {
+      tagName: tag.toUpperCase(), id, hidden: false, innerHTML: "", textContent: "", dataset: {},
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        remove: (...cs) => cs.forEach(c => classes.delete(c)),
+        toggle: (c, on) => on === undefined ? (classes.has(c) ? classes.delete(c) : classes.add(c)) : (on ? classes.add(c) : classes.delete(c)),
+        contains: c => classes.has(c),
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: k => attrs.has(k) ? attrs.get(k) : null,
+      hasAttribute: k => attrs.has(k),
+      removeAttribute: k => attrs.delete(k),
+      addEventListener: () => {},
+      appendChild: ch => { children.push(ch); return ch; },
+      insertBefore: (ch, ref) => { const i = children.indexOf(ref); if (i >= 0) children.splice(i, 0, ch); else children.push(ch); return ch; },
+      remove: () => {},
+      querySelector: sel => {
+        const m = sel.match(/^\[([a-z-]+)="([^"]+)"\]$/);
+        if (m) return children.find(c => c.getAttribute(m[1]) === m[2]) || null;
+        if (sel === ":scope > .th") return children.find(c => c.classList.contains("th")) || null;
+        if (sel === ":scope > .r") return children.find(c => c.classList.contains("r")) || null;
+        return null;
+      },
+      _children: children,
+      _classes: classes,
+    };
+    return node;
+  };
+  const mkCard = id => { const c = mkNode("div", id); c.classList.add("card2"); const th = mkNode("div"); th.classList.add("th"); th.appendChild(mkNode("h2")); c.appendChild(th); return c; };
+  const makeCapsDom = () => {
+    const byId = {};
+    for (const id of ["cardR", "cardH", "cardW", "cardA", "dashVpnStrip", "sRouter", "sShield", "sNas", "sAd", "sAllow", "sCaps"]) byId[id] = mkCard(id);
+    byId.sCapsBody = mkNode("div", "sCapsBody");
+    byId.sCapsNote = mkNode("span", "sCapsNote");
+    byId["v-settings"] = mkNode("section", "v-settings");
+    const railBtns = ["dash", "ins", "radios", "channels", "clients", "metrics", "topo", "flows", "vpn", "mesh", "voice", "map", "logs", "settings"].map(id => {
+      const b = mkNode("button"); b.dataset.view = id; b.dataset.tip = id; b.setAttribute("data-view", id); b.setAttribute("aria-label", id); return b;
+    });
+    const goBtns = ["radios", "channels", "mesh", "voice"].map(id => {
+      const b = mkNode("button"); b.dataset.go = id; b.dataset.tip = id; b.setAttribute("data-go", id); return b;
+    });
+    const idxLinks = ["sRouter", "sShield", "sNas", "sAd", "sCaps"].map(id => {
+      const a = mkNode("a"); a.setAttribute("href", `#${id}`); return a;
+    });
+    const doc = {
+      getElementById: id => byId[id] || null,
+      createElement: tag => mkNode(tag),
+      querySelectorAll: sel => {
+        let m;
+        if ((m = sel.match(/^\.rail button\[data-view="([^"]+)"\]$/))) return railBtns.filter(b => b.dataset.view === m[1]);
+        if ((m = sel.match(/^button\[data-go="([^"]+)"\], a\[data-go="([^"]+)"\]$/))) return goBtns.filter(b => b.dataset.go === m[1]);
+        if ((m = sel.match(/^#sIdx a\[href="#([^"]+)"\]$/))) return idxLinks.filter(a => a.getAttribute("href") === `#${m[1]}`);
+        return [];
+      },
+      addEventListener: () => {},
+    };
+    return { doc, byId, railBtns, goBtns, idxLinks };
+  };
+
+  // x86 no-Wi-Fi profile
+  const x86Manifest = {
+    v: 1, hash: "fnv:11223344", generated_ts: 1700000000, boot_id: "secret-boot-id", ttl_s: 300,
+    device: { model: "x86_64 Mini-PC", board_name: "generic", arch: "x86_64", kernel: "6.12.18",
+      distro: { id: "openwrt", name: "OpenWrt", version: "25.12.0" },
+      pkg_mgr: { manager: "apk", writable: true, safety_note: "Never run 'apk upgrade' on OpenWrt 25.12." },
+      ram_bytes: 4096 * 1048576, cpus: 4, switch_arch: "multi_nic", wear_class: "low" },
+    budget: { tier: "T4_workstation", pressure: "normal", tick_active_s: 1, tick_idle_s: 5, storage_mode: "flash", top_procs: true },
+    caps: {
+      wifi: { status: "unsupported", confidence: 0, why: "no_radios", cost_ms: 2, signals: [] },
+      tools: { status: "native", confidence: 0.85, src: "probe", cost_ms: 6,
+        install_hint: { pkg: "tcpdump-mini", cmd: "apk add tcpdump-mini", manager: "apk", safety_note: "Never run 'apk upgrade' on OpenWrt 25.12." },
+        signals: [{ key: "tools_ok", source: "path", present: true, weight: 1 }] },
+    },
+    ui: {
+      nav: [
+        { id: "dash", mode: "show" },
+        { id: "radios", mode: "hide", cap: "wifi" },
+        { id: "channels", mode: "hide", cap: "wifi_caps" },
+        { id: "mesh", mode: "hide", cap: "mesh" },
+        { id: "voice", mode: "hide", cap: "voice" },
+      ],
+      dash_tiles: [{ id: "cardR", mode: "show" }, { id: "cardW", mode: "hide", cap: "wifi" }],
+      metrics_sections: [],
+      settings_cards: [{ id: "sRouter", mode: "show" }, { id: "sNas", mode: "hide", cap: "nas" }, { id: "sCaps", mode: "show" }],
+      device_actions: [],
+    },
+  };
+  const d1 = makeCapsDom();
+  const C1 = page(["kit.js", "call.js", "caps.js"], {
+    document: d1.doc,
+    fetch: async () => ({ status: 200, ok: true, json: async () => x86Manifest }),
+  }).JIOSPIDOWN_CAPS;
+  await C1.load();
+  C1.draw();
+  check("caps x86: hides Radios/Channels/Mesh/Voice nav buttons",
+    ["radios", "channels", "mesh", "voice"].map(id => d1.goBtns.find(b => b.dataset.go === id).hidden),
+    [true, true, true, true]);
+  check("caps x86: hides Radios/Mesh/Voice rail buttons and keeps Home visible",
+    ["dash", "radios", "mesh", "voice"].map(id => d1.railBtns.find(b => b.dataset.view === id).hidden),
+    [false, true, true, true]);
+  check("caps x86: hides #cardW and #sNas + sIdx link while keeping #cardR visible",
+    [d1.byId.cardR.hidden, d1.byId.cardW.hidden, d1.byId.sNas.hidden, d1.idxLinks.find(a => a.getAttribute("href") === "#sNas").hidden],
+    [false, true, true, true]);
+  ok("caps x86: #sCapsBody renders confidence bar, probe ms, apk hint & safety note without bare .warn",
+    d1.byId.sCapsBody.innerHTML.includes("cap-conf-bar") &&
+    d1.byId.sCapsBody.innerHTML.includes("85%") &&
+    d1.byId.sCapsBody.innerHTML.includes("6 ms") &&
+    d1.byId.sCapsBody.innerHTML.includes("apk add tcpdump-mini") &&
+    d1.byId.sCapsBody.innerHTML.includes("Never run &#39;apk upgrade&#39;") &&
+    !/class="(?:[^"]*\s)?warn(?:\s|")/.test(d1.byId.sCapsBody.innerHTML));
+  const anon = C1.buildAnonReport({ ...x86Manifest, device: { ...x86Manifest.device, model: "Box 192.168.1.1 aa:bb:cc:dd:ee:ff" } });
+  const anonStr = JSON.stringify(anon);
+  ok("caps: anonymous report omits boot_id and scrubs IPs & MACs",
+    anon.schema === "hw_fingerprint.v1" && !("boot_id" in anon) &&
+    !anonStr.includes("192.168.1.1") && !anonStr.includes("aa:bb:cc:dd:ee:ff") && !anonStr.includes("secret-boot-id"));
+
+  // 64MB MIPS Survival profile
+  const mipsManifest = {
+    v: 1, hash: "fnv:deadbeef", generated_ts: 1700000000, boot_id: "b2", ttl_s: 300,
+    device: { model: "TP-Link Archer C7 v5", arch: "mips_24kc", kernel: "5.15.167",
+      distro: { id: "openwrt", name: "OpenWrt", version: "23.05.5", eol_warn: true },
+      pkg_mgr: { manager: "opkg", writable: true },
+      ram_bytes: 64 * 1048576, cpus: 1, switch_arch: "swconfig", wear_class: "high" },
+    budget: { tier: "T0_survival", pressure: "critical", tick_active_s: 5, tick_idle_s: 30, storage_mode: "ram_only", top_procs: false },
+    caps: {
+      adblock: { status: "budget_disabled", confidence: 0, why: "low_ram_tier", cost_ms: 1, signals: [] },
+      tools: { status: "native", confidence: 0.6, src: "probe", cost_ms: 15,
+        install_hint: { pkg: "tcpdump-mini", cmd: "opkg install tcpdump-mini", manager: "opkg" }, signals: [] },
+    },
+    ui: {
+      nav: [{ id: "dash", mode: "show" }],
+      dash_tiles: [{ id: "cardR", mode: "show" }, { id: "cardA", mode: "budget_disabled", badge: "Paused (RAM)", cap: "adblock" }],
+      metrics_sections: [],
+      settings_cards: [{ id: "sAd", mode: "budget_disabled", badge: "Paused (RAM)", cap: "adblock" }, { id: "sCaps", mode: "show" }],
+      device_actions: [],
+    },
+  };
+  const d2 = makeCapsDom();
+  const C2 = page(["kit.js", "call.js", "caps.js"], {
+    document: d2.doc,
+    fetch: async () => ({ status: 200, ok: true, json: async () => mipsManifest }),
+  }).JIOSPIDOWN_CAPS;
+  await C2.load();
+  C2.draw();
+  const thBadgeText = card => card._children[0]._children.map(ch => ch.textContent).join(" ");
+  ok("caps mips64: surfaces Low RAM badge on #cardR, #cardA, #sAd, #sCaps and renders opkg hint",
+    thBadgeText(d2.byId.cardR).includes("Low RAM") &&
+    thBadgeText(d2.byId.cardA).includes("Low RAM") &&
+    thBadgeText(d2.byId.sAd).includes("Low RAM") &&
+    thBadgeText(d2.byId.sCaps).includes("Low RAM") &&
+    d2.byId.sCapsBody.innerHTML.includes("opkg install tcpdump-mini") &&
+    d2.byId.sCapsBody.innerHTML.includes("T0 · Survival") &&
+    d2.byId.sCapsBody.innerHTML.includes("Low RAM"));
+
+  // Missing op=caps (404) degrades safely without throwing
+  const d3 = makeCapsDom();
+  const C3 = page(["kit.js", "call.js", "caps.js"], {
+    document: d3.doc,
+    fetch: async () => ({ status: 404, ok: false, json: async () => ({ error: "op" }) }),
+  }).JIOSPIDOWN_CAPS;
+  await C3.load();
+  check("caps 404: sets unavailable safely and apply() is a no-op",
+    [C3._state.unavailable, C3._state.loaded, C3.apply()],
+    [true, true, false]);
+  C3.draw();
+  ok("caps 404: renders clean fallback message in #sCapsBody", d3.byId.sCapsBody.innerHTML.includes("not available on this router"));
+
+  const cssTail = read("router/www/views.css").split("Dynamic Capabilities & Budget")[1] || "";
+  ok("views.css: .cap-* block contains zero bare .warn selectors", !/(^|[^\w-])\.warn\b/.test(cssTail));
+  const idxHtml = read("router/www/index.html");
+  ok("index.html: includes #sCaps card, sIdx link, and caps.js script tag",
+    idxHtml.includes('id="sCaps"') && idxHtml.includes('href="#sCaps"') && idxHtml.includes('<script src="caps.js"></script>'));
+}
+
 console.log(failed ? `ui: ${failed} of ${n} failed` : `ui: ${n} passed`);
 process.exit(failed ? 1 : 0);

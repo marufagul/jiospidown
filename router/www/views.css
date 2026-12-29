@@ -1625,3 +1625,63 @@
   .ng-grid{grid-template-columns:minmax(0,1fr)}
   .ng-in{width:120px}
 }
+
+/* ---------- Dynamic Capabilities & Budget (caps.js) ---------- */
+[data-cap-hidden="1"]{display:none !important}
+.cap-badge{display:inline-flex; align-items:center; height:18px; padding:0 6px; border-radius:999px; font-size:10px; font-weight:600; line-height:1; letter-spacing:.01em; background:var(--inset,var(--soft)); color:var(--t2); white-space:nowrap; vertical-align:middle; flex:none}
+.cap-badge.st-warn{background:color-mix(in srgb,var(--yellow) 22%,var(--inset,var(--soft))); color:var(--yellow-t,var(--yellow))}
+.cap-badge.st-info{background:var(--blue-soft); color:var(--blue)}
+.cap-badge.ok{background:color-mix(in srgb,var(--green) 16%,var(--inset,var(--soft))); color:var(--green-t,var(--green))}
+#v-settings .sidx a{justify-content:space-between; gap:6px}
+.cap-root{display:grid; gap:12px; padding:14px 0}
+.cap-empty{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px}
+.cap-toolbar{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 12px}
+.cap-meta{display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:12px; color:var(--t3)}
+.cap-meta code,.cap-cmd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:11px; color:var(--t1); background:var(--inset,var(--soft)); border-radius:6px; padding:2px 6px}
+.cap-acts{display:flex; flex-wrap:wrap; gap:6px; align-items:center}
+.cap-safety{display:flex; align-items:flex-start; gap:8px; padding:9px 11px; border-radius:10px; font-size:12px; line-height:1.4; background:var(--inset,var(--soft)); color:var(--t1)}
+.cap-safety.st-warn{background:color-mix(in srgb,var(--yellow) 16%,var(--inset,var(--soft))); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--yellow) 35%,transparent)}
+.cap-ico{width:15px; height:15px; flex:none; margin-top:1px; fill:none; stroke:var(--yellow-t,var(--yellow)); stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round}
+.cap-summary{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px}
+.cap-sum-cell{background:var(--inset,var(--soft)); border-radius:10px; padding:8px 10px; display:grid; gap:2px; min-width:0; box-shadow:inset 0 0 0 1px var(--hair,var(--line))}
+.cap-sum-k{font-size:11px; color:var(--t3); font-weight:500}
+.cap-sum-v{font-size:12.5px; font-weight:600; color:var(--t1); overflow-wrap:anywhere}
+.cap-sum-v.ok{color:var(--green-t,var(--green))}
+.cap-sum-v.st-warn{color:var(--yellow-t,var(--yellow))}
+.cap-sum-v.st-bad{color:var(--red-t,var(--red))}
+.cap-sum-v.st-off{color:var(--t3)}
+.cap-list{display:grid; border-top:1px solid var(--hair,var(--line))}
+.cap-head{display:flex; justify-content:space-between; gap:12px; font-size:11px; font-weight:500; color:var(--t3); padding:8px 0 6px}
+.cap-row{display:grid; gap:6px; padding:9px 0; border-top:1px solid var(--hair,var(--line)); min-width:0}
+.cap-main{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px; min-width:0}
+.cap-id{display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0}
+.cap-name{font-weight:600; font-size:13px; color:var(--t1)}
+.cap-b{display:inline-flex; align-items:center; height:20px; padding:0 7px; border-radius:6px; font-size:11px; font-weight:600; background:var(--inset,var(--soft)); color:var(--t2); white-space:nowrap}
+.cap-b.ok{background:color-mix(in srgb,var(--green) 16%,var(--inset,var(--soft))); color:var(--green-t,var(--green))}
+.cap-b.st-warn{background:color-mix(in srgb,var(--yellow) 22%,var(--inset,var(--soft))); color:var(--yellow-t,var(--yellow))}
+.cap-b.st-miss{background:color-mix(in srgb,var(--blue) 14%,var(--inset,var(--soft))); color:var(--blue)}
+.cap-b.st-off{background:var(--inset,var(--soft)); color:var(--t3)}
+.cap-metrics{display:flex; align-items:center; gap:10px; flex-wrap:wrap; min-width:0; margin-left:auto}
+.cap-conf{display:inline-flex; align-items:center; gap:6px; min-width:98px}
+.cap-conf-bar{width:64px; height:6px; border-radius:999px; background:var(--track,var(--soft)); overflow:hidden; flex:none}
+.cap-conf-bar b{display:block; height:100%; border-radius:999px; background:var(--t2)}
+.cap-conf-bar b.ok{background:var(--green)}
+.cap-conf-bar b.st-warn{background:var(--yellow)}
+.cap-conf-bar b.low{background:var(--red)}
+.cap-conf-pct{font-size:11px; color:var(--t2); font-variant-numeric:tabular-nums; min-width:28px; text-align:right}
+.cap-src{font-size:12px; color:var(--t2); max-width:130px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.cap-ms{font-size:11px; color:var(--t3); font-variant-numeric:tabular-nums; min-width:42px; text-align:right}
+.cap-extra{display:grid; gap:5px; padding-left:2px; min-width:0}
+.cap-why{font-size:12px; color:var(--t3); overflow-wrap:anywhere}
+.cap-hint{display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0}
+.cap-cmd{max-width:100%; overflow-wrap:anywhere; white-space:normal}
+.cap-copy{height:24px !important; padding:0 8px !important; font-size:11px}
+.cap-hint-note{font-size:11px; color:var(--yellow-t,var(--yellow)); overflow-wrap:anywhere}
+@media (max-width:640px){
+  .cap-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cap-head{display:none}
+  .cap-metrics{width:100%; margin-left:0; justify-content:space-between}
+  .cap-src{max-width:none}
+  .cap-acts{width:100%}
+  .cap-acts .btn2{flex:1 1 auto}
+}

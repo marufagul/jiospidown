@@ -1,0 +1,3 @@
+'hostapd.phy0-ap0'
+	"get_clients":{}
+	"del_client":{"addr":"String"}

@@ -1,0 +1,4 @@
+wireless.radio0=wifi-device
+wireless.radio0.type='mac80211'
+wireless.default_radio0=wifi-iface
+wireless.default_radio0.ssid='ExampleNet-Legacy'

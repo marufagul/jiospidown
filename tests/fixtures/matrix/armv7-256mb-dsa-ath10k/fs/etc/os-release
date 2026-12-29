@@ -1,0 +1,6 @@
+NAME="OpenWrt"
+VERSION="23.05.5"
+ID="openwrt"
+VERSION_ID="23.05.5"
+PRETTY_NAME="OpenWrt 23.05.5"
+OPENWRT_BOARD="ipq806x/generic"

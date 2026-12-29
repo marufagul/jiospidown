@@ -1,0 +1,2 @@
+Filesystem           1K-blocks      Used Available Use% Mounted on
+ubi0:rootfs_data         98304     32768     65536  33% /overlay

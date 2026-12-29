@@ -1,0 +1,12 @@
+Global attributes:
+	enable_vlan: 1
+Port 0:
+	port:0 link:up speed:1000baseT full-duplex
+Port 1:
+	port:1 link:up speed:1000baseT full-duplex
+Port 2:
+	port:2 link:down
+Port 3:
+	port:3 link:down
+Port 4:
+	port:4 link:down

@@ -1,0 +1,6 @@
+NAME="OpenWrt"
+VERSION="21.02.7"
+ID="openwrt"
+VERSION_ID="21.02.7"
+PRETTY_NAME="OpenWrt 21.02.7"
+OPENWRT_BOARD="ath79/generic"

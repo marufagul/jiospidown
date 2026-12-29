@@ -141,4 +141,155 @@ function M.build(rec, doctor, o)
   return doc
 end
 
+-- Anonymous hardware fingerprint (hw_fingerprint.v1) for compatibility tracking.
+-- Never includes IPs, MACs, SSIDs, hostnames, serials, keys, domains, or raw probe subcaps.
+local FP_BANDS = { ["2.4"] = true, ["5"] = true, ["6"] = true, ["60"] = true }
+local FP_STDS = { b = true, g = true, n = true, ac = true, ax = true, be = true }
+
+local function ram_mb_bucket(bytes)
+  local mb = math.floor(((tonumber(bytes) or 0) / 1048576) + 0.5)
+  if mb <= 0 then return "unknown"
+  elseif mb <= 64 then return "<=64"
+  elseif mb <= 128 then return "65-128"
+  elseif mb <= 256 then return "129-256"
+  elseif mb <= 512 then return "257-512"
+  elseif mb <= 1024 then return "513-1024"
+  elseif mb <= 2048 then return "1025-2048"
+  elseif mb <= 4096 then return "2049-4096"
+  else return ">4096" end
+end
+
+local function kernel_mm(k)
+  local maj, min = tostring(k or ""):match("^(%d+)%.(%d+)")
+  if maj and min then return maj .. "." .. min end
+  return nil
+end
+
+local function fp_has_sensitive(v)
+  if type(v) ~= "string" then return false end
+  return v:find("<redacted>", 1, true) ~= nil
+      or v:find("domain-", 1, true) ~= nil
+      or v:find("198.18.", 1, true) ~= nil
+      or v:find("100.127.", 1, true) ~= nil
+      or v:find("2001:db8:", 1, true) ~= nil
+      or v:find("fe80::", 1, true) ~= nil
+      or v:find("02:00:00:", 1, true) ~= nil
+      or v:find(":00:00:", 1, true) ~= nil
+      or v:find("SSID-", 1, true) ~= nil
+      or v:find("Host-", 1, true) ~= nil
+      or v:match("%f[%d]%d+%.%d+%.%d+%.%d+%f[^%d]") ~= nil
+      or v:match("%x%x[:%-]%x%x[:%-]%x%x[:%-]%x%x[:%-]%x%x[:%-]%x%x") ~= nil
+end
+
+local function fp_clean(R, s, max_len)
+  if type(s) ~= "string" then return nil end
+  local v = R:text(s)
+  v = v:gsub("[%c]+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+  -- Strip any 14+ digit serial/IMEI/IMSI/ICCID runs
+  v = v:gsub("%f[%d]" .. string.rep("%d", 14) .. "+%f[^%d]", "<redacted>")
+  if v == "" then return nil end
+  if max_len and #v > max_len then v = v:sub(1, max_len) end
+  return v
+end
+
+local function fp_token(R, s, def)
+  if type(s) ~= "string" or s == "" then return def end
+  local v = fp_clean(R, s, 64)
+  if not v or not v:match("^[%w_%-%.%+%:/]+$") or fp_has_sensitive(v) then return def end
+  return v
+end
+
+local function fp_version(R, s)
+  if type(s) ~= "string" or s == "" then return nil end
+  if s:match("^%d+%.%d+%.%d+%.%d+") then return nil end
+  return fp_token(R, s, nil)
+end
+
+function M.fingerprint(manifest, ver)
+  manifest = type(manifest) == "table" and manifest or {}
+  local dev = type(manifest.device) == "table" and manifest.device or {}
+  local ds = type(dev.distro) == "table" and dev.distro or {}
+  local pm = type(dev.pkg_mgr) == "table" and dev.pkg_mgr or {}
+  local caps = type(manifest.caps) == "table" and manifest.caps or {}
+
+  local R = REDACT.new()
+  R:learn_table(manifest)
+
+  local wifi_drivers, drv_seen = {}, {}
+  local wc_sc = caps.wifi_caps and type(caps.wifi_caps.subcaps) == "table" and caps.wifi_caps.subcaps or {}
+  local w_sc = caps.wifi and type(caps.wifi.subcaps) == "table" and caps.wifi.subcaps or {}
+  local fw_sc = caps.fw and type(caps.fw.subcaps) == "table" and caps.fw.subcaps or {}
+  for _, d in ipairs(type(w_sc.drivers) == "table" and w_sc.drivers or {}) do
+    if type(d) == "string" and d:match("^[%w_%-]+$") and not drv_seen[d] then
+      drv_seen[d] = true
+      wifi_drivers[#wifi_drivers + 1] = d
+    end
+  end
+  table.sort(wifi_drivers)
+
+  local bands, band_seen = {}, {}
+  for _, b in ipairs(type(wc_sc.bands) == "table" and wc_sc.bands or {}) do
+    local bs = tostring(b)
+    if FP_BANDS[bs] and not band_seen[bs] then
+      band_seen[bs] = true
+      bands[#bands + 1] = bs
+    end
+  end
+
+  local max_std = type(wc_sc.max_std) == "string" and FP_STDS[wc_sc.max_std] and wc_sc.max_std or nil
+
+  local caps_summary = {}
+  local cap_keys = {}
+  for k in pairs(caps) do
+    if type(k) == "string" and k:match("^[%w_%.%-]+$") then cap_keys[#cap_keys + 1] = k end
+  end
+  table.sort(cap_keys)
+  for _, k in ipairs(cap_keys) do
+    local c = caps[k]
+    if type(c) == "table" then
+      local conf = tonumber(c.confidence)
+      if conf then conf = math.floor(conf * 100 + 0.5) / 100 end
+      local cost = tonumber(c.cost_ms)
+      if cost then cost = math.max(0, math.floor(cost + 0.5)) end
+      caps_summary[k] = {
+        status = fp_token(R, c.status, "unknown"),
+        confidence = conf or 0,
+        provider = fp_token(R, c.provider, nil),
+        why = fp_token(R, c.why, nil),
+        cost_ms = cost or 0,
+      }
+    end
+  end
+
+  local model = fp_clean(R, dev.model, 96)
+  if model and fp_has_sensitive(model) then model = "redacted" end
+
+  local board_name = fp_clean(R, dev.board_name, 96)
+  if board_name and fp_has_sensitive(board_name) then board_name = nil end
+
+  local cpus = tonumber(dev.cpus)
+  if cpus then cpus = math.max(1, math.floor(cpus + 0.5)) end
+
+  return {
+    schema = "hw_fingerprint.v1",
+    jiospidown_ver = fp_token(R, tostring(ver or "dev"), "dev"),
+    board_name = board_name,
+    model = model,
+    arch = fp_token(R, dev.arch, nil),
+    kernel_mm = kernel_mm(dev.kernel),
+    distro_id = fp_token(R, ds.id or ds.fork or "openwrt", "openwrt"),
+    distro_ver = fp_version(R, ds.version),
+    ram_mb_bucket = ram_mb_bucket(dev.ram_bytes),
+    cpus = cpus,
+    wear_class = fp_token(R, dev.wear_class, "medium"),
+    switch_arch = fp_token(R, dev.switch_arch, "unknown"),
+    fw_backend = fp_token(R, fw_sc.backend, "none"),
+    pkg_mgr = fp_token(R, pm.manager, "none"),
+    wifi_drivers = wifi_drivers,
+    bands = bands,
+    max_std = max_std,
+    caps_summary = caps_summary,
+  }
+end
+
 return M

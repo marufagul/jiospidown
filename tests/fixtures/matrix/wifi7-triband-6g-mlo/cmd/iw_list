@@ -1,0 +1,26 @@
+Wiphy phy0
+	Band 1:
+		EHT Capabilities
+		Frequencies:
+			* 2412 MHz [1]
+		Supported interface modes:
+			* AP
+			* mesh point
+Wiphy phy1
+	Band 2:
+		EHT Capabilities
+		160 MHz
+		Frequencies:
+			* 5180 MHz [36]
+Wiphy phy2
+	Band 4:
+		EHT Capabilities
+		320 MHz
+		Frequencies:
+			* 5955 MHz [1]
+			* 6115 MHz [33]
+		Supported interface modes:
+			* AP
+			* mesh point
+		SAE
+		AP mode scan

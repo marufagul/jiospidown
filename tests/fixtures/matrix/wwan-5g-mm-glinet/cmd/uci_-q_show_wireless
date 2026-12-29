@@ -1,0 +1,2 @@
+wireless.radio0=wifi-device
+wireless.default_radio0.ssid='ExampleNet-5GCell'

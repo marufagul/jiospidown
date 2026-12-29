@@ -312,6 +312,7 @@ async function poll() {
   if (busy) return; busy = true;
   try {
     D = window.JIOSPIDOWN_MODEL.load(await call('x', 'state')); failCount = 0; prep();
+    if (window.JIOSPIDOWN_CAPS) { if (!window.JIOSPIDOWN_CAPS._state.loaded && !window.JIOSPIDOWN_CAPS._state.loading) window.JIOSPIDOWN_CAPS.load(); else window.JIOSPIDOWN_CAPS.apply(); }
     const s = getSelection(); // don't wipe text the user is selecting to copy
     if (!(s && !s.isCollapsed && $('main').contains(s.anchorNode))) render();
     setLive(false, 'Live');
@@ -1441,7 +1442,7 @@ function drawAuthSummary() {
     : AUTH.has_user ? `Dashboard login (${AUTH.username})` : 'Dashboard access key';
 }
 function drawSettings() {
-  drawAdSettings(); drawTheme(); drawJio(); drawTools(); drawAuthSummary(); loadAuthInfo().then(drawAuthSummary); if (window.JSP_REMOTE) window.JSP_REMOTE.summary(); if (window.JSP_UPDATE) window.JSP_UPDATE.draw(); if (window.JSP_NETGUARD) window.JSP_NETGUARD.draw();
+  drawAdSettings(); drawTheme(); drawJio(); drawTools(); drawAuthSummary(); loadAuthInfo().then(drawAuthSummary); if (window.JSP_REMOTE) window.JSP_REMOTE.summary(); if (window.JSP_UPDATE) window.JSP_UPDATE.draw(); if (window.JSP_NETGUARD) window.JSP_NETGUARD.draw(); if (window.JIOSPIDOWN_CAPS) { window.JIOSPIDOWN_CAPS.apply(); window.JIOSPIDOWN_CAPS.draw(); }
   const r = D.router, g = ssh(), down = g && g.ok === false, s = D.sync, bad = s && s.on && s.err, log = D.has('dns'), son = sitesOn();
   const sh = !g ? ['off', 'Not checked yet', ''] : down ? ['drop', g.iface && g.iface !== 'LAN' ? 'Switched off' : 'Not answering', '']
     : ['ok', `On for the LAN, port ${g.port || 22}${g.listening ? ', answering' : ''}`, `Checked ${ago(g.checked)}.`];
@@ -1807,5 +1808,5 @@ kitTheme(root.dataset.theme, false); setRedact(root.classList.contains('redact')
 // or the LuCI hand-off during setup) goes along. Otherwise poll, unless a LuCI hand-off (#luci=) polls
 // once it has signed in.
 call('setup', 'status').catch(() => null)
-  .then(s => { if (s && s.state && s.state !== 'complete') location.replace('setup.html' + location.hash); else if (!luciCode) poll(); });
+  .then(s => { if (s && s.state && s.state !== 'complete') location.replace('setup.html' + location.hash); else { window.JIOSPIDOWN_CAPS?.load().then(() => window.JIOSPIDOWN_CAPS?.apply()); if (!luciCode) poll(); } });
 })();

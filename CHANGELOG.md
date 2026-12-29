@@ -3,6 +3,11 @@
 All notable changes to jiospidown. Versions follow `packaging/VERSION`; the packages are
 `<version>-r<release>`.
 
+## 1.2.1 (2026-12-29)
+
+- **Optional RF Spectrum Lab hook (`spectrum.lua`, `/channels`):** Zero-bloat auto-detection for MediaTek `MT7986A` + `MT7976` ICAP raw-IQ analysers (`AKoo7/MT7976-SDR`, based on `h0m3us3r/w1700k-sdr`). Detects `icap_shot` debugfs, port `8074` (`:1F8A`), board compatibility (excluding `JIDU6801` secure boot and `JIDU6J11` IPQ9574), and kernel version match without bundling any `.ko` module or `spectrumd` binary in core `jiospidown` (`PKGARCH:=all`, 0 MB added). Exposes `GET op=spectrum_status` and SHA-256-verified on-demand `POST op=spectrum_install` (pinned to `dist` release assets only).
+- **OpenWrt LNUM & license alignment:** Includes the `oui.lua` 36-bit `#9` hex fix, `ident.lua` split fallback, `pcall(OUI.ensure)` guard, non-blocking `dnsguard.probe()`, and `PKG_LICENSE:=LicenseRef-Personal-NonCommercial` alignment.
+
 ## 1.2.0 (2026-12-27)
 
 - **RAM-creep hardening (`geo.lua`, `geoprobe.lua`, `dnsstate.lua`, `insights.lua`, `jiospidownd.lua`):** Packed `geo.bin` cache entries into single integers (`cc * 256 + og`) via `cache_pack`/`cache_unpack`, added bounded prefix tracking (`PB_CAP = 3000`, `PB_LOW = 500` on low-memory routers) with `pbsweep()` (idle `> 1800 s`, backwards-clock safe), `pbtrim()` (idle `> 300 s`, then lowest-traffic half), and accurate `insq.npb` decrements in `geoprobe.lua`. Pruned `dns.recent`/`dns.recentfg` entries older than `600 s` across all clients (including wired and IPv6) dropping empty per-IP tables. Added `insights.refreeze(today)` + `insights.encode()` to compact finished past days in RAM without double-encoding `ins.json`. Tuned Lua 5.1 GC at startup (`setpause` `110`/`125`, `setstepmul` `400` when not low-memory) and enriched `memdump.json` (when present) with `geo_cache`, `map_prefixes`, and `dns_recent` counts.

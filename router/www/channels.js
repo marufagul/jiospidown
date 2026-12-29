@@ -6,7 +6,7 @@
 (() => {
 const L = window.LK; if (!L) return;
 const { $, esc, arr, obj, si, plural, toast } = window.JIOSPIDOWN_KIT, { call, say } = window.JIOSPIDOWN_CALL;
-const C = { data: null, at: 0, busy: false, err: '', band: '5', more: false, hi: null, sig: '', sending: false, scanning: false, told: 0 };   // told: the change already announced
+const C = { data: null, at: 0, busy: false, err: '', band: '5', more: false, hi: null, sig: '', sending: false, scanning: false, told: 0, sdr: null, sdrAt: 0, sdrBusy: false };   // told: the change already announced
 const dbm = d => `−${Math.abs(Math.round(d))}`;
 const put = (id, h) => { const el = $(id); if (el && el.__h !== h) { el.innerHTML = h; el.__h = h; } };
 const ago = t => { const m = Math.max(0, Math.round((Date.now() / 1000 - t) / 60)); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
@@ -270,6 +270,49 @@ function drawNets(R) {
     ${all.length > 8 ? `<button class="btn2 ghost more" id="chMore">${C.more ? 'Show fewer' : `Show all ${all.length}`}</button>` : ''}`);
 }
 
+async function pollSdr() {
+  if (C.sdrBusy || Date.now() - C.sdrAt < 60000) return;
+  C.sdrBusy = true;
+  try { C.sdr = await call('x', 'spectrum_status'); C.sdrAt = Date.now(); }
+  catch (f) { C.sdrAt = Date.now(); }
+  C.sdrBusy = false;
+  drawSdr();
+}
+function drawSdr() {
+  const el = $('chSdr'); if (!el) return;
+  const s = C.sdr;
+  if (!s || s.state === 'unsupported') { el.hidden = true; return; }
+  el.hidden = false;
+  const port = +s.port || 8074;
+  const host = location.hostname || '192.168.1.1';
+  const liveUrl = `http://${host}:${port}/`;
+  let body = '';
+  if (s.state === 'running') {
+    body = `<p class="stl"><b>Live on port ${port}</b> — spectrum mode disables all router Wi-Fi while active (wired LAN only).</p>
+      <div class="vact"><a class="btn2 sm" href="${esc(liveUrl)}" target="_blank" rel="noopener">Open live waterfall</a></div>`;
+  } else if (s.state === 'ready') {
+    body = `<p class="stl">ICAP capture driver and <code>spectrumd</code> are installed. Starting spectrum mode takes down all Wi-Fi until disabled and rebooted.</p>`;
+  } else if (s.state === 'needs_binary') {
+    body = `<p class="stl">ICAP capture driver detected (<code>${esc((s.icap_paths || [])[0] || '')}</code>). Optional <code>spectrumd</code> is downloaded on demand so core jiospidown stays small.</p>
+      <div class="vact"><button class="btn2 sm" id="chSdrGet">Download analyser (SHA-256 verified)</button></div>`;
+  } else {
+    body = `<p class="stl">Compatible MediaTek MT7986A hardware detected. Current kernel: <code>${esc(s.kernel || 'unknown')}</code>. Upstream <code>mt7915e_shot.ko</code> is built for kernel <code>${esc(s.matched_ko_kernel || '6.18.64')}</code> only and is <b>not bundled</b> (0 MB added to jiospidown; spectrum mode replaces Wi-Fi on a spare unit).</p>
+      <div class="vact"><a class="btn2 ghost sm" href="${esc(s.upstream || 'https://github.com/AKoo7/MT7976-SDR')}" target="_blank" rel="noopener">View MT7976-SDR requirements</a></div>`;
+  }
+  put('chSdr', `<div class="th"><h2>RF Spectrum Lab (optional)</h2><span class="note">${s.running ? 'Active' : '0 MB bundled'}</span></div>
+    ${body}
+    <p class="spfoot">Optional hardware probe for <a href="${esc(s.upstream || 'https://github.com/AKoo7/MT7976-SDR')}" target="_blank" rel="noopener">${esc(s.credit || 'AKoo7/MT7976-SDR')}</a>. ${esc(s.license_note || '')}</p>`);
+}
+async function installSdr() {
+  try {
+    await call('x', 'spectrum_install', {});
+    toast('Downloaded verified spectrumd binary');
+    C.sdrAt = 0; pollSdr();
+  } catch (f) {
+    toast(f.code === 'no_dist_binary' ? 'No prebuilt spectrumd binary published for this release yet.' : `Could not download analyser. ${say(f)}`, 'bad');
+  }
+}
+
 /* ---------- page ---------- */
 function message(title, sub) {
   put('chChips', ''); put('chMine', ''); put('chNets', '');
@@ -296,13 +339,14 @@ function paint() {
   $('chMine').hidden = $('chNets').hidden = false;
   put('chChips', bands.length > 1 ? bands.map(k => `<button class="chip${C.band === k ? ' on' : ''}" data-chband="${k}" aria-pressed="${C.band === k}">${k} GHz</button>`).join('') : '');
   const R = radio(C.band);
-  drawSpec(R); drawMine(R); drawNets(R);
+  drawSpec(R); drawMine(R); drawNets(R); drawSdr();
 }
 // called by app.js on every refresh while the page is open: fresh data every 30 s
 function draw() {
   const want = window.LK.chanBand; if (want) { window.LK.chanBand = null; C.band = want; C.more = false; }
   const c = change();
   if (Date.now() - C.at > (c && settling(c) ? 8000 : 30000)) poll();
+  pollSdr();
   paint();
 }
 document.addEventListener('click', e => {
@@ -310,6 +354,7 @@ document.addEventListener('click', e => {
   const c = t.closest('[data-chband]'); if (c) { C.band = c.dataset.chband; C.more = false; C.hi = null; return paint(); }
   if (t.closest('#chMore')) { C.more = !C.more; return paint(); }
   if (t.closest('#chScan')) return scanNow();
+  if (t.closest('#chSdrGet')) return installSdr();
   const u = t.closest('[data-chuse]:not([disabled]):not([aria-disabled])'); if (u) { const [ch, w] = u.dataset.chuse.split('|'); return change1(w ? { ch: +ch, width: +w } : { ch: +ch }); }
   if (t.closest('[data-chrestore]:not([disabled]):not([aria-disabled])')) return change1({ restore: true });
   const w = t.closest('[data-chwait]'); if (w) return toast(`${w.dataset.tip}.`);

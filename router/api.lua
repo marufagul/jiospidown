@@ -358,6 +358,8 @@ local OPS = {
   update_status = { run = update_status },
   update_check = { method = "POST", action = "update_check" },
   update_install = { method = "POST", action = "update_install" },
+  spectrum_status = { run = function() return res("200 OK", require("jiospidown.spectrum").status({ cfg = cfg, base = BASE, data = DATA, run = RUN })) end },
+  spectrum_install = { method = "POST", action = "spectrum_install" },
   mesh_status = { run = mesh_status },
   mesh_add = { method = "POST", action = "mesh_add" },
   mesh_del = { method = "POST", action = "mesh_del" },

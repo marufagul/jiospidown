@@ -28,18 +28,18 @@ for v in $VERS; do
   docker image inspect "$img" >/dev/null 2>&1 || JIOSPIDOWN_IMAGES=$img dev/test.sh nothing-matches >/dev/null 2>&1
   echo "== $img: $(basename "$pkg")"
   # shellcheck disable=SC2086
-  docker run --rm --init $plat -v "$PWD":/src:ro "$img" sh /src/dev/openwrt-test/smoke-package.sh "/src/$pkg" > "dist/packages/$v/smoke.log" 2>&1 || rc=1
+  timeout 300 docker run --rm --init $plat -v "$PWD":/src:ro "$img" sh /src/dev/openwrt-test/smoke-package.sh "/src/$pkg" > "dist/packages/$v/smoke.log" 2>&1 || { s_rc=$?; rc=1; [ $s_rc = 124 ] && { echo "  TIMEOUT smoke-package.sh ($v):"; tail -n 50 "dist/packages/$v/smoke.log"; }; }
   grep -E "FAIL|^smoke:" "dist/packages/$v/smoke.log" | sed 's/^/  /'
   # Settings → Remote access through the package, with the fakes (dev/openwrt-test/smoke-remote.sh)
   # shellcheck disable=SC2086
-  docker run --rm --init $plat -v "$PWD":/src:ro "$img" sh /src/dev/openwrt-test/smoke-remote.sh "/src/$pkg" > "dist/packages/$v/smoke-remote.log" 2>&1 || rc=1
+  timeout 300 docker run --rm --init $plat -v "$PWD":/src:ro "$img" sh /src/dev/openwrt-test/smoke-remote.sh "/src/$pkg" > "dist/packages/$v/smoke-remote.log" 2>&1 || { s_rc=$?; rc=1; [ $s_rc = 124 ] && { echo "  TIMEOUT smoke-remote.sh ($v):"; tail -n 50 "dist/packages/$v/smoke-remote.log"; }; }
   grep -E "FAIL|^remote smoke:" "dist/packages/$v/smoke-remote.log" | sed 's/^/  /'
   if [ $TARBALL = 1 ]; then
     # shellcheck disable=SC2086
-    docker run --rm --init $plat -v "$PWD":/src:ro "$img" sh /src/dev/openwrt-test/smoke-tarball.sh /src/dist/packages/jiospidown-generic.tgz > "dist/packages/$v/smoke-tarball.log" 2>&1 || rc=1
+    timeout 300 docker run --rm --init $plat -v "$PWD":/src:ro "$img" sh /src/dev/openwrt-test/smoke-tarball.sh /src/dist/packages/jiospidown-generic.tgz > "dist/packages/$v/smoke-tarball.log" 2>&1 || { s_rc=$?; rc=1; [ $s_rc = 124 ] && { echo "  TIMEOUT smoke-tarball.sh ($v):"; tail -n 50 "dist/packages/$v/smoke-tarball.log"; }; }
     grep -E "FAIL|^smoke" "dist/packages/$v/smoke-tarball.log" | sed 's/^/  /'
     # shellcheck disable=SC2086
-    docker run --rm --init $plat -v "$PWD":/src:ro "$img" sh /src/dev/openwrt-test/smoke-tarball.sh /src/dist/packages/jiospidown-generic.tgz airtel-path > "dist/packages/$v/smoke-tarball-airtel.log" 2>&1 || rc=1
+    timeout 300 docker run --rm --init $plat -v "$PWD":/src:ro "$img" sh /src/dev/openwrt-test/smoke-tarball.sh /src/dist/packages/jiospidown-generic.tgz airtel-path > "dist/packages/$v/smoke-tarball-airtel.log" 2>&1 || { s_rc=$?; rc=1; [ $s_rc = 124 ] && { echo "  TIMEOUT smoke-tarball-airtel.sh ($v):"; tail -n 50 "dist/packages/$v/smoke-tarball-airtel.log"; }; }
     grep -E "FAIL|^smoke" "dist/packages/$v/smoke-tarball-airtel.log" | sed 's/^/  /'
   fi
 done

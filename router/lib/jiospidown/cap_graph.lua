@@ -566,7 +566,7 @@ local function default_nodes()
       end,
     },
     {
-      id = "adblock", deps = { "dns", "fw" }, ttl_s = 300, invalidated_by = { pkg = true },
+      id = "adblock", deps = { "dns", "fw", "storage" }, ttl_s = 300, invalidated_by = { pkg = true },
       probe = function(ctx)
         local bud = ctx.budget or {}
         if bud.adblock_mode == "budget_disabled" then

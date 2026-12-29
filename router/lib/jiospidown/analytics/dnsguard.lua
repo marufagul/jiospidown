@@ -36,12 +36,18 @@ end
 function M.probe(ip, port, domain)
   local s = sys.udp()
   if not s then return nil, nil, "no_socket" end
-  pcall(s.setopt, s, "socket", "rcvtimeo", 1)
+  pcall(s.setblocking, s, false)
   local pkt, txid = M.build_query(domain or ("jg" .. (sys.time() % 100000) .. ".example.com"))
   local t0 = sys.now()
   local ok_s = s:sendto(pkt, ip or "127.0.0.1", port or 53)
   if not ok_s then s:close(); return false, nil, "send_failed" end
-  local rep = s:recvfrom(512)
+  local rep = nil
+  if sys.poll_fds then
+    local ready = sys.poll_fds({ { sock = { fd = s }, tag = "dns" } }, 800)
+    if ready and ready[1] and ready[1].readable then
+      rep = s:recvfrom(512)
+    end
+  end
   local rtt = U.r1((sys.now() - t0) * 1000)
   s:close()
   if not rep then return false, rtt, "timeout" end

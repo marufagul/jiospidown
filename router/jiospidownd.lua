@@ -417,7 +417,7 @@ local function step()
     I.screen(t); G.step(t)
   end
   pcall(GP.probe, t)   -- every tick; paces itself (one server per 5 s, only while the map is open)
-  if not sys.replay and not ONESHOT and t - last_dg >= 15 then
+  if not sys.replay and not ONESHOT and cfg.dnsguard == true and t - last_dg >= 15 then
     last_dg = t; pcall(DNSG.watchdog_step, t, cfg, E.event)
   end
   if not sys.replay and not ONESHOT and t - last_pc >= 60 then
@@ -517,7 +517,11 @@ if op and op ~= sys.getpid() and sys.kill(op, 0) then return end
 writef(PIDF, tostring(sys.getpid()))
 -- names learned before a restart (kept in RAM only), so long-running streams keep their app
 do local o = loadjson(RUN .. "/ipdom.json", nil); if type(o) == "table" then dns.old = o end; sys.remove(RUN .. "/ipdom.json") end
-if OUI.ensure(cfg, RUN) then oui_ready = true; collectgarbage() end
+do
+  local okO, resO = pcall(OUI.ensure, cfg, RUN)
+  if okO and resO then oui_ready = true; collectgarbage()
+  elseif not okO then warn("oui: ", resO) end
+end
 DNS.seed()
 do local ok, err = pcall(RB.check); if not ok then warn("reboot log: ", err) end end
 do local ok, err = pcall(G.geoinit); if not ok then warn("geo: ", err) end; pcall(G.sethome, NP:topology().wan) end

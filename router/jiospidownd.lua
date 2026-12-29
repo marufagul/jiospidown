@@ -443,7 +443,7 @@ local function step()
     I.screen(t); G.step(t)
   end
   pcall(GP.probe, t)   -- every tick; paces itself (one server per 5 s, only while the map is open)
-  if not sys.replay and not ONESHOT and t - last_dg >= 15 then
+  if not sys.replay and not ONESHOT and cfg.dnsguard == true and t - last_dg >= 15 then
     last_dg = t; pcall(DNSG.watchdog_step, t, cfg, E.event)
   end
   if not sys.replay and not ONESHOT and t - last_pc >= 60 then
